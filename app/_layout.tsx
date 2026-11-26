@@ -8,7 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PrimaryButton, Screen, Text } from '@/components/ui';
-import type { EntryRoute } from '@/domain/onboarding';
+import type { EntryRoute, OnboardingStart } from '@/domain/onboarding';
 import { useEntryRoute } from '@/features/session/hooks';
 import { t } from '@/i18n/zh-TW';
 import { env, isSupabaseConfigured } from '@/lib/env';
@@ -17,11 +17,12 @@ import { colors } from '@/theme/tokens';
 
 void SplashScreen.preventAutoHideAsync();
 
-const ENTRY_HREF: Record<EntryRoute, Href> = {
-  auth: '/sign-in',
-  onboarding: '/intro',
-  tabs: '/',
-};
+function entryHref(route: EntryRoute, start: OnboardingStart): Href {
+  if (route === 'auth') return '/sign-in';
+  if (route === 'tabs') return '/';
+  // 路由名稱與 OnboardingStart 一一對應（profile／intro／avatar）
+  return `/${start}` as Href;
+}
 
 export default function RootLayout() {
   return (
@@ -38,7 +39,7 @@ export default function RootLayout() {
 
 /** 依登入與開場進度，只開放對應的路由群組（PRD §6 進入判斷） */
 function AuthGate() {
-  const { route, isLoading, error } = useEntryRoute();
+  const { route, start, isLoading, error } = useEntryRoute();
 
   useEffect(() => {
     if (!isLoading) void SplashScreen.hideAsync();
@@ -50,7 +51,7 @@ function AuthGate() {
   }
 
   // 被擋下的路由一律導到目前該去的入口頁（群組本身沒有 index，不能用預設的 anchor）
-  const entry = ENTRY_HREF[route];
+  const entry = entryHref(route, start);
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>

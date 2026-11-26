@@ -45,8 +45,12 @@ export function createDemoRepos(): Repos {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
-      // Demo：任何帳密都能進，資料都存在本機
-      signUp: ({ email }) => signInDemo(email),
+      // Demo：任何帳密都能進，資料都存在本機；登入會回到同一個角色
+      // 註冊＝全新的示範使用者（清掉本機的角色與身體資料）
+      async signUp({ email }) {
+        await updateDemoState((s) => ({ ...s, me: null, body: null, weights: [], game: null }));
+        return signInDemo(email);
+      },
       signIn: ({ email }) => signInDemo(email),
       async signOut() {
         await updateDemoState((s) => ({ ...s, session: null }));
