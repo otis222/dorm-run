@@ -102,7 +102,7 @@ export function createDemoRepos(): Repos {
           ...s,
           body: { ...input, userId: requireSession(s.session).userId, updatedAt: now() },
         }));
-        if (!next.body) throw new Error('儲存失敗');
+        if (!next.body) throw new Error('demo: saveBody failed');
         return next.body;
       },
       async logWeight(weightKg) {
