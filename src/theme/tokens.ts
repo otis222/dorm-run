@@ -19,6 +19,7 @@ export const colors = {
   border: '#E6D3C8', // 裝飾性分隔線
   overlay: 'rgba(58,46,43,0.4)',
   track: '#F1E3D9', // 進度條底軌（裝飾用）
+  dull: '#EDE4DE', // S02 開場「沒精神」端的灰暖背景（text 色字 > 10:1）
 } as const;
 
 export type ColorName = keyof typeof colors;
