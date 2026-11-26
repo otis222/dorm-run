@@ -9,7 +9,7 @@ import type {
   Session,
   WeightLog,
 } from '@/domain/types';
-import { DEFAULT_AVATAR } from '@/domain/types';
+import { isAvatarConfig } from '@/domain/avatar';
 
 import type { Repos } from '../types';
 
@@ -18,7 +18,7 @@ type ProfileRow = {
   id: string;
   handle: string;
   display_name: string;
-  avatar: Partial<AvatarConfig> | null;
+  avatar: AvatarConfig | Record<string, never> | null;
   level: number;
   exp: number;
   roast_level: number;
@@ -57,7 +57,7 @@ const toProfile = (r: ProfileRow): Profile => ({
   id: r.id,
   handle: r.handle,
   displayName: r.display_name,
-  avatar: { ...DEFAULT_AVATAR, ...(r.avatar ?? {}), v: 1 },
+  avatar: isAvatarConfig(r.avatar) ? r.avatar : null,
   level: r.level,
   exp: r.exp,
   roastLevel: Math.min(2, Math.max(0, r.roast_level)) as RoastLevel,
@@ -154,7 +154,7 @@ export function createSupabaseRepos(getClient: () => SupabaseClient): Repos {
         const fields = {
           handle: input.handle,
           display_name: input.displayName,
-          avatar: input.avatar,
+          ...(input.avatar !== undefined && { avatar: input.avatar ?? {} }),
           ...(input.roastLevel !== undefined && { roast_level: input.roastLevel }),
           ...(input.sharePuff !== undefined && { share_puff: input.sharePuff }),
           ...(input.joinPuffBoard !== undefined && { join_puff_board: input.joinPuffBoard }),

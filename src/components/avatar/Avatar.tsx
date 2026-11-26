@@ -1,0 +1,192 @@
+import { Image } from 'expo-image';
+import { useEffect } from 'react';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
+import Animated, {
+  interpolate,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+
+import type { Complexion } from '@/domain/avatar';
+import { hairIndex } from '@/domain/avatar';
+import type { BodyBase } from '@/domain/rules';
+import type { AvatarConfig } from '@/domain/types';
+import { t } from '@/i18n/zh-TW';
+import { motion } from '@/theme/tokens';
+
+import { avatarAssets, type AvatarAssetName } from './assetMap';
+
+/** 畫布 1024×1536，腳底中心 (512,1480)；台座 1024×320 中心約在 y=190 */
+export const CANVAS_W = 1024;
+export const CANVAS_H = 1536;
+const PLATFORM_H = 320;
+const PLATFORM_TOP = 1290;
+const TOTAL_H = PLATFORM_TOP + PLATFORM_H; // 1610
+/** 縮放錨點：腳底（1480 / 1536） */
+const FEET_ORIGIN = '50% 96.35%';
+
+const PUFF_MAX = 3;
+const PUFF_SPRING = { damping: 8, stiffness: 120 };
+
+export type AvatarViewer = 'self' | 'friend';
+
+export type AvatarProps = {
+  config: AvatarConfig;
+  /** 真實體型只有本人看得到；viewer='friend' 一律畫 normal（docs/04 §7.2） */
+  bodyBase: BodyBase;
+  /** 0–3 */
+  puff?: number;
+  complexion?: Complexion;
+  pimples?: boolean;
+  /** 角色寬度（pt） */
+  width: number;
+  viewer?: AvatarViewer;
+  showPlatform?: boolean;
+  /**
+   * S02 開場用：0＝圓滾滾沒精神 → 1＝標準有活力，由滑桿的 shared value 驅動（UI thread）。
+   * 有給時會忽略 bodyBase／puff／complexion／pimples。
+   */
+  transition?: SharedValue<number>;
+  accessibilityLabel?: string;
+  style?: ViewStyle;
+};
+
+function asset(name: string): number | null {
+  return name in avatarAssets ? avatarAssets[name as AvatarAssetName] : null;
+}
+
+function Layer({ name, tint }: { name: string; tint?: string }) {
+  const source = asset(name);
+  if (source === null) return null; // 缺素材時不畫，不閃退
+  return (
+    <Image
+      source={source}
+      style={StyleSheet.absoluteFill}
+      contentFit="contain"
+      tintColor={tint}
+      accessible={false}
+    />
+  );
+}
+
+export function Avatar({
+  config,
+  bodyBase,
+  puff = 0,
+  complexion = 'normal',
+  pimples = false,
+  width,
+  viewer = 'self',
+  showPlatform = false,
+  transition,
+  accessibilityLabel,
+  style,
+}: AvatarProps) {
+  const scale = width / CANVAS_W;
+  const height = (showPlatform ? TOTAL_H : CANVAS_H) * scale;
+  const base: BodyBase = viewer === 'friend' ? 'normal' : bodyBase;
+  const reduceMotion = useReducedMotion();
+  const hair = hairIndex(config.hair);
+
+  // 膨脹：spring 帶 overshoot（docs/04 §5）；減少動態時改直接淡入
+  const puffSV = useSharedValue(puff);
+  useEffect(() => {
+    const target = Math.max(0, Math.min(PUFF_MAX, puff));
+    puffSV.set(
+      reduceMotion
+        ? withTiming(target, { duration: motion.transition })
+        : withSpring(target, PUFF_SPRING),
+    );
+  }, [puff, reduceMotion, puffSV]);
+
+  const bodyStyle = useAnimatedStyle(() => {
+    const p = transition ? PUFF_MAX * (1 - transition.get()) : puffSV.get();
+    return { transform: [{ scaleX: 1 + 0.06 * p }, { scaleY: 1 + 0.02 * p }] };
+  });
+  const cheeksStyle = useAnimatedStyle(() => {
+    const p = transition ? PUFF_MAX * (1 - transition.get()) : puffSV.get();
+    return { opacity: interpolate(p, [1.5, 2], [0, 1], 'clamp') };
+  });
+  const fromRound = useAnimatedStyle(() => ({ opacity: transition ? 1 - transition.get() : 0 }));
+  const toNormal = useAnimatedStyle(() => ({ opacity: transition ? transition.get() : 0 }));
+
+  const a11y =
+    accessibilityLabel ?? t.avatar.a11y(Math.round(puff), t.avatar.complexion[complexion]);
+
+  return (
+    <View
+      style={[{ width, height }, style]}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={a11y}
+    >
+      {showPlatform ? (
+        <View
+          style={[styles.abs, { top: PLATFORM_TOP * scale, width, height: PLATFORM_H * scale }]}
+        >
+          <Layer name={config.platform} />
+        </View>
+      ) : null}
+
+      <View style={[styles.abs, { top: 0, width, height: CANVAS_H * scale }]}>
+        <Layer name={`hair_back_${hair}_fill`} tint={config.hairColor} />
+        <Layer name={`hair_back_${hair}_line`} />
+
+        {transition ? (
+          <>
+            <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle, fromRound]}>
+              <Layer name="body_round" />
+            </Animated.View>
+            <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle, toNormal]}>
+              <Layer name="body_normal" />
+            </Animated.View>
+          </>
+        ) : (
+          <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle]}>
+            <Layer name={`body_${base}`} />
+          </Animated.View>
+        )}
+
+        <Layer name={config.face} />
+        <Animated.View style={[StyleSheet.absoluteFill, cheeksStyle]}>
+          <Layer name="cheeks_puff" />
+        </Animated.View>
+        <Layer name={config.eyes} />
+        <Layer name={config.brows} />
+        <Layer name={config.mouth} />
+        <Layer name="blush" />
+
+        {transition ? (
+          <>
+            <Animated.View style={[StyleSheet.absoluteFill, fromRound]}>
+              <Layer name="overlay_tired" />
+              <Layer name="overlay_pimples" />
+            </Animated.View>
+            <Animated.View style={[StyleSheet.absoluteFill, toNormal]}>
+              <Layer name="overlay_glow" />
+            </Animated.View>
+          </>
+        ) : (
+          <>
+            {complexion === 'tired' ? <Layer name="overlay_tired" /> : null}
+            {complexion === 'tired' && pimples ? <Layer name="overlay_pimples" /> : null}
+            {complexion === 'glow' ? <Layer name="overlay_glow" /> : null}
+          </>
+        )}
+
+        <Layer name={`hair_front_${hair}_fill`} tint={config.hairColor} />
+        <Layer name={`hair_front_${hair}_line`} />
+        {config.acc ? <Layer name={config.acc} /> : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  abs: { position: 'absolute', left: 0 },
+  feet: { transformOrigin: FEET_ORIGIN },
+});

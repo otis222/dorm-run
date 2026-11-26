@@ -6,7 +6,7 @@
       "runtimeExecutable": "node",
       "runtimeArgs": [
         "-e",
-        "process.env.EXPO_PUBLIC_DEMO_MODE='1';process.env.CI='1';require('child_process').spawn('npx',['expo','start','--web','--port','8081'],{stdio:'inherit',shell:true})"
+        "process.env.EXPO_PUBLIC_DEMO_MODE='1';require('child_process').spawn('npx expo start --web --port 8081',{stdio:'inherit',shell:true})"
       ],
       "port": 8081
     }

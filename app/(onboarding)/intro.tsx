@@ -10,10 +10,10 @@ export default function IntroScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <Placeholder title={t.onboarding.title} description={t.onboarding.placeholder}>
+      <Placeholder title={t.intro.ready} description={t.intro.hint}>
         {env.demoMode ? (
           <PrimaryButton
-            label={t.onboarding.skipForNow}
+            label={t.common.skip}
             disabled={skip.isPending}
             onPress={() => skip.mutate()}
           />

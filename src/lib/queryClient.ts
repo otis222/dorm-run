@@ -15,5 +15,6 @@ export const qk = {
   me: ['me'] as const,
   profile: ['me', 'profile'] as const,
   body: ['me', 'body'] as const,
+  latestWeight: ['me', 'weight'] as const,
   gameState: ['game', 'state'] as const,
 };

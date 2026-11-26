@@ -73,6 +73,7 @@ export function createDemoRepos(): Repos {
             joinPuffBoard: s.me?.joinPuffBoard ?? false,
             createdAt: s.me?.createdAt ?? now(),
             ...input,
+            avatar: input.avatar ?? s.me?.avatar ?? null,
           };
           // 對應 DB trigger：建立 profile 時自動建立 game_state
           return { ...s, me, game: s.game ?? initialGame() };

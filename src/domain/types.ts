@@ -2,6 +2,9 @@
  * App 與 repos 共用的領域型別（camelCase）。DB 欄位對應見 supabase/migrations/0001_init.sql。
  * 純型別，不可 import React Native。
  */
+import type { ActivityLevel, GoalMode, Sex } from './rules';
+
+export type { ActivityLevel, GoalMode, Sex } from './rules';
 
 export type UserId = string;
 
@@ -29,7 +32,8 @@ export type Profile = {
   id: UserId;
   handle: string;
   displayName: string;
-  avatar: AvatarConfig;
+  /** null＝還沒捏臉（S05 未完成；DB 預設 '{}'） */
+  avatar: AvatarConfig | null;
   /** 伺服器寫入 */
   level: number;
   /** 伺服器寫入 */
@@ -41,12 +45,8 @@ export type Profile = {
 };
 
 /** App 可以寫的 profile 欄位（level／exp 只能由伺服器寫） */
-export type ProfileInput = Pick<Profile, 'handle' | 'displayName' | 'avatar'> &
-  Partial<Pick<Profile, 'roastLevel' | 'sharePuff' | 'joinPuffBoard'>>;
-
-import type { ActivityLevel, GoalMode, Sex } from './rules';
-
-export type { ActivityLevel, GoalMode, Sex } from './rules';
+export type ProfileInput = Pick<Profile, 'handle' | 'displayName'> &
+  Partial<Pick<Profile, 'avatar' | 'roastLevel' | 'sharePuff' | 'joinPuffBoard'>>;
 
 /** 身體資料：只有本人讀得到（RLS） */
 export type BodyProfile = {

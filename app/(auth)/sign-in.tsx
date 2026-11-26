@@ -9,7 +9,7 @@ export default function SignInScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <Placeholder title={t.auth.title} description={t.auth.placeholder}>
+      <Placeholder title={t.auth.logo} description={t.auth.subtitle}>
         <Text color="textMuted">{t.auth.subtitle}</Text>
         {env.demoMode ? (
           <PrimaryButton
