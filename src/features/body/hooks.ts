@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { repos } from '@/data/repos';
 import { bodyBase, bmi, type BodyBase } from '@/domain/rules';
+import type { BodyInput } from '@/domain/types';
 import { qk } from '@/lib/queryClient';
 
 export function useMyBody() {
@@ -18,4 +19,16 @@ export function useMyBodyBase(): BodyBase {
   const weight = useLatestWeight();
   if (!body.data || !weight.data) return 'normal';
   return bodyBase(bmi(body.data.heightCm, weight.data.weightKg));
+}
+
+/** S04：寫入身體資料＋第一筆體重（只有本人讀得到） */
+export function useSaveBody() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ body, weightKg }: { body: BodyInput; weightKg: number }) => {
+      await repos.body.logWeight(weightKg);
+      return repos.body.saveBody(body);
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.me }),
+  });
 }
