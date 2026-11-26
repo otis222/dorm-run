@@ -5,3 +5,4 @@ export { ProgressBar, type ProgressTone } from './ProgressBar';
 export { Screen } from './Screen';
 export { Segmented, type SegmentOption } from './Segmented';
 export { Text, type TextProps } from './Text';
+export { Placeholder } from './Placeholder';

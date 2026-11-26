@@ -1,0 +1,19 @@
+import { QueryClient } from '@tanstack/react-query';
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 30_000,
+    },
+  },
+});
+
+/** Query key 慣例（docs/02 §6） */
+export const qk = {
+  session: ['session'] as const,
+  me: ['me'] as const,
+  profile: ['me', 'profile'] as const,
+  body: ['me', 'body'] as const,
+  gameState: ['game', 'state'] as const,
+};

@@ -14,6 +14,7 @@ module.exports = defineConfig([
       'supabase/functions/*',
       'supabase/tests/*',
       'docs/*',
+      'expo-env.d.ts',
     ],
   },
   {

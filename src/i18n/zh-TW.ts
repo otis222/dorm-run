@@ -12,6 +12,9 @@ export const zhTW = {
     done: '完成',
     cancel: '取消',
     demoBadge: 'Demo 模式',
+    errorTitle: '連線出了點狀況',
+    configMissing:
+      '還沒設定 Supabase。請在 .env 填 EXPO_PUBLIC_SUPABASE_URL 與 EXPO_PUBLIC_SUPABASE_ANON_KEY，或設 EXPO_PUBLIC_DEMO_MODE=1 改用 Demo 模式，然後重新啟動 npm run start。',
   },
   tabs: {
     home: '主頁',
@@ -28,10 +31,15 @@ export const zhTW = {
   },
   onboarding: {
     placeholder: '開場流程（M1 製作）',
-    skipForNow: '先進主頁看看',
+    skipForNow: '先進主頁看看（Demo）',
+    title: '角色誕生前的準備',
   },
   home: {
-    placeholder: '主頁（M2 製作）',
+    placeholder: '主頁（M2 製作）：角色、小精靈、任務卡、拍照鈕',
+    level: (lv: number) => `Lv.${lv}`,
+    exp: 'EXP',
+    health: '健康值',
+    debt: (points: number) => `目前欠 ${points} 點`,
   },
   log: {
     placeholder: '紀錄週曆（M3 製作）',
@@ -41,11 +49,15 @@ export const zhTW = {
   },
   social: {
     placeholder: '動態牆、排行、動友（M4 製作）',
+    segments: { feed: '動態', ranking: '排行', buddies: '動友' },
+    segmentsLabel: '好友頁分類',
   },
   me: {
     placeholder: '我的（M4 製作）',
     signOut: '登出',
     resetDemo: '重置 Demo 資料',
+    modeDemo: '目前是 Demo 模式（資料只存在這支手機）',
+    modeSupabase: '目前連線到 Supabase',
   },
   a11y: {
     progress: (label: string, percent: number) => `${label}，${percent}%`,

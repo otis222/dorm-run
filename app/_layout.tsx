@@ -1,5 +1,96 @@
-import { Stack } from 'expo-router';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { Stack, type Href } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { PrimaryButton, Screen, Text } from '@/components/ui';
+import type { EntryRoute } from '@/domain/onboarding';
+import { useEntryRoute } from '@/features/session/hooks';
+import { t } from '@/i18n/zh-TW';
+import { env, isSupabaseConfigured } from '@/lib/env';
+import { queryClient } from '@/lib/queryClient';
+import { colors } from '@/theme/tokens';
+
+void SplashScreen.preventAutoHideAsync();
+
+const ENTRY_HREF: Record<EntryRoute, Href> = {
+  auth: '/sign-in',
+  onboarding: '/intro',
+  tabs: '/',
+};
 
 export default function RootLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <StatusBar style="dark" />
+          {env.demoMode || isSupabaseConfigured ? <AuthGate /> : <ConfigMissing />}
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
 }
+
+/** 依登入與開場進度，只開放對應的路由群組（PRD §6 進入判斷） */
+function AuthGate() {
+  const { route, isLoading, error } = useEntryRoute();
+
+  useEffect(() => {
+    if (!isLoading) void SplashScreen.hideAsync();
+  }, [isLoading]);
+
+  if (isLoading || !route) {
+    if (error) return <LoadError message={error.message} />;
+    return null; // 保留啟動畫面
+  }
+
+  // 被擋下的路由一律導到目前該去的入口頁（群組本身沒有 index，不能用預設的 anchor）
+  const entry = ENTRY_HREF[route];
+
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+      <Stack.Protected guard={route === 'tabs'} redirectTo={entry}>
+        <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+      <Stack.Protected guard={route === 'onboarding'} redirectTo={entry}>
+        <Stack.Screen name="(onboarding)" />
+      </Stack.Protected>
+      <Stack.Protected guard={route === 'auth'} redirectTo={entry}>
+        <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+function LoadError({ message }: { message: string }) {
+  return (
+    <Screen edges={['top', 'bottom']}>
+      <Text variant="title2" accessibilityRole="header">
+        {t.common.errorTitle}
+      </Text>
+      <Text color="textMuted">{message}</Text>
+      <PrimaryButton label={t.common.retry} onPress={() => void queryClient.resetQueries()} />
+    </Screen>
+  );
+}
+
+function ConfigMissing() {
+  useEffect(() => {
+    void SplashScreen.hideAsync();
+  }, []);
+  return (
+    <Screen edges={['top', 'bottom']}>
+      <Text variant="title2" accessibilityRole="header">
+        {t.appName}
+      </Text>
+      <Text color="textMuted">{t.common.configMissing}</Text>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({ root: { flex: 1 } });

@@ -7,3 +7,4 @@ supabase/functions/_shared/rules.ts
 *.md
 supabase/tests
 supabase/config.jsonc
+expo-env.d.ts
