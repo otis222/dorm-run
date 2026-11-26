@@ -1,0 +1,7 @@
+node_modules
+.expo
+dist
+docs
+package-lock.json
+supabase/functions/_shared/rules.ts
+*.md
