@@ -5,3 +5,5 @@ docs
 package-lock.json
 supabase/functions/_shared/rules.ts
 *.md
+supabase/tests
+supabase/config.jsonc

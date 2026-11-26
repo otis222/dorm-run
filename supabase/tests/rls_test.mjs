@@ -1,0 +1,240 @@
+import { PGlite } from '@electric-sql/pglite';
+import fs from 'node:fs';
+
+// 用法：node supabase/tests/rls_test.mjs supabase/migrations      （npm run test:rls）
+//   參數可以是資料夾（依檔名排序套用所有 .sql，略過含 cron.schedule 的檔案）或一個／多個 .sql 檔。
+// 在記憶體中的 Postgres（PGlite）建立 Supabase 替身（auth / storage / roles / realtime publication），
+// 套用 migration 後跑 RLS 與欄位權限情境測試。改 schema 時請在下方加新情境。
+import path from 'node:path';
+const args = process.argv.slice(2);
+if (!args.length) { console.log('usage: node rls_test.mjs <migrations-dir | file.sql ...>'); process.exit(2); }
+const sqlFiles = args.flatMap(a => fs.statSync(a).isDirectory()
+  ? fs.readdirSync(a).filter(f => f.endsWith('.sql')).sort().map(f => path.join(a, f))
+  : [a]);
+const db = new PGlite();
+const A = '11111111-1111-1111-1111-111111111111';
+const B = '22222222-2222-2222-2222-222222222222';
+const C = '33333333-3333-3333-3333-333333333333';
+let pass = 0, fail = 0;
+
+await db.exec(`
+create role anon nologin;
+create role authenticated nologin;
+create role service_role nologin bypassrls;
+create schema auth;
+create table auth.users (id uuid primary key, email text);
+create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+grant usage on schema auth to anon, authenticated, service_role;
+grant execute on function auth.uid() to anon, authenticated, service_role;
+create schema storage;
+create table storage.buckets (id text primary key, name text, public boolean default false);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text, owner uuid, created_at timestamptz default now());
+alter table storage.objects enable row level security;
+create or replace function storage.foldername(name text) returns text[] language plpgsql immutable as $$ declare _parts text[]; begin select string_to_array(name, '/') into _parts; return _parts[1:array_length(_parts,1)-1]; end $$;
+grant usage on schema storage to anon, authenticated, service_role;
+grant all on all tables in schema storage to authenticated, service_role;
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+create publication supabase_realtime;
+insert into auth.users values ('${A}','alice@x'),('${B}','bob@x'),('${C}','carol@x');
+`);
+
+for (const f of sqlFiles) {
+  const sql = fs.readFileSync(f, 'utf8');
+  if (/^\s*select\s+cron\./mi.test(sql)) { console.log('SKIP (cron):', f); continue; }
+  try { await db.exec(sql); console.log('APPLIED:', f); }
+  catch (e) { console.log('SCHEMA ERROR in', f, ':', e.message); process.exit(1); }
+}
+
+async function as(uid, sql) {
+  await db.exec('begin');
+  try {
+    await db.exec(`set local role authenticated; select set_config('request.jwt.claim.sub', '${uid}', true);`);
+    const r = await db.query(sql);
+    await db.exec('commit');
+    return { ok: true, rows: r.rows };
+  } catch (e) {
+    await db.exec('rollback');
+    return { ok: false, err: e.message };
+  }
+}
+function check(name, cond, extra='') { if (cond) { pass++; console.log('PASS', name); } else { fail++; console.log('FAIL', name, extra); } }
+
+// 1 profiles
+for (const [u,h,n] of [[A,'alice_h','Alice'],[B,'bob_h','Bob'],[C,'carol_h','Carol']]) {
+  const r = await as(u, `insert into public.profiles (id, handle, display_name) values ('${u}','${h}','${n}') returning id`);
+  check('profile insert '+h, r.ok, r.err);
+}
+let r = await db.query(`select count(*)::int n from public.game_state`);
+check('game_state auto-created', r.rows[0].n === 3);
+
+// 2 server-owned columns
+r = await as(A, `update public.profiles set exp = 9999 where id = '${A}'`);
+check('client cannot update exp', !r.ok && /permission denied/.test(r.err), r.err);
+r = await as(A, `update public.profiles set display_name = 'Alice2' where id = '${A}'`);
+check('client can update display_name', r.ok, r.err);
+r = await as(A, `update public.profiles set display_name = 'Hack' where id = '${B}' returning id`);
+check('client cannot update other profile', r.ok && r.rows.length === 0, JSON.stringify(r));
+
+// 3 body privacy
+r = await as(A, `insert into public.body_profiles (user_id, height_cm) values ('${A}', 158)`);
+check('body insert own', r.ok, r.err);
+r = await as(A, `insert into public.weight_logs (user_id, weight_kg) values ('${A}', 60)`);
+check('weight insert own', r.ok, r.err);
+r = await as(B, `select * from public.body_profiles`);
+check('other cannot read body', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select * from public.weight_logs`);
+check('other cannot read weight', r.ok && r.rows.length === 0, JSON.stringify(r));
+
+// 4 friends
+r = await as(A, `select public.send_friend_request('bob_h') as s`);
+check('A->B request pending', r.ok && r.rows[0].s === 'pending', JSON.stringify(r));
+r = await as(B, `select public.send_friend_request('alice_h') as s`);
+check('B->A mutual accepted', r.ok && r.rows[0].s === 'accepted', JSON.stringify(r));
+r = await db.query(`select count(*)::int n from public.friendships where status='accepted'`);
+check('two accepted rows', r.rows[0].n === 2);
+r = await as(C, `select * from public.friendships`);
+check('stranger sees no friendships', r.ok && r.rows.length === 0);
+r = await as(A, `insert into public.friendships (user_id, friend_id, status) values ('${A}','${C}','accepted')`);
+check('client cannot insert accepted friendship', !r.ok, JSON.stringify(r));
+
+// 5 posts visibility
+r = await as(A, `insert into public.posts (user_id, kind, visibility, caption) values ('${A}','meal','friends','珍奶') returning id`);
+check('A post friends', r.ok, r.err); const postFriends = r.rows?.[0]?.id;
+r = await as(A, `insert into public.posts (user_id, kind, visibility, caption) values ('${A}','meal','close_friends','秘密') returning id`);
+check('A post close_friends', r.ok, r.err); const postClose = r.rows?.[0]?.id;
+r = await as(B, `select id from public.posts`);
+check('B sees only friends post', r.ok && r.rows.length === 1 && r.rows[0].id === postFriends, JSON.stringify(r));
+r = await as(C, `select id from public.posts`);
+check('C sees nothing', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select public.set_close_friend('${B}', true)`);
+check('A sets B close', r.ok, r.err);
+r = await as(B, `select id from public.posts`);
+check('B now sees both', r.ok && r.rows.length === 2, JSON.stringify(r));
+
+// 6 reactions + roast consent
+r = await as(B, `insert into public.post_reactions (post_id, user_id, kind) values ('${postFriends}','${B}','sus')`);
+check('B sus allowed (roast 1)', r.ok, r.err);
+r = await as(A, `update public.profiles set roast_level = 0 where id = '${A}'`);
+check('A roast 0', r.ok, r.err);
+r = await as(B, `insert into public.post_reactions (post_id, user_id, kind) values ('${postClose}','${B}','sus')`);
+check('B sus denied (roast 0)', !r.ok, JSON.stringify(r));
+r = await as(B, `insert into public.post_reactions (post_id, user_id, kind) values ('${postClose}','${B}','like')`);
+check('B like allowed', r.ok, r.err);
+r = await as(C, `insert into public.post_reactions (post_id, user_id, kind) values ('${postFriends}','${C}','like')`);
+check('C cannot react invisible post', !r.ok, JSON.stringify(r));
+r = await as(B, `insert into public.post_comments (post_id, user_id, body) values ('${postFriends}','${B}','加油')`);
+check('B comment', r.ok, r.err);
+
+// 7 meals server-owned
+r = await as(A, `insert into public.meals (user_id, slot, debt_points) values ('${A}','lunch', 0)`);
+check('client cannot set debt_points', !r.ok && /permission denied/.test(r.err), r.err);
+r = await as(A, `insert into public.meals (user_id, slot, note) values ('${A}','lunch','麥當勞') returning id, status`);
+check('client meal insert intent', r.ok && r.rows[0].status === 'analyzing', JSON.stringify(r));
+const mealId = r.rows?.[0]?.id;
+r = await as(A, `update public.meals set kcal = 1 where id = '${mealId}'`);
+check('client cannot update kcal', !r.ok, JSON.stringify(r));
+r = await as(B, `select * from public.meals`);
+check('B cannot read A meals', r.ok && r.rows.length === 0);
+
+// 8 presence fuzz
+r = await as(A, `insert into public.presence (user_id, lat, lng, expires_at) values ('${A}', 25.067123, 121.520987, now() + interval '5 hours') returning lat, lng, (expires_at <= now() + interval '2 hours 1 minute') as capped`);
+check('presence fuzz', r.ok && Number(r.rows[0].lat) === 25.068 && Number(r.rows[0].lng) === 121.521 && r.rows[0].capped, JSON.stringify(r));
+r = await as(B, `select lat from public.presence`);
+check('friend sees presence', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(C, `select lat from public.presence`);
+check('stranger cannot see presence', r.ok && r.rows.length === 0, JSON.stringify(r));
+
+// 9 events
+r = await as(C, `insert into public.events (host_id, sport, starts_at, place_name, capacity, visibility) values ('${C}','羽球', now() + interval '1 day','大同大學體育館', 2, 'public') returning id`);
+check('C public event', r.ok, r.err); const pubEv = r.rows?.[0]?.id;
+r = await as(A, `select id from public.events`);
+check('A sees public event', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(A, `select public.join_event('${pubEv}')`);
+check('A joins', r.ok, r.err);
+r = await as(B, `select public.join_event('${pubEv}')`);
+check('B blocked by capacity', !r.ok && /full/.test(r.err), JSON.stringify(r));
+r = await as(A, `insert into public.events (host_id, sport, starts_at, place_name, capacity) values ('${A}','慢跑', now() + interval '1 day','操場', 5) returning id`);
+check('A friends event', r.ok, r.err);
+r = await as(B, `select id from public.events`);
+check('B sees A friends event + public', r.ok && r.rows.length === 2, JSON.stringify(r));
+r = await as(C, `select id from public.events`);
+check('C sees only own public', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(B, `select * from public.event_members`);
+check('event_members readable without recursion', r.ok, r.err);
+r = await as(A, `insert into public.event_members (event_id, user_id) values ('${pubEv}','${A}')`);
+check('client cannot insert event_members directly', !r.ok, JSON.stringify(r));
+
+// 10 leaderboard
+r = await as(A, `insert into public.activity_daily (user_id, day, steps, source) values ('${A}', (now() at time zone 'Asia/Taipei')::date, 5000, 'demo')`);
+check('A activity', r.ok, r.err);
+r = await as(B, `insert into public.activity_daily (user_id, day, steps, source) values ('${B}', (now() at time zone 'Asia/Taipei')::date, 8000, 'demo')`);
+check('B activity', r.ok, r.err);
+r = await as(A, `select * from public.weekly_board('steps')`);
+check('weekly steps board', r.ok && r.rows.length === 2 && r.rows[0].display_name === 'Bob' && Number(r.rows[0].rank) === 1, JSON.stringify(r));
+r = await as(A, `select * from public.weekly_board('puff')`);
+check('puff board empty when nobody opts in', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `update public.profiles set join_puff_board = true where id = '${B}'`);
+r = await as(A, `select * from public.weekly_board('puff')`);
+check('puff board shows opt-in only', r.ok && r.rows.length === 1 && r.rows[0].display_name === 'Bob', JSON.stringify(r));
+
+// 11 game_state visibility
+r = await as(B, `select user_id from public.game_state`);
+check('B sees own + A game_state', r.ok && r.rows.length === 2, JSON.stringify(r));
+r = await as(C, `select user_id from public.game_state`);
+check('C sees only own game_state', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(A, `update public.profiles set share_puff = false where id = '${A}'`);
+r = await as(B, `select user_id from public.game_state`);
+check('B cannot see A after share_puff off', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(A, `update public.game_state set debt_points = 0`);
+check('client cannot write game_state', !r.ok, JSON.stringify(r));
+
+// 12 decay
+await db.exec(`update public.game_state set debt_points = 7, puff_level = 2 where user_id = '${A}'`);
+await db.exec(`select private.apply_daily_debt_decay()`);
+r = await db.query(`select debt_points, puff_level from public.game_state where user_id = '${A}'`);
+check('decay 7 -> 3, puff 1', r.rows[0].debt_points === 3 && r.rows[0].puff_level === 1, JSON.stringify(r.rows));
+r = await db.query(`select delta from public.debt_ledger where user_id = '${A}' and reason='daily_decay'`);
+check('decay ledger -4', r.rows[0].delta === -4, JSON.stringify(r.rows));
+r = await as(A, `select private.apply_daily_debt_decay()`);
+check('client cannot run decay', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+
+// 13 storage
+r = await as(A, `insert into storage.objects (bucket_id, name) values ('meal-photos', '${A}/m1.jpg')`);
+check('A uploads own folder', r.ok, r.err);
+r = await as(A, `insert into storage.objects (bucket_id, name) values ('meal-photos', '${B}/evil.jpg')`);
+check('A cannot upload to B folder', !r.ok, JSON.stringify(r));
+r = await as(B, `select name from storage.objects`);
+check('B cannot read A photo yet', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `insert into public.posts (user_id, kind, visibility, media_bucket, media_path, media_type) values ('${A}','meal','friends','meal-photos','${A}/m1.jpg','image')`);
+check('A shares photo post', r.ok, r.err);
+r = await as(B, `select name from storage.objects`);
+check('B reads A photo via visible post', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(C, `select name from storage.objects`);
+check('C cannot read A photo', r.ok && r.rows.length === 0, JSON.stringify(r));
+
+// 14 invites
+r = await as(A, `insert into public.invites (from_user, to_user, kind) values ('${A}','${B}','move_together')`);
+check('A invites friend B', r.ok, r.err);
+r = await as(A, `insert into public.invites (from_user, to_user, kind) values ('${A}','${C}','move_together')`);
+check('A cannot invite stranger C', !r.ok, JSON.stringify(r));
+
+// 15 blocks
+r = await as(B, `insert into public.blocks (blocker, blocked) values ('${B}','${A}')`);
+check('B blocks A', r.ok, r.err);
+r = await as(B, `select id from public.posts where user_id = '${A}'`);
+check('blocked: B no longer sees A posts', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select public.send_friend_request('carol_h') as s`);
+check('B -> C request', r.ok, r.err);
+
+// 16 anon has nothing
+await db.exec('begin');
+let anonErr = null;
+try { await db.exec(`set local role anon`); await db.query(`select * from public.profiles`); } catch(e) { anonErr = e.message; }
+await db.exec('rollback');
+check('anon cannot read profiles', anonErr && /permission denied/.test(anonErr), anonErr);
+
+console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
