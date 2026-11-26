@@ -35,7 +35,21 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "讓你從相簿補上忘了拍的餐點照片",
+          "cameraPermission": "讓你拍下每一餐，3 秒完成記錄"
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "用手機計步器計算還債任務的進度"
+        }
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,

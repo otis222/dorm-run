@@ -7,3 +7,4 @@ export { Segmented, type SegmentOption } from './Segmented';
 export { Text, type TextProps } from './Text';
 export { Placeholder } from './Placeholder';
 export { TextField } from './TextField';
+export { Sheet } from './Sheet';

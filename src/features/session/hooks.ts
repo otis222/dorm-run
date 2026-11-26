@@ -9,6 +9,7 @@ import {
   type EntryRoute,
   type OnboardingStart,
 } from '@/domain/onboarding';
+import type { AvatarConfig } from '@/domain/types';
 import { qk } from '@/lib/queryClient';
 import { useOnboardingStore } from '@/stores/onboarding';
 
@@ -145,5 +146,21 @@ export function useDemoReset() {
       await repos.dev?.reset();
     },
     onSuccess: () => client.resetQueries(),
+  });
+}
+
+/** S06 完成：把捏好的頭像寫進 profiles.avatar → 進入判斷切到主頁 */
+export function useCommitAvatar() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (avatar: AvatarConfig) => {
+      const me = await repos.profile.getMe();
+      if (!me) throw new Error('profile missing');
+      await repos.profile.upsertMe({ handle: me.handle, displayName: me.displayName, avatar });
+    },
+    onSuccess: async () => {
+      useOnboardingStore.getState().reset();
+      await client.invalidateQueries({ queryKey: qk.me });
+    },
   });
 }
