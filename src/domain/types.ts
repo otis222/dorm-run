@@ -44,9 +44,9 @@ export type Profile = {
 export type ProfileInput = Pick<Profile, 'handle' | 'displayName' | 'avatar'> &
   Partial<Pick<Profile, 'roastLevel' | 'sharePuff' | 'joinPuffBoard'>>;
 
-export type Sex = 'male' | 'female' | 'unspecified';
-export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active';
-export type GoalMode = 'lose' | 'maintain' | 'energy';
+import type { ActivityLevel, GoalMode, Sex } from './rules';
+
+export type { ActivityLevel, GoalMode, Sex } from './rules';
 
 /** 身體資料：只有本人讀得到（RLS） */
 export type BodyProfile = {
