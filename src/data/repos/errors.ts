@@ -21,3 +21,26 @@ export class GameRuleError extends Error {
 export function isGameError(code: unknown): code is GameError {
   return typeof code === 'string' && (GAME_ERRORS as readonly string[]).includes(code);
 }
+
+/** 餐點分析的錯誤（Edge Function analyze-meal 的 HTTP 狀態 → code） */
+export type MealErrorCode = 'daily_limit' | 'provider' | 'not_found' | 'bad_request';
+
+const MEAL_STATUS: Record<number, MealErrorCode> = {
+  400: 'bad_request',
+  403: 'not_found',
+  404: 'not_found',
+  429: 'daily_limit',
+  502: 'provider',
+};
+
+export class MealError extends Error {
+  constructor(public code: MealErrorCode) {
+    super(code);
+    this.name = 'MealError';
+  }
+}
+
+export function mealErrorFromStatus(status: number): MealError | null {
+  const code = MEAL_STATUS[status];
+  return code ? new MealError(code) : null;
+}

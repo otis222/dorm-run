@@ -12,6 +12,7 @@ import { normalizeAvatar } from '@/domain/avatar';
 
 import type { Repos } from '../types';
 import { createSupabaseGame } from './game';
+import { createSupabaseMeals } from './meals';
 
 // ---- DB row 型別（snake_case，對應 0001_init.sql） ----
 type ProfileRow = {
@@ -229,5 +230,6 @@ export function createSupabaseRepos(getClient: () => SupabaseClient): Repos {
 
     game: gameRepos.game,
     activity: gameRepos.activity,
+    meals: createSupabaseMeals(db, requireUserId),
   };
 }

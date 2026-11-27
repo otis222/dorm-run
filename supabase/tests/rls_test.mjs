@@ -136,6 +136,8 @@ check('client meal insert intent', r.ok && r.rows[0].status === 'analyzing', JSO
 const mealId = r.rows?.[0]?.id;
 r = await as(A, `update public.meals set kcal = 1 where id = '${mealId}'`);
 check('client cannot update kcal', !r.ok, JSON.stringify(r));
+r = await as(A, `update public.meals set brand = '假店名' where id = '${mealId}'`);
+check('client cannot set meals.brand (0003)', !r.ok, JSON.stringify(r));
 r = await as(B, `select * from public.meals`);
 check('B cannot read A meals', r.ok && r.rows.length === 0);
 

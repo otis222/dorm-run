@@ -1071,6 +1071,209 @@ for (const [name, m] of Object.entries(MOVES)) {
 }
 
 // ---------------------------------------------------------------------------
+// Demo 假 AI 的餐點「照片」（768×768；src/data/repos/demo/mealSamples.ts 的 7 個樣本）
+// ---------------------------------------------------------------------------
+const photo = (body, bg = '#EFD9C1') =>
+  R(0, 0, 768, 768, 0, `fill="${bg}"`) +
+  line('M 0 640 L 768 600', 3, '#D9BFA3') +
+  line('M 0 180 L 768 150', 3, '#D9BFA3') +
+  body;
+const dots = (pts, r, color) => pts.map(([x, y]) => C(x, y, r, `fill="${color}"`)).join('');
+const GREEN = '#7CC36A';
+const FRIED = '#D9893B';
+const RED = '#E35D4F';
+
+add(
+  'meal',
+  'sample_bento',
+  768,
+  768,
+  photo(
+    sticker(R(104, 164, 560, 440, 48), '#C98B5A') +
+      sticker(R(132, 192, 504, 384, 30), '#F7EFE6', 7) +
+      sticker(R(152, 212, 220, 344, 26), WHITE, 6) +
+      dots(
+        [
+          [200, 260],
+          [250, 320],
+          [300, 280],
+          [220, 420],
+          [320, 470],
+          [270, 510],
+        ],
+        6,
+        INK,
+      ) +
+      sticker(
+        P(
+          'M 396 228 C 520 206 616 236 614 300 C 618 372 520 396 410 372 C 382 330 380 270 396 228 Z',
+        ),
+        FRIED,
+      ) +
+      line('M 430 270 L 580 262', 6, '#B86A2A') +
+      line('M 430 320 L 580 318', 6, '#B86A2A') +
+      sticker(C(452, 476, 54) + C(536, 488, 46), GREEN) +
+      sticker(E(598, 500, 40, 34), BUTTER),
+  ),
+);
+add(
+  'meal',
+  'sample_mcd',
+  768,
+  768,
+  photo(
+    sticker(R(70, 150, 628, 470, 36), RED) +
+      // 漢堡
+      sticker(E(250, 360, 130, 66), '#E7A25A') +
+      sticker(R(122, 380, 256, 36, 18), '#6B3B23', 7) +
+      sticker(P('M 116 420 Q 250 452 384 420 L 384 440 Q 250 470 116 440 Z'), GREEN, 6) +
+      sticker(R(124, 444, 252, 54, 26), '#E7A25A') +
+      dots(
+        [
+          [210, 330],
+          [260, 318],
+          [300, 340],
+        ],
+        6,
+        WHITE,
+      ) +
+      // 薯條
+      sticker(
+        R(442, 300, 26, 130, 8) +
+          R(476, 286, 26, 140, 8) +
+          R(510, 296, 26, 130, 8) +
+          R(544, 290, 26, 140, 8),
+        '#F6C945',
+        6,
+      ) +
+      sticker(P('M 420 380 L 600 380 L 582 520 L 438 520 Z'), '#E84B3C') +
+      sticker(C(510, 448, 22), '#F6C945', 6) +
+      // 可樂
+      sticker(P('M 600 250 L 680 250 L 668 420 L 612 420 Z'), WHITE) +
+      sticker(R(604, 300, 72, 50, 4), RED, 5) +
+      line('M 650 250 L 672 186', 12, PEACH),
+  ),
+);
+add(
+  'meal',
+  'sample_boba',
+  768,
+  768,
+  photo(
+    sticker(P('M 250 190 L 518 190 L 488 660 L 280 660 Z'), '#F4E3C9') +
+      sticker(P('M 258 280 L 510 280 L 488 650 L 280 650 Z'), '#C8946A', 6) +
+      dots(
+        [
+          [310, 600],
+          [350, 620],
+          [390, 600],
+          [430, 622],
+          [460, 598],
+          [330, 560],
+          [380, 566],
+          [430, 560],
+          [470, 548],
+        ],
+        16,
+        INK,
+      ) +
+      sticker(R(236, 168, 296, 40, 18), WHITE) +
+      line('M 420 186 L 470 70', 22, PEACH),
+  ),
+);
+add(
+  'meal',
+  'sample_chicken',
+  768,
+  768,
+  photo(
+    sticker(P('M 150 200 L 618 200 L 590 640 L 178 640 Z'), '#F3E6C8') +
+      sticker(
+        P(
+          'M 196 260 C 300 220 470 214 560 262 C 640 320 600 520 520 584 C 420 640 260 620 210 556 C 150 470 140 330 196 260 Z',
+        ),
+        FRIED,
+      ) +
+      dots(
+        [
+          [270, 320],
+          [350, 300],
+          [450, 330],
+          [520, 400],
+          [300, 450],
+          [400, 500],
+          [480, 520],
+          [330, 540],
+        ],
+        9,
+        '#B86A2A',
+      ) +
+      sticker(R(300, 600, 160, 60, 18), WHITE, 6),
+  ),
+);
+add(
+  'meal',
+  'sample_buffet',
+  768,
+  768,
+  photo(
+    sticker(R(96, 150, 576, 470, 40), '#9CC7E0') +
+      sticker(R(124, 178, 250, 200, 24), WHITE, 6) +
+      dots(
+        [
+          [180, 230],
+          [240, 270],
+          [300, 240],
+          [200, 320],
+          [320, 330],
+        ],
+        6,
+        '#E6DCD2',
+      ) +
+      sticker(R(394, 178, 250, 200, 24), '#F7EFE6', 6) +
+      sticker(
+        P('M 440 300 C 440 230 540 210 580 250 C 610 290 580 340 520 340 L 470 360 Z'),
+        '#A8642F',
+      ) +
+      sticker(R(440, 330, 40, 26, 10), WHITE, 5) +
+      sticker(R(124, 398, 250, 194, 24), '#F7EFE6', 6) +
+      sticker(C(200, 480, 48) + C(290, 500, 52) + C(240, 430, 34), GREEN) +
+      sticker(R(394, 398, 250, 194, 24), '#F7EFE6', 6) +
+      sticker(C(470, 480, 42) + C(560, 510, 40), RED) +
+      sticker(C(520, 450, 38) + C(470, 540, 30), '#F6C945'),
+  ),
+);
+add(
+  'meal',
+  'sample_salad',
+  768,
+  768,
+  photo(
+    sticker(E(384, 420, 280, 220), WHITE) +
+      sticker(E(384, 400, 240, 170), '#E9F4E2', 6) +
+      sticker(C(290, 380, 64) + C(390, 330, 70) + C(480, 390, 62) + C(380, 450, 66), GREEN) +
+      sticker(R(320, 360, 120, 44, 16) + R(400, 410, 120, 44, 16), '#F3D9B5', 6) +
+      sticker(C(270, 470, 26) + C(500, 320, 24) + C(520, 470, 24), RED, 6),
+  ),
+);
+add(
+  'meal',
+  'sample_not_food',
+  768,
+  768,
+  photo(
+    sticker(R(170, 170, 380, 470, 24, `transform="rotate(-6 360 400)"`), SKY) +
+      sticker(R(196, 190, 330, 420, 14, `transform="rotate(-6 360 400)"`), WHITE, 6) +
+      line('M 250 300 L 470 276', 8, '#C9C2BC') +
+      line('M 254 350 L 474 326', 8, '#C9C2BC') +
+      line('M 258 400 L 420 382', 8, '#C9C2BC') +
+      sticker(R(520, 220, 40, 360, 12, `transform="rotate(18 540 400)"`), BUTTER) +
+      sticker(P('M 470 560 L 510 572 L 474 620 Z'), PEACH, 6),
+    '#E7E2DC',
+  ),
+);
+
+// ---------------------------------------------------------------------------
 // 輸出
 // ---------------------------------------------------------------------------
 const render = (a) =>
@@ -1123,6 +1326,7 @@ lines.push(
   'export type SpriteAssetName = keyof typeof spriteAssets;',
   'export type AppleAssetName = keyof typeof appleAssets;',
   'export type MoveAssetName = keyof typeof movesAssets;',
+  'export type MealAssetName = keyof typeof mealAssets;',
   '',
 );
 fs.writeFileSync(path.resolve('src/components/avatar/assetMap.ts'), lines.join('\n'));

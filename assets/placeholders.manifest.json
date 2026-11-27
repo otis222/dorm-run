@@ -95,5 +95,12 @@
   "avatar/outfit_5_chubby.png": "3ee9a36f40846f6a145be15cf959edc44425bcb8",
   "avatar/outfit_5_round.png": "d01fcfe442f4e90109412d21ecfa35f3ff3b431a",
   "avatar/face_3.png": "b19678d210abbc3869217ed2697dfe7d59f4a8a4",
-  "avatar/eyes_closed.png": "d89dc8e6f76baa814ff089c3a34ef02f3aa8df2a"
+  "avatar/eyes_closed.png": "d89dc8e6f76baa814ff089c3a34ef02f3aa8df2a",
+  "meal/sample_bento.png": "93228c13dfc092811b0ca4b5e75d2ff9b9f603c3",
+  "meal/sample_mcd.png": "c8e8a38b2599a60871ad4f79154cccc95c6f1ffb",
+  "meal/sample_boba.png": "273282599c8da88002fc6161f21fd4109502684c",
+  "meal/sample_chicken.png": "622e9371e4d7386766fe055b296912968621c8bb",
+  "meal/sample_buffet.png": "93f410e7718faa3cafb4359597af9b92023f8b91",
+  "meal/sample_salad.png": "91e7aa7cd06c5d089e880d766bd411642a12ceba",
+  "meal/sample_not_food.png": "9bba65e1945f05a6d68e2d8377747baec9d51692"
 }

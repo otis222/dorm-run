@@ -4,6 +4,7 @@ import type { GameState, Profile, Session } from '@/domain/types';
 
 import type { Repos } from '../types';
 import { createDemoGame } from './game';
+import { createDemoMeals } from './meals';
 import { DEMO_EMAIL, DEMO_USER_ID, TAKEN_HANDLES } from './seed';
 import { loadDemoState, resetDemoState, updateDemoState } from './store';
 
@@ -138,6 +139,7 @@ export function createDemoRepos(): Repos {
 
     game: demoGame.game,
     activity: demoGame.activity,
+    meals: createDemoMeals(),
 
     dev: {
       ...demoGame.dev,

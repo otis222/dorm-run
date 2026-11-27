@@ -5,6 +5,10 @@
 import type {
   ActivityLevel,
   GoalMode,
+  MealItem,
+  MealSlot,
+  MealTagOrSlot,
+  SpriteReaction,
   Settlement,
   Sex,
   TaskKind,
@@ -149,3 +153,62 @@ export type ActivityDay = {
   steps: number;
   source: ActivitySource;
 };
+
+// ---------------------------------------------------------------------------
+// M3：餐點（拍照 AI）
+// ---------------------------------------------------------------------------
+export type { MealAnalysis, MealItem, MealSlot, MealTagOrSlot, SpriteReaction } from './rules';
+
+/** analyzing＝已建立、等分析｜ready＝AI 完成｜failed＝不是食物或 AI 失敗（可手動輸入）｜manual＝手動輸入 */
+export type MealStatus = 'analyzing' | 'ready' | 'failed' | 'manual';
+
+/** meals 表（只有本人讀得到；品項、熱量、債由伺服器寫入） */
+export type Meal = {
+  id: string;
+  slot: MealSlot;
+  eatenAt: string;
+  /** Storage 路徑（meal-photos/{userId}/{id}.jpg）；Demo＝本機 uri 或 sample:<id> */
+  photoPath: string | null;
+  note: string | null;
+  status: MealStatus;
+  /** 店名（AI 認得出才有，如「麥當勞」） */
+  brand: string | null;
+  items: MealItem[];
+  kcal: number | null;
+  proteinG: number | null;
+  fatG: number | null;
+  carbsG: number | null;
+  tags: MealTagOrSlot[];
+  suggestion: string | null;
+  impact: string | null;
+  spriteReaction: SpriteReaction | null;
+  /** 這一餐算進總債的還債點 */
+  debtPoints: number;
+  userEdited: boolean;
+  createdAt: string;
+};
+
+/** 拍照後建立餐點（id 由 App 產生：離線重送不會重複） */
+export type NewMeal = {
+  id: string;
+  slot: MealSlot;
+  eatenAt: string;
+  /** 壓縮後的本機照片（file:// 或 Demo 的 sample:<id>）；沒有照片＝手動輸入 */
+  photoUri: string | null;
+  note?: string | null;
+};
+
+/** analyze／recompute 的結果（給 S09、S10） */
+export type MealResult = {
+  meal: Meal;
+  /** 總債變化（改品項時可能是負的） */
+  debtDelta: number;
+  gameState: GameState;
+  /** 這次拿到的 EXP（meal_logged＋連續記錄） */
+  expGained: number;
+  level: number;
+  leveledUp: boolean;
+};
+
+/** 顯示照片：遠端／本機網址，或打包進 App 的圖（Demo 樣本） */
+export type PhotoSource = { uri: string } | number;

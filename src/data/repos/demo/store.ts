@@ -4,11 +4,18 @@ import type {
   ActivityDay,
   BodyProfile,
   GameState,
+  Meal,
   Profile,
   Session,
   Task,
   WeightLog,
 } from '@/domain/types';
+
+/** Demo 的餐點：多記一個假 AI 樣本（拍照時選的，或開發工具設定的） */
+export type DemoMeal = Meal & { sample: string | null };
+
+/** 已處理過 meal_logged EXP 的餐（exp＝當時給了幾點；0＝當天已滿 5 次） */
+export type DemoMealReward = { mealId: string; day: string; exp: number };
 
 /** Demo 模式的本機資料（記憶體＋AsyncStorage）。 */
 export type DemoState = {
@@ -25,6 +32,10 @@ export type DemoState = {
   stepClaims: string[];
   /** M2：上次補跑排程（04:00 減半、任務到期）的時間 */
   lastScheduleAt: number | null;
+  /** M3：餐點（新到舊，最多留 200 筆） */
+  meals: DemoMeal[];
+  /** M3：meal_logged EXP 紀錄（每遊戲日最多 5 次） */
+  mealRewards: DemoMealReward[];
 };
 
 const STORAGE_KEY = 'dorm-run/demo/v1';
@@ -39,6 +50,8 @@ export const emptyDemoState = (): DemoState => ({
   activity: [],
   stepClaims: [],
   lastScheduleAt: null,
+  meals: [],
+  mealRewards: [],
 });
 
 let state: DemoState | null = null;
@@ -66,4 +79,17 @@ export async function updateDemoState(mutate: (draft: DemoState) => DemoState): 
 export async function resetDemoState(): Promise<void> {
   state = emptyDemoState();
   await AsyncStorage.removeItem(STORAGE_KEY);
+}
+
+/** 改本機資料並帶回一個結果（同一個「交易」裡算完） */
+export async function mutateDemo<T>(
+  fn: (s: DemoState) => { state: DemoState; value: T },
+): Promise<T> {
+  let value!: T;
+  await updateDemoState((s) => {
+    const r = fn(s);
+    value = r.value;
+    return r.state;
+  });
+  return value;
 }

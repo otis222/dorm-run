@@ -324,6 +324,297 @@ export function spriteReaction(input: {
 }
 
 // ---------------------------------------------------------------------------
+// §3b 餐點分析：AI 輸出驗證、品項加總、餐別、這一餐的結果（伺服器與 Demo 共用）
+// ---------------------------------------------------------------------------
+
+export const MEAL_FLAGS: readonly MealTag[] = [
+  'fried',
+  'sugary_drink',
+  'dessert',
+  'veggie',
+  'no_sugar',
+  'high_protein',
+  'processed',
+];
+export const MAX_MEAL_ITEMS = 12;
+export const MAX_ITEM_KCAL = 3000;
+export const MAX_ITEM_NAME = 20;
+export const MAX_SUGGESTION_CHARS = 40;
+export const MAX_IMPACT_CHARS = 80;
+/** 每人每遊戲日最多分析幾張（Edge Function 可用環境變數 ANALYZE_DAILY_LIMIT 覆蓋） */
+export const ANALYZE_DAILY_LIMIT = 20;
+/** 份量倍數（S09：×0.5／×1／×1.5／×2） */
+export const PORTION_SCALES = [0.5, 1, 1.5, 2] as const;
+
+/** AI 輸出過濾（docs/04 §6＋CLAUDE.md 健康安全）：命中就換預設句 */
+export const AI_BANNED_WORDS = [
+  '醜',
+  '肥豬',
+  '胖子',
+  '不吃',
+  '少吃一餐',
+  '斷食',
+  '節食',
+  '催吐',
+  '瀉藥',
+  '餓一下',
+  '餓肚子',
+  '抵銷',
+] as const;
+export const DEFAULT_SUGGESTION = '下一餐加一份青菜，飲料選無糖～';
+export const DEFAULT_IMPACT = '吃得均衡、多喝水、記得動一動，身體會更有精神。';
+
+export type MealItem = {
+  name: string;
+  /** 份量描述（例：1 份、700ml） */
+  portion: string;
+  kcal: number;
+  protein_g: number;
+  fat_g: number;
+  carbs_g: number;
+  flags: MealTag[];
+  /** 0–1；AI 不確定時較低 */
+  confidence: number;
+  /** 使用者選的份量倍數（數字已經乘過；原始估計＝數字 ÷ scale） */
+  scale: number;
+};
+
+export type MealAnalysis = {
+  isFood: boolean;
+  brand: string | null;
+  items: MealItem[];
+  suggestion: string;
+  impact: string;
+};
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const numberIn = (v: unknown, min: number, max: number, fallback: number): number => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
+  return Number.isFinite(n) ? clamp(n, min, max) : fallback;
+};
+
+/** 修剪＋截斷（以字元計，中文不會被切半） */
+const textOf = (v: unknown, maxLen: number): string =>
+  typeof v === 'string' ? Array.from(v.trim()).slice(0, maxLen).join('') : '';
+
+/** AI 文字：空的、太長、有禁用詞 → 預設句 */
+export function filterAiText(value: unknown, fallback: string, maxLen: number): string {
+  if (typeof value !== 'string') return fallback;
+  const s = value.trim();
+  if (!s || Array.from(s).length > maxLen) return fallback;
+  return AI_BANNED_WORDS.some((w) => s.includes(w)) ? fallback : s;
+}
+
+/** 一個品項：名稱必填；數字夾在合理範圍；flags 只留白名單 */
+export function sanitizeMealItem(value: unknown): MealItem | null {
+  if (!isRecord(value)) return null;
+  const name = textOf(value.name, MAX_ITEM_NAME);
+  if (!name) return null;
+  const rawFlags: unknown[] = Array.isArray(value.flags) ? value.flags : [];
+  return {
+    name,
+    portion: textOf(value.portion, MAX_ITEM_NAME) || '1 份',
+    kcal: Math.round(numberIn(value.kcal, 0, MAX_ITEM_KCAL, 0)),
+    protein_g: roundTo(numberIn(value.protein_g, 0, 500, 0), 1),
+    fat_g: roundTo(numberIn(value.fat_g, 0, 500, 0), 1),
+    carbs_g: roundTo(numberIn(value.carbs_g, 0, 1000, 0), 1),
+    flags: MEAL_FLAGS.filter((f) => rawFlags.includes(f)),
+    confidence: roundTo(numberIn(value.confidence, 0, 1, 0.5), 2),
+    scale: PORTION_SCALES.find((s) => s === value.scale) ?? 1,
+  };
+}
+
+/** 驗證 AI 回傳的整包 JSON：不是物件 → null；不是食物或沒有有效品項 → isFood=false、items 清空 */
+export function sanitizeMealAnalysis(value: unknown): MealAnalysis | null {
+  if (!isRecord(value)) return null;
+  const items = (Array.isArray(value.items) ? value.items : [])
+    .map((v: unknown) => sanitizeMealItem(v))
+    .filter((i): i is MealItem => i !== null)
+    .slice(0, MAX_MEAL_ITEMS);
+  const isFood = value.is_food !== false && items.length > 0;
+  return {
+    isFood,
+    brand: textOf(value.brand, MAX_ITEM_NAME) || null,
+    items: isFood ? items : [],
+    suggestion: filterAiText(value.suggestion, DEFAULT_SUGGESTION, MAX_SUGGESTION_CHARS),
+    impact: filterAiText(value.impact, DEFAULT_IMPACT, MAX_IMPACT_CHARS),
+  };
+}
+
+/** 改份量：以原始估計（÷ 舊倍數）乘上新倍數 */
+export function scaleMealItem(item: MealItem, scale: number): MealItem {
+  const s = PORTION_SCALES.find((p) => p === scale) ?? 1;
+  const k = s / (item.scale > 0 ? item.scale : 1);
+  return {
+    ...item,
+    kcal: Math.round(item.kcal * k),
+    protein_g: roundTo(item.protein_g * k, 1),
+    fat_g: roundTo(item.fat_g * k, 1),
+    carbs_g: roundTo(item.carbs_g * k, 1),
+    scale: s,
+  };
+}
+
+export type MealTotals = { kcal: number; protein_g: number; fat_g: number; carbs_g: number };
+
+/** 總熱量＝品項加總（不信任模型給的總數） */
+export function mealTotals(items: readonly MealItem[]): MealTotals {
+  const sum = (k: keyof MealTotals) => items.reduce((acc, i) => acc + i[k], 0);
+  return {
+    kcal: Math.round(sum('kcal')),
+    protein_g: roundTo(sum('protein_g'), 1),
+    fat_g: roundTo(sum('fat_g'), 1),
+    carbs_g: roundTo(sum('carbs_g'), 1),
+  };
+}
+
+export type MealTagOrSlot = MealTag | 'late_night';
+
+/** tags＝品項 flags 聯集＋餐別（宵夜） */
+export function mealTags(items: readonly MealItem[], slot: MealSlot): MealTagOrSlot[] {
+  const tags: MealTagOrSlot[] = MEAL_FLAGS.filter((f) => items.some((i) => i.flags.includes(f)));
+  if (slot === 'late_night') tags.push('late_night');
+  return tags;
+}
+
+/** 手動輸入（沒有 AI）時的建議：依標籤給一句做得到的「替換或加法」，不叫人少吃 */
+export function ruleSuggestion(tags: readonly string[]): string {
+  if (tags.includes('sugary_drink')) return '飲料可以改微糖或無糖，一樣好喝～';
+  if (tags.includes('fried')) return '炸物可以換成滷的或烤的，再加一份青菜～';
+  if (tags.includes('dessert')) return '甜點配無糖茶或鮮奶，甜度剛剛好～';
+  if (!tags.includes('veggie')) return '下一餐加一份青菜，顏色更豐富～';
+  return '這餐有菜有料，繼續保持～';
+}
+
+/** 餐別：05–10 早餐｜10–14 午餐｜14–17 點心｜17–21 晚餐｜21–05 宵夜 */
+export function slotForHour(hour: number): MealSlot {
+  const h = ((Math.floor(hour) % 24) + 24) % 24;
+  if (h >= 5 && h < 10) return 'breakfast';
+  if (h >= 10 && h < 14) return 'lunch';
+  if (h >= 14 && h < 17) return 'snack';
+  if (h >= 17 && h < 21) return 'dinner';
+  return 'late_night';
+}
+
+/** 台北時間的小時（0–23） */
+export function taipeiHour(t: Instant): number {
+  return new Date(toMs(t) + TAIPEI_OFFSET).getUTCHours();
+}
+
+/** 依台北時間自動判斷餐別 */
+export function slotAt(t: Instant): MealSlot {
+  return slotForHour(taipeiHour(t));
+}
+
+/**
+ * 這一餐用哪個模式：伺服器依 BMI＋年齡重新判斷；使用者選的不在允許清單 → 用建議模式。
+ * 沒有身體資料（不該發生）→ energy（最保守：不產生債）。
+ */
+export function effectiveGoalMode(
+  chosen: GoalMode | null | undefined,
+  bmiValue: number | null | undefined,
+  ageYears: number,
+): GoalMode {
+  if (bmiValue == null || !Number.isFinite(bmiValue)) return 'energy';
+  const e = goalModeEligibility(bmiValue, ageYears);
+  return chosen && e.allowed.includes(chosen) ? chosen : e.suggested;
+}
+
+/** YYYY-MM-DD 加減天數 */
+export function addDays(day: string, delta: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + delta * 24 * HOUR).toISOString().slice(0, 10);
+}
+
+/** 連續記錄天數：從 today（遊戲日）往回，每天至少記錄一餐 */
+export function streakDays(loggedDays: readonly string[], today: string): number {
+  const days = new Set(loggedDays);
+  let n = 0;
+  let d = today;
+  while (days.has(d) && n < 3650) {
+    n += 1;
+    d = addDays(d, -1);
+  }
+  return n;
+}
+
+export type MealOutcomeInput = {
+  items: readonly MealItem[];
+  slot: MealSlot;
+  goalMode: GoalMode;
+  /** dailyBudget() 的原始值 */
+  dailyBudget: number;
+  /** 目前總債 */
+  debt: number;
+  /** 同一遊戲日「其他餐」已經新增的債（單日上限 10） */
+  addedDayOther: number;
+  /** 這一餐之前已算進去的債（第一次分析＝0；改品項時＝上次的 debt_points） */
+  previousApplied: number;
+  /** 今天（遊戲日）其他餐已拿過幾次 meal_logged EXP */
+  loggedTodayOther: number;
+  /** 這一餐是否已經拿過 meal_logged EXP */
+  rewarded: boolean;
+  /** 其他已記錄餐點的遊戲日（連續記錄用） */
+  loggedDays: readonly string[];
+  /** 這一餐的遊戲日、現在的遊戲日 */
+  mealDay: string;
+  today: string;
+};
+
+export type MealOutcome = MealTotals & {
+  tags: MealTagOrSlot[];
+  /** 這一餐「應該」產生的還債點（套單日上限後）；小精靈反應用它 */
+  deserved: number;
+  /** 這一餐實際算進總債的點數（總債上限 15 可能讓它比 deserved 少）→ meals.debt_points */
+  points: number;
+  /** 總債變化（寫進 debt_ledger；改品項時可能是負的） */
+  debtDelta: number;
+  debtAfter: number;
+  puffLevel: PuffLevel;
+  reaction: SpriteReaction;
+  /** meal_logged EXP */
+  exp: number;
+  /** 今天第一次記錄時的連續天數與加碼 EXP（其他情況 0） */
+  streak: number;
+  streakExp: number;
+};
+
+/**
+ * 一餐的結果：熱量加總 → 還債點（單餐 6、單日 10、總額 15）→ 小精靈反應 → EXP。
+ * 能量模式：債永遠 0（改品項時會把之前算的退回）。
+ */
+export function mealOutcome(i: MealOutcomeInput): MealOutcome {
+  const totals = mealTotals(i.items);
+  const tags = mealTags(i.items, i.slot);
+  const raw = mealDebtPoints({
+    kcal: totals.kcal,
+    slot: i.slot,
+    tags,
+    dailyBudget: i.dailyBudget,
+    goalMode: i.goalMode,
+  });
+  const deserved = applyDailyDebtCap(raw, i.addedDayOther);
+  const debtAfter = addDebt(i.debt, deserved - i.previousApplied);
+  const debtDelta = debtAfter - i.debt;
+  const firstToday = !i.rewarded && i.mealDay === i.today && !i.loggedDays.includes(i.today);
+  const streak = firstToday ? streakDays([...i.loggedDays, i.mealDay], i.today) : 0;
+  return {
+    ...totals,
+    tags,
+    deserved,
+    points: Math.max(0, i.previousApplied + debtDelta),
+    debtDelta,
+    debtAfter,
+    puffLevel: puffLevel(debtAfter),
+    reaction: spriteReaction({ goalMode: i.goalMode, points: deserved, tags, slot: i.slot }),
+    exp: i.rewarded ? 0 : mealLoggedExp(i.loggedTodayOther),
+    streak,
+    streakExp: firstToday ? streakExp(streak) : 0,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // §4 膨脹、氣色、健康值
 // ---------------------------------------------------------------------------
 

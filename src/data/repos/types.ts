@@ -3,7 +3,7 @@
  * Supabase 與 Demo 兩套實作必須符合同一介面（docs/02 §6）。
  *
  * M0：auth／profile／body／game；M2：game（任務）＋activity；
- * meals、social、events、presence 在各自的里程碑（M3–M5）加入。
+ * M3：meals；social、events、presence 在各自的里程碑（M4–M5）加入。
  */
 import type {
   ActivityDay,
@@ -12,6 +12,12 @@ import type {
   BodyProfile,
   DeadlineHours,
   GameState,
+  Meal,
+  MealItem,
+  MealResult,
+  MealSlot,
+  NewMeal,
+  PhotoSource,
   Profile,
   ProfileInput,
   Session,
@@ -78,6 +84,29 @@ export interface ActivityRepo {
   getRange(fromDay: string, toDay: string): Promise<ActivityDay[]>;
 }
 
+/**
+ * 餐點（拍照 AI）。熱量、品項、債由伺服器（Edge Function analyze-meal）計算；
+ * App 只建立餐點（餐別、時間、照片、備註）並送出「分析／我改了品項」的意圖（docs/02 §9）。
+ */
+export interface MealRepo {
+  /** 建立餐點並上傳照片（id 由 App 產生；離線重送同一個 id 不會重複建立） */
+  create(input: NewMeal): Promise<Meal>;
+  /** AI 分析（analyze 模式）；不是食物 → meal.status='failed'，畫面切手動輸入 */
+  analyze(mealId: string): Promise<MealResult>;
+  /** 使用者改品項或手動輸入（recompute 模式：伺服器重算熱量、標籤、債的差額） */
+  recompute(mealId: string, items: MealItem[]): Promise<MealResult>;
+  /** App 可以直接改的欄位：餐別、時間、備註（改了餐別要再 recompute） */
+  updateMeta(
+    mealId: string,
+    meta: { slot?: MealSlot; eatenAt?: string; note?: string | null },
+  ): Promise<Meal>;
+  get(mealId: string): Promise<Meal | null>;
+  /** eaten_at 在 [fromIso, toIso) 之間的餐（舊到新） */
+  listRange(fromIso: string, toIso: string): Promise<Meal[]>;
+  /** 顯示用照片（Supabase：1 小時簽名網址；Demo：本機檔或樣本圖） */
+  photo(meal: Meal): Promise<PhotoSource | null>;
+}
+
 /** 只有 Demo 模式有：重置假資料、製造債、補跑排程 */
 export interface DevRepo {
   reset(): Promise<void>;
@@ -94,5 +123,6 @@ export interface Repos {
   body: BodyRepo;
   game: GameRepo;
   activity: ActivityRepo;
+  meals: MealRepo;
   dev?: DevRepo;
 }

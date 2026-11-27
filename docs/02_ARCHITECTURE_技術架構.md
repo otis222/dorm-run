@@ -217,10 +217,10 @@ export const repos: Repos = DEMO_MODE ? createDemoRepos() : createSupabaseRepos(
 **analyze 流程**
 1. 驗證 JWT，確認 `meals.user_id` 是呼叫者；當日已分析數 ≥ `ANALYZE_DAILY_LIMIT` → 429。
 2. 用 service role 從 Storage 下載照片 → 呼叫 `VisionProvider.analyzeMeal(bytes, mime, { slot, localTime })`。
-3. 用 zod 驗證輸出（見下方 schema）；`is_food=false` → `status='failed'`，回傳提示讓 App 切手動模式。
+3. 用 `rules.sanitizeMealAnalysis` 驗證輸出（見下方 schema；Demo 與伺服器共用、jest 有測，不另外引入 zod）；`is_food=false` → `status='failed'`，回傳 200 讓 App 切手動模式（failed 可以「再分析一次」）。
 4. 伺服器重算：總熱量＝品項加總（不信任模型的總數）；`tags`＝品項 flags 聯集＋餐別（宵夜）。
 5. 讀 body_profiles＋最新體重 → `rules.goalModeEligibility()`（**伺服器重新判斷能量模式，不信任 App 傳來的模式**）→ `dailyBudget()` → `mealDebtPoints()`（套用單日新增上限）→ `spriteReaction()`。
-6. 交易內寫入：meals（status ready）、debt_ledger（+）、game_state（總債上限 15、膨脹度）、exp_ledger（meal_logged +10，每日最多 5 次）。
+6. 依序寫入：meals（status ready、brand＝店名，0003 新增欄位）、debt_ledger（+）、game_state（總債上限 15、膨脹度）、exp_ledger（meal_logged +10，每日最多 5 次）。
 7. 回傳 `{ meal, debtAdded, gameState, taskOptions: rules.repayOptions(debt), expGained }`。
 
 **recompute**：App 傳使用者修改後的 items → 驗證 → 重算總熱量、tags、債 → 與原本債的差額寫 `debt_ledger(reason='meal_edit')`；`user_edited=true`。

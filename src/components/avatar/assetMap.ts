@@ -109,7 +109,18 @@ export const movesAssets = {
   move_stretch: require('../../../assets/moves/move_stretch.png') as number,
 } as const;
 
+export const mealAssets = {
+  sample_bento: require('../../../assets/meal/sample_bento.png') as number,
+  sample_mcd: require('../../../assets/meal/sample_mcd.png') as number,
+  sample_boba: require('../../../assets/meal/sample_boba.png') as number,
+  sample_chicken: require('../../../assets/meal/sample_chicken.png') as number,
+  sample_buffet: require('../../../assets/meal/sample_buffet.png') as number,
+  sample_salad: require('../../../assets/meal/sample_salad.png') as number,
+  sample_not_food: require('../../../assets/meal/sample_not_food.png') as number,
+} as const;
+
 export type AvatarAssetName = keyof typeof avatarAssets;
 export type SpriteAssetName = keyof typeof spriteAssets;
 export type AppleAssetName = keyof typeof appleAssets;
 export type MoveAssetName = keyof typeof movesAssets;
+export type MealAssetName = keyof typeof mealAssets;

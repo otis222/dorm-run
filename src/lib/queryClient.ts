@@ -20,4 +20,9 @@ export const qk = {
   activeTasks: ['tasks', 'active'] as const,
   task: (id: string) => ['tasks', 'detail', id] as const,
   todaySteps: (day: string) => ['activity', 'today', day] as const,
+  stepsRange: (from: string, to: string) => ['activity', 'range', from, to] as const,
+  meals: ['meals'] as const,
+  meal: (id: string) => ['meals', 'detail', id] as const,
+  mealPhoto: (id: string) => ['meals', 'photo', id] as const,
+  mealsRange: (from: string, to: string) => ['meals', 'range', from, to] as const,
 };
