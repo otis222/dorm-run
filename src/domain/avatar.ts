@@ -87,17 +87,17 @@ export function outfitLayer(outfit: string, base: string): string {
 }
 
 /**
- * 讀進來的 profiles.avatar → 完整的 AvatarConfig（舊資料沒有 outfit 就補預設）。
- * DB 預設 '{}' 或格式不對 → null（代表還沒捏臉）。
+ * 讀進來的 profiles.avatar → 完整的 AvatarConfig（舊資料沒有 outfit、或衣服不在目錄裡就補預設；
+ * 衣服圖層＝整個身體，不能缺）。DB 預設 '{}' 或格式不對 → null（代表還沒捏臉）。
  */
 export function normalizeAvatar(value: unknown): AvatarConfig | null {
   if (!isAvatarConfig(value)) return null;
   const v = value as AvatarConfig & { outfit?: unknown };
-  return {
-    ...DEFAULT_AVATAR,
-    ...v,
-    outfit: typeof v.outfit === 'string' ? v.outfit : DEFAULT_AVATAR.outfit,
-  };
+  const outfit =
+    typeof v.outfit === 'string' && AVATAR_OPTIONS.outfit.includes(v.outfit)
+      ? v.outfit
+      : DEFAULT_AVATAR.outfit;
+  return { ...DEFAULT_AVATAR, ...v, outfit };
 }
 
 /** 是否為有效的 AvatarConfig（DB 預設 '{}' 代表還沒捏臉） */

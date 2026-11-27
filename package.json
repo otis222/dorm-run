@@ -13,7 +13,8 @@
     "format": "prettier --write .",
     "test": "jest",
     "test:rls": "node supabase/tests/rls_test.mjs supabase/migrations",
-    "sync:rules": "node scripts/sync-rules.mjs"
+    "sync:rules": "node scripts/sync-rules.mjs",
+    "art": "node scripts/art/gen-art.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/huninn": "^0.4.3",
@@ -62,6 +63,7 @@
     "eslint-plugin-prettier": "^5.5.7",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.15",
+    "pngjs": "^7.0.0",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3"
   },

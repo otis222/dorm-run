@@ -50,3 +50,6 @@ example
 # supabase local
 supabase/.temp/
 supabase/.branches/
+
+# AI 重畫素材的中間檔（scripts/art/gen-art.mjs）
+art-work/

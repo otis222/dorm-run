@@ -93,11 +93,23 @@ function Layer({ name, tint }: { name: string; tint?: string }) {
   );
 }
 
-/** 3–6 秒眨一次眼（參考 Keshin2D 的「活著」感）；偶爾連眨兩下 */
+/** 穿好衣服的身體（脖子以下）；衣服圖層缺檔時退回 body_*（docs/04 §7.1） */
+function bodyLayer(outfit: string, base: BodyBase): string {
+  const name = outfitLayer(outfit, base);
+  return name in avatarAssets ? name : `body_${base}`;
+}
+
+/**
+ * 3–6 秒眨一次眼（參考 Keshin2D 的「活著」感）；偶爾連眨兩下。
+ * 張開的眼睛淡出、閉眼線淡入（不用膚色補丁，換畫風也對得上）。
+ */
 function useBlink(enabled: boolean) {
   const blink = useSharedValue(0);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      blink.set(0);
+      return;
+    }
     let timer: ReturnType<typeof setTimeout>;
     const schedule = () => {
       timer = setTimeout(
@@ -113,9 +125,14 @@ function useBlink(enabled: boolean) {
       );
     };
     schedule();
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      blink.set(0);
+    };
   }, [enabled, blink]);
-  return useAnimatedStyle(() => ({ opacity: blink.get() }));
+  const open = useAnimatedStyle(() => ({ opacity: 1 - blink.get() }));
+  const closed = useAnimatedStyle(() => ({ opacity: blink.get() }));
+  return { open, closed };
 }
 
 export function Avatar({
@@ -185,7 +202,7 @@ export function Avatar({
   const hairFrontStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${sway.get() * 0.8}deg` }],
   }));
-  const blinkStyle = useBlink(animate && expression === 'neutral');
+  const blink = useBlink(animate && expression === 'neutral');
 
   const bodyStyle = useAnimatedStyle(() => {
     const p = transition ? PUFF_MAX * (1 - transition.get()) : puffSV.get();
@@ -238,18 +255,15 @@ export function Avatar({
         {transition ? (
           <>
             <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle, fromRound]}>
-              <Layer name="body_round" />
-              <Layer name={outfitLayer(config.outfit, 'round')} />
+              <Layer name={bodyLayer(config.outfit, 'round')} />
             </Animated.View>
             <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle, toNormal]}>
-              <Layer name="body_normal" />
-              <Layer name={outfitLayer(config.outfit, 'normal')} />
+              <Layer name={bodyLayer(config.outfit, 'normal')} />
             </Animated.View>
           </>
         ) : (
           <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle]}>
-            <Layer name={`body_${base}`} />
-            <Layer name={outfitLayer(config.outfit, base)} />
+            <Layer name={bodyLayer(config.outfit, base)} />
           </Animated.View>
         )}
 
@@ -257,8 +271,10 @@ export function Avatar({
         <Animated.View style={[StyleSheet.absoluteFill, cheeksStyle]}>
           <Layer name="cheeks_puff" />
         </Animated.View>
-        <Layer name={face.eyes ?? config.eyes} />
-        <Animated.View style={[StyleSheet.absoluteFill, blinkStyle]}>
+        <Animated.View style={[StyleSheet.absoluteFill, blink.open]}>
+          <Layer name={face.eyes ?? config.eyes} />
+        </Animated.View>
+        <Animated.View style={[StyleSheet.absoluteFill, blink.closed]}>
           <Layer name="eyes_closed" />
         </Animated.View>
         <Layer name={config.brows} />

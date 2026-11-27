@@ -3,6 +3,8 @@
 //
 // 用法：node scripts/gen-placeholders.mjs            補缺的檔案＋更新「還沒被美術換掉」的占位圖
 //       node scripts/gen-placeholders.mjs --force    全部重畫（會覆蓋美術交件！只在確定沒有正式素材時用）
+//       node scripts/gen-placeholders.mjs --out <dir> 只把占位圖畫到 <dir>（給 AI 重畫當構圖參考），
+//                                                    不碰 assets/、manifest、assetMap.ts
 //
 // 怎麼判斷「還沒被換掉」：每張占位圖的 sha1 記在 assets/placeholders.manifest.json；
 // 檔案內容跟紀錄不同（＝美術交件同名覆蓋了）就不會再動它。
@@ -12,6 +14,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const FORCE = process.argv.includes('--force');
+const outArg = process.argv.indexOf('--out');
+const REF_OUT =
+  outArg >= 0 && process.argv[outArg + 1] ? path.resolve(process.argv[outArg + 1]) : null;
 const ROOT = path.resolve('assets');
 const MANIFEST = path.join(ROOT, 'placeholders.manifest.json');
 
@@ -143,6 +148,7 @@ function bodyGeom(b) {
 }
 
 // 身體圖層：只有皮膚＋內搭（白色背心、短褲）＋鞋子；手臂畫在衣服圖層裡（袖子長短跟衣服走）
+const BODY_SVG = {};
 for (const [base, b] of Object.entries(BODY)) {
   const { lx, rx } = bodyGeom(b);
   const legs = capsule(
@@ -162,10 +168,12 @@ for (const [base, b] of Object.entries(BODY)) {
     sticker(P(b.torso), WHITE);
   const neck =
     sticker(R(468, 600, 88, 110, 30), SKIN) + line('M 476 694 Q 512 716 548 694', 6, SKIN_SHADE);
-  add('avatar', `body_${base}`, AW, AH, legs + shoes + inner + neck);
+  BODY_SVG[base] = legs + shoes + inner + neck;
+  add('avatar', `body_${base}`, AW, AH, BODY_SVG[base]);
 }
 
-// 衣服圖層：5 套 × 3 種體型（衣服＋手臂＋袖子；長褲會蓋住腿）
+// 衣服圖層：5 套 × 3 種體型。每張都是「穿好衣服的整個身體（脖子以下）」，自己就完整；
+// body_* 只在衣服圖層缺檔時當備用（AI 重畫時一套衣服一次畫完，手腳和衣服才會對得齊）。
 const OUTFITS = {
   // 1 運動 T 恤＋短褲（預設）
   1: { top: SHIRT, sleeve: 'short', bottom: SHORTS, legs: 'shorts', deco: 'star' },
@@ -302,7 +310,7 @@ for (const [n, o] of Object.entries(OUTFITS)) {
       // 帽子（在脖子後面露出一圈）
       svgBody = sticker(E(512, 690, 118, 54), '#D88D9B') + svgBody;
     }
-    add('avatar', `outfit_${n}_${base}`, AW, AH, svgBody);
+    add('avatar', `outfit_${n}_${base}`, AW, AH, BODY_SVG[base] + svgBody);
   }
 }
 
@@ -364,7 +372,8 @@ const eyeDraw = {
 for (const [name, draw] of Object.entries(eyeDraw))
   add('avatar', name, AW, AH, EYES_X.map(draw).join(''));
 
-// 閉眼（眨眼用）：先用膚色蓋住任何一種眼睛，再畫閉眼的弧線與睫毛
+// 閉眼（眨眼用）：只有閉眼弧線與睫毛；眨眼時 App 會把張開的眼睛淡出，不用膚色補丁
+// （AI 重畫後臉的膚色、陰影各不同，補丁一定對不上）
 add(
   'avatar',
   'eyes_closed',
@@ -372,7 +381,6 @@ add(
   AH,
   EYES_X.map(
     (x) =>
-      E(x, EYE_Y, 48, 54, `fill="${SKIN}"`) +
       line(`M ${x - 32} ${EYE_Y + 2} Q ${x} ${EYE_Y + 26} ${x + 32} ${EYE_Y + 2}`, 11) +
       line(
         `M ${x + (x < 512 ? -30 : 30)} ${EYE_Y + 4} L ${x + (x < 512 ? -44 : 44)} ${EYE_Y - 8}`,
@@ -1065,6 +1073,20 @@ for (const [name, m] of Object.entries(MOVES)) {
 // ---------------------------------------------------------------------------
 // 輸出
 // ---------------------------------------------------------------------------
+const render = (a) =>
+  new Resvg(svg(a.w, a.h, a.body), { fitTo: { mode: 'original' } }).render().asPng();
+
+if (REF_OUT) {
+  for (const a of assets) {
+    fs.mkdirSync(path.join(REF_OUT, a.dir), { recursive: true });
+    fs.writeFileSync(path.join(REF_OUT, a.dir, `${a.name}.png`), render(a));
+  }
+  const index = assets.map(({ dir, name, w, h }) => ({ dir, name, w, h }));
+  fs.writeFileSync(path.join(REF_OUT, 'index.json'), JSON.stringify(index, null, 2) + '\n');
+  console.log(`references: ${assets.length} → ${path.relative(process.cwd(), REF_OUT)}`);
+  process.exit(0);
+}
+
 const sha1 = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
 const manifest = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : {};
 
@@ -1079,7 +1101,7 @@ for (const a of assets) {
     kept++; // 美術已交件（或手動改過）→ 不碰
     continue;
   }
-  const png = new Resvg(svg(a.w, a.h, a.body), { fitTo: { mode: 'original' } }).render().asPng();
+  const png = render(a);
   fs.writeFileSync(file, png);
   manifest[rel] = sha1(png);
   written++;

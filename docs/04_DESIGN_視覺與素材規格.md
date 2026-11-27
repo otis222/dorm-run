@@ -130,29 +130,31 @@ export const minTouch = 44;
 | # | 圖層 | 檔名 | MVP 數量 |
 |---|---|---|---|
 | 1 | 後髮 | `hair_back_{1..6}_fill.png`＋`_line.png` | 6 |
-| 2 | 身體（含預設 T 恤短褲） | `body_normal.png`、`body_chubby.png`、`body_round.png` | 3 |
-| 3 | 臉型／膚色 | `face_{1..2}.png` | 2 |
+| 2 | 身體＋衣服 | `outfit_{1..5}_{normal, chubby, round}.png`（穿好衣服的整個身體）；`body_{normal, chubby, round}.png` 只在衣服缺檔時備用 | 15＋3 |
+| 3 | 臉型／膚色 | `face_{1..3}.png`（圓臉、鵝蛋臉、方圓臉） | 3 |
 | 4 | 膨脹臉頰 | `cheeks_puff.png` | 1 |
-| 5 | 眼睛／眉毛／嘴巴 | `eyes_{1..4}`、`brows_{1..3}`、`mouth_{1..4}`、`mouth_smile`、`mouth_o` | 4／3／6 |
+| 5 | 眼睛／眉毛／嘴巴 | `eyes_{1..4}`、`eyes_closed`（眨眼）、`brows_{1..3}`、`mouth_{1..4}`、`mouth_smile`、`mouth_o` | 5／3／6 |
 | 6 | 腮紅 | `blush.png` | 1 |
 | 7 | 氣色 | `overlay_tired.png`（黑眼圈）、`overlay_pimples.png`、`overlay_glow.png` | 3 |
 | 8 | 前髮 | `hair_front_{1..6}_fill.png`＋`_line.png` | 6 |
 | 9 | 頭飾（成就） | `acc_{chef_hat, star_clip, shoe_clip, broccoli_hat, moon_mask, whistle, duo_band, crown}.png` | 8 |
 
 - **髮色可換**：頭髮拆成 `_fill`（純白填色，App 用 tintColor 上色）＋`_line`（線稿與陰影，不上色）兩層。App 提供 6 種髮色。
-- **膨脹**：MVP 由 App 對身體圖層做縮放＋疊 `cheeks_puff`。美術有餘力再畫 `body_{base}_puff{1..3}.png` 取代縮放。
+- **衣服（M3 起可換）**：5 套（運動 T 恤＋短褲、帽 T＋運動褲、宿舍睡衣、吊帶褲、針織背心＋裙子）× 3 種體型。每張衣服圖層都是**穿好衣服的整個身體（脖子以下：脖子、衣服、手、腿、鞋）**，自己就完整——這樣手腳和袖子、褲管一定對得齊；App 只畫衣服圖層，缺檔才退回 `body_*`（內搭背心短褲）。成就造型仍放頭飾或台座。
+- **眨眼**：`eyes_closed` 只畫閉眼的弧線與睫毛（不要膚色補丁）；App 眨眼時把張開的眼睛淡出、閉眼線淡入，換畫風也不會有色塊。
+- **膨脹**：MVP 由 App 對身體圖層做縮放＋疊 `cheeks_puff`。美術有餘力再畫 `outfit_*_puff{1..3}.png` 取代縮放。
 - **體型的設計原則**：`round` 要畫成**圓滾滾、可愛、有精神**（像吹飽的氣球），不畫邋遢、不畫醜；沒精神感交給 `overlay_tired`。
-- **服裝與成就造型放在頭部或台座**：這樣不用為 3 種體型各畫一次。
 
 ### 7.2 好友看到的角色（隱私規則）
 
-- 好友、陌生人看到的角色**一律用 `body_normal`**，只疊膨脹與氣色（對方開 share_puff 時）。真實體型（由 BMI 決定）**只有本人看得到**。
+- 好友、陌生人看到的角色**一律用 `normal` 體型**（`outfit_*_normal`），只疊膨脹與氣色（對方開 share_puff 時）。真實體型（由 BMI 決定）**只有本人看得到**。
 - 動態牆、排行、地圖 marker 只用 `AvatarHead`。
 
-`profiles.avatar`（AvatarConfig）只存外觀選擇，不存體型與狀態：
+`profiles.avatar`（AvatarConfig）只存外觀選擇，不存體型與狀態（舊資料沒有 `outfit` 時 App 補 `outfit_1`）：
 ```json
 { "v": 1, "face": "face_1", "eyes": "eyes_2", "brows": "brows_1", "mouth": "mouth_1",
-  "hair": "hair_3", "hairColor": "#6B4A3A", "acc": null, "platform": "platform_basic" }
+  "hair": "hair_3", "hairColor": "#6B4A3A", "outfit": "outfit_1", "acc": null,
+  "platform": "platform_basic" }
 ```
 
 ### 7.3 其他素材清單
@@ -172,6 +174,20 @@ export const minTouch = 44;
 - 檔名：全小寫英文＋底線，不用中文、不用空白。
 - 交件：照 `assets/avatar/`、`assets/sprite/`、`assets/apple/`… 的資料夾結構放到共用雲端，技術組員複製進專案即可替換。
 - **Placeholder 規則**：M1 時 Claude Code 會先產生同名的簡單色塊占位圖。美術交件＝同名覆蓋，不用改程式。
+
+### 7.4 AI 重畫畫風（M3，`scripts/art/gen-art.mjs`）
+
+美術人力不夠時，用 Gemini 或 OpenAI 的生圖模型照選定畫風重畫，**維持分層、可換頭髮／臉型／衣服**：
+
+1. **金鑰**：存成 `%USERPROFILE%\.dorm-run\gemini-key.txt`（或 `openai-key.txt`）。不要放進專案、不要貼在對話裡；腳本只在執行時讀，不印出。
+2. `npm run art -- probe`：列出帳號可用的生圖模型，畫一張小圖確認格式（約 1 張圖的費用）。
+3. `npm run art -- style`：用目前的占位角色當參考，畫 3 張畫風樣張（A 日系動畫賽璐璐、B 韓系貼圖 Q 版、C 溫暖繪本風；`--custom "<描述>"` 可加自訂）→ `art-work/style/sheet.png`，**人類挑一個**。
+4. `npm run art -- layers --style A`：每張圖層把「選定樣張＋占位圖（構圖參考）」送給模型重畫 → 螢幕色去背 → 對位回同一張畫布 → 頭髮拆 `_fill`／`_line` → 臉、脖子、手腳膚色統一 → `art-work/out/A/preview.png` 預覽表。IoU 低的會列出來，用 `--only "<名稱>" --force` 單張重畫。
+5. 看過預覽、在 App 試過沒問題 → `npm run art -- apply --style A` 同名覆蓋 `assets/`。之後跑占位圖產生器不會再動它們（雜湊不同）；要還原用 `git checkout assets/`。
+
+- **AI 重畫的範圍**：臉型、衣服（15）、五官、膨脹臉頰、頭髮（12 → 24 檔）、頭飾、台座、小精靈、蘋果，約 70 張（Flash 級模型約 US$3、Pro 級約 US$10）。`body_*`、`blush`、`overlay_*` 保留占位圖；跟練動作卡 `--group moves` 才畫。
+- 中間檔都在 `art-work/`（已 gitignore）；`--dry` 用假模型跑整個流程，不連網、不花錢。
+- 交件前照 `/art-drop` 的檢查清單看一次（尺寸、透明背景、膨脹時有沒有錯位）。
 
 ---
 

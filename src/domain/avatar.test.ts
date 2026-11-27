@@ -58,6 +58,7 @@ describe('outfits (M3：可以換衣服)', () => {
     const { outfit: _drop, ...old } = DEFAULT_AVATAR;
     expect(normalizeAvatar(old)).toEqual(DEFAULT_AVATAR);
     expect(normalizeAvatar({ ...DEFAULT_AVATAR, outfit: 'outfit_4' })?.outfit).toBe('outfit_4');
+    expect(normalizeAvatar({ ...DEFAULT_AVATAR, outfit: 'outfit_99' })?.outfit).toBe('outfit_1');
     expect(normalizeAvatar({})).toBeNull();
   });
 
