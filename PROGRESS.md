@@ -19,6 +19,7 @@
 ## 人類待辦
 - [ ] 執行 `/safety-review`（M1、M2、M3 都還沒跑：體重、BMI、目標、債、任務、通知文案、AI 提示詞與餐點建議）
 - [ ] AI 畫風：把 Gemini（或 OpenAI）金鑰存成 `%USERPROFILE%.dorm-rungemini-key.txt`（專案外、不要貼在對話）→ 跑 `npm run art -- probe`、`npm run art -- style` 挑畫風（docs/04 §7.4）
+  - 不想用 API 金鑰：照 `docs/06_ART_AGENT_生圖代理指南.md`，把工作包交給 ChatGPT／Gemini／Codex／Gemini CLI 自己畫（`npm run art -- export` → 畫 → `npm run art -- import`）
 - [ ] 有 Supabase 後：`npx supabase db push`（0003 brand 欄位）、`npx supabase secrets set GEMINI_API_KEY=… VISION_PROVIDER=gemini`、`npx supabase functions deploy analyze-meal`
 - [ ] M0＋M1＋M2 手機驗收：照下方「M1 手機測試步驟」「M2 手機測試步驟」在 Android（Expo Go）跑一次；有 iPhone 的組員也跑一次（iPhone 要實走 200 步看進度），結果寫進「手機測試結果」
 - [ ] 有 Supabase 專案後：`npx supabase functions deploy game`（M2 的伺服器端還沒部署、沒實測）
@@ -45,6 +46,7 @@
 
 ## 完成紀錄（新的在上）
 <!-- 範例：- 2026-12-01 T0.1 建立專案（SDK 58、NativeTabs）commit abc1234 -->
+- 2026-11-27 T3.0 補充：外部 AI 工作包（export／import，白底也能去背、任意長寬比）＋docs/06 生圖代理指南；修正占位圖廚師帽超出畫布、髮箍多一條線
 - 2026-11-27 T3.1＋T3.3–T3.5 S08 相機＋離線佇列、S09 結果頁（3 次點擊內修正）、S10 小精靈反應、S15 週曆 commit 76cc79f
 - 2026-11-27 T3.2＋T3.6 rules §3b（AI 輸出驗證、禁用詞、mealOutcome）、analyze-meal、MealRepo、0003 brand、Demo 假 AI 7 樣本 commit c4fda8b
 - 2026-11-27 T3.0 角色換裝（衣服 5×3、臉型 3）、眨眼／呼吸／頭髮擺動、AI 重畫腳本（dry 驗證 IoU ≥ 0.92）commit 2f0972f、e99d455

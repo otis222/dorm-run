@@ -377,3 +377,128 @@ export function addNoise(img, amount, seed = 1) {
   }
   return img;
 }
+
+/** 兩個顏色的距離（Chebyshev，0–255） */
+export const colorDistance = (a, b) =>
+  Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+
+/** 背景色：邊框（不透明）像素的中位數；邊框幾乎都透明 → null */
+export function borderColor(img) {
+  const ch = [[], [], []];
+  const take = (x, y) => {
+    const i = (y * img.w + x) * 4;
+    if (img.data[i + 3] < 200) return;
+    for (let c = 0; c < 3; c++) ch[c].push(img.data[i + c]);
+  };
+  for (let x = 0; x < img.w; x += 3) {
+    take(x, 0);
+    take(x, img.h - 1);
+  }
+  for (let y = 0; y < img.h; y += 3) {
+    take(0, y);
+    take(img.w - 1, y);
+  }
+  if (ch[0].length < 10) return null;
+  return ch.map((v) => v.sort((a, b) => a - b)[v.length >> 1]);
+}
+
+/**
+ * 一般底色去背（外部模型沒照指示用螢幕色，例如白底）：從畫面四邊往內「淹水」，
+ * 跟底色接近、而且跟邊框連在一起的才變透明——角色裡面的白色（眼白、白上衣）不會被挖掉。
+ * 緊貼背景的那一圈依「像底色的程度」給半透明，邊緣比較柔。
+ */
+export function floodKey(img, bg, tol = 20) {
+  const { w, h, data } = img;
+  const out = { w, h, data: Buffer.from(data) };
+  const isBg = new Uint8Array(w * h);
+  const stack = new Int32Array(w * h);
+  let sp = 0;
+  const push = (p) => {
+    if (isBg[p]) return;
+    const i = p * 4;
+    if (data[i + 3] >= 16 && cheb(data, i, bg) > tol) return;
+    isBg[p] = 1;
+    stack[sp++] = p;
+  };
+  for (let x = 0; x < w; x++) {
+    push(x);
+    push((h - 1) * w + x);
+  }
+  for (let y = 0; y < h; y++) {
+    push(y * w);
+    push(y * w + w - 1);
+  }
+  while (sp) {
+    const p = stack[--sp];
+    const x = p % w;
+    if (x > 0) push(p - 1);
+    if (x < w - 1) push(p + 1);
+    if (p >= w) push(p - w);
+    if (p + w < w * h) push(p + w);
+  }
+  for (let p = 0; p < w * h; p++) {
+    const i = p * 4;
+    if (isBg[p]) {
+      out.data[i] = out.data[i + 1] = out.data[i + 2] = out.data[i + 3] = 0;
+      continue;
+    }
+    const x = p % w;
+    const edge =
+      (x > 0 && isBg[p - 1]) ||
+      (x < w - 1 && isBg[p + 1]) ||
+      (p >= w && isBg[p - w]) ||
+      (p + w < w * h && isBg[p + w]);
+    if (!edge) continue;
+    const t = (cheb(data, i, bg) - tol) / (tol * 2);
+    if (t < 1) out.data[i + 3] = clamp8(Math.max(0, t) * data[i + 3]);
+  }
+  return out;
+}
+
+/** 不透明區域（alpha ≥ thr）往外擴 radius 像素的遮罩（可分離的方形膨脹） */
+function dilateMask(img, radius, thr = 64) {
+  const { w, h, data } = img;
+  const row = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let last = -Infinity;
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] >= thr) last = x;
+      if (x - last <= radius) row[y * w + x] = 1;
+    }
+    last = Infinity;
+    for (let x = w - 1; x >= 0; x--) {
+      if (data[(y * w + x) * 4 + 3] >= thr) last = x;
+      if (last - x <= radius) row[y * w + x] = 1;
+    }
+  }
+  const mask = new Uint8Array(w * h);
+  for (let x = 0; x < w; x++) {
+    let last = -Infinity;
+    for (let y = 0; y < h; y++) {
+      if (row[y * w + x]) last = y;
+      if (y - last <= radius) mask[y * w + x] = 1;
+    }
+    last = Infinity;
+    for (let y = h - 1; y >= 0; y--) {
+      if (row[y * w + x]) last = y;
+      if (last - y <= radius) mask[y * w + x] = 1;
+    }
+  }
+  return mask;
+}
+
+/**
+ * 白底（淹水）去背的補強：被線條圍起來的「底色洞」（手臂和身體之間、髮箍弧線裡）淹不到，
+ * 對位後用參考剪影判斷——底色像素落在參考剪影（往外擴 radius）以外的才清掉；眼白這種在剪影裡的保留。
+ */
+export function clearBackgroundOutside(img, ref, bg, tol = 20, radius = 14) {
+  const mask = dilateMask(ref, radius);
+  let cleared = 0;
+  for (let p = 0; p < img.w * img.h; p++) {
+    const i = p * 4;
+    if (!img.data[i + 3] || mask[p] || cheb(img.data, i, bg) > tol * 2) continue;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = img.data[i + 3] = 0;
+    cleared++;
+  }
+  return cleared;
+}

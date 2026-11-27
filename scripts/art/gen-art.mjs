@@ -10,6 +10,12 @@
 //   npm run art -- preview --style A        重新產生預覽表
 //   npm run art -- apply --style A          把結果複製進 assets/（同名覆蓋占位圖）
 //
+// 沒有 API 金鑰：交給外部 AI（ChatGPT／Gemini／Codex／Gemini CLI）自己畫（docs/06）
+//   npm run art -- export --stage style     產生畫風樣張的工作包 art-work/handoff/style/（JOBS.md＋jobs.json）
+//   npm run art -- import --stage style     收回 outputs/ 的樣張 → art-work/style/sheet.png
+//   npm run art -- export --style A         產生圖層工作包 art-work/handoff/A/（構圖參考、提示詞、順序）
+//   npm run art -- import --style A         收回 outputs/ → 去背（螢幕色或一般底色）、對位、拆頭髮 → 預覽
+//
 // 其他選項：--provider gemini|openai、--model <id>、--api generate|interactions（Gemini）、
 //           --size 1K|2K（Gemini）、--quality low|medium|high（OpenAI）、--concurrency 2、
 //           --group avatar,sprite,platform,apple,moves、--dry（假模型：不連網、不花錢，驗證流程）
@@ -201,24 +207,75 @@ function guideFor(job, keyName, frame) {
   });
 }
 
+/** 參考剪影：跟模型輸出走同一套去背（頭髮的半透明高光、細線兩邊才算得一樣） */
+function refFor(job, keyName) {
+  const refImg = im.chromaKey(
+    im.decode(im.compose(job.w, job.h, jobPieces(job), { background: im.KEY_HEX[keyName] })),
+    keyName,
+  );
+  im.removeSpecks(refImg);
+  return { refImg, refBox: im.bbox(refImg, ALIGN_ALPHA) };
+}
+
+/** 等比例放進 W×H（置中、留白） */
+function fitContain(buf, W, H, background) {
+  const size = im.sizeOf(buf);
+  const ar = size ? size.w / size.h : W / H;
+  let w = W;
+  let h = W / ar;
+  if (h > H) {
+    h = H;
+    w = H * ar;
+  }
+  return im.compose(W, H, [{ buf, x: (W - w) / 2, y: (H - h) / 2, w, h }], { background });
+}
+
 // ---------------------------------------------------------------------------
 // 後製：正規化 → 去背 → 去雜點 → 對位 → 膚色 → 頭髮拆層
+// native：外部 AI 畫的圖（不知道長寬比、東西畫在哪、背景是不是螢幕色）→ 照原比例處理、自動判斷背景
 // ---------------------------------------------------------------------------
-function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget }) {
-  const canvas = im.compose(job.w, job.h, [
-    {
-      buf: raw,
-      srcW: frame.w,
-      srcH: frame.h,
-      crop: { x: frame.ox, y: frame.oy, w: job.w, h: job.h },
-    },
-  ]);
+function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget, native = false }) {
+  let workW = job.w;
+  let workH = job.h;
+  let canvas;
+  if (native) {
+    const size = im.sizeOf(raw);
+    const long = Math.max(job.w, job.h);
+    const ar = size ? size.w / size.h : job.w / job.h;
+    workW = Math.round(ar >= 1 ? long : long * ar);
+    workH = Math.round(ar >= 1 ? long / ar : long);
+    canvas = im.compose(workW, workH, [{ buf: raw }]);
+  } else {
+    canvas = im.compose(job.w, job.h, [
+      {
+        buf: raw,
+        srcW: frame.w,
+        srcH: frame.h,
+        crop: { x: frame.ox, y: frame.oy, w: job.w, h: job.h },
+      },
+    ]);
+  }
   let img = im.decode(canvas);
-  if (!im.hasTransparentBorder(img)) img = im.chromaKey(img, keyName);
+  let background = 'transparent';
+  let floodBg = null;
+  if (!im.hasTransparentBorder(img)) {
+    const bg = native ? im.borderColor(img) : null;
+    if (bg && im.colorDistance(bg, im.KEYS[keyName]) > 90) {
+      floodBg = bg;
+      // 沒照指示用螢幕色（常見：白底）→ 從邊框淹水去背
+      img = im.floodKey(img, bg);
+      background = `flood rgb(${bg.join(',')})`;
+    } else {
+      img = im.chromaKey(img, keyName);
+      background = keyName;
+    }
+  }
   const { removed } = im.removeSpecks(img);
   const got = im.bbox(img, ALIGN_ALPHA);
   if (!got) throw new Error('去背後什麼都沒有（模型可能沒用螢幕色背景）');
-  const aligned = im.decode(im.placeBox(im.encode(img), job.w, job.h, got, job.w, job.h, refBox));
+  const aligned = im.decode(im.placeBox(im.encode(img), workW, workH, got, job.w, job.h, refBox));
+  // 白底淹不到的「底色洞」：對位後用參考剪影清掉
+  if (floodBg) im.clearBackgroundOutside(aligned, refImg, floodBg);
   const score = im.iou(aligned, refImg);
   const distortion = Math.abs(Math.log(refBox.w / got.w / (refBox.h / got.h)));
   if (job.harmonize && skinTarget) {
@@ -233,7 +290,7 @@ function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget }) {
   } else {
     files[job.name] = aligned;
   }
-  return { files, score, distortion, removed };
+  return { files, score, distortion, removed, background };
 }
 
 async function runPool(items, n, fn) {
@@ -295,15 +352,10 @@ async function layersCmd() {
     const infoFile = path.join(out, 'raw', `${job.name}.json`);
     let info = readJson(infoFile, null);
     const cached = !args.force && info && fs.existsSync(rawFile);
-    const pieces = jobPieces(job);
-    const keyName = cached ? info.keyName : im.pickKey(im.decode(im.compose(job.w, job.h, pieces)));
-    // 參考剪影跟模型輸出走同一套去背（頭髮的半透明高光、細線兩邊才算得一樣）
-    const refImg = im.chromaKey(
-      im.decode(im.compose(job.w, job.h, pieces, { background: im.KEY_HEX[keyName] })),
-      keyName,
-    );
-    im.removeSpecks(refImg);
-    const refBox = im.bbox(refImg, ALIGN_ALPHA);
+    const keyName = cached
+      ? info.keyName
+      : im.pickKey(im.decode(im.compose(job.w, job.h, jobPieces(job))));
+    const { refImg, refBox } = refFor(job, keyName);
     let raw;
     if (cached) {
       raw = fs.readFileSync(rawFile);
@@ -567,6 +619,268 @@ function applyCmd() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// 外部 AI 工作包（docs/06）：沒有 API 金鑰時，交給 ChatGPT／Gemini／Codex／Gemini CLI 自己畫，
+// 畫好的圖放回 outputs/，再用跟 API 一樣的後製（去背、對位、拆頭髮、膚色）收回來。
+// ---------------------------------------------------------------------------
+const HANDOFF = path.join(WORK, 'handoff');
+const rel = (p) => path.relative(process.cwd(), p).replaceAll('\\', '/');
+
+const HANDOFF_RULES = [
+  '一次只畫一張，照 order 的順序（後面的會拿前面畫好的圖當「設計參考」）。',
+  '附圖照 attach 的順序附加；提示詞整段照貼，不要改寫、不要翻譯、不要加字。',
+  '長寬比用 aspect；工具不支援就用最接近的（比例不對沒關係，import 會自動對位）。',
+  '存成 output 指定的檔名（PNG 最好；只能下載 JPG 就存成同名 .jpg）。',
+  '畫面不能有文字、浮水印、簽名、邊框；背景要是單一平塗色。',
+  '畫歪、多畫了別的部位、背景不是單色 → 重畫同一張、覆蓋同一個檔案。',
+];
+
+/** 外部 AI 存的圖：outputs/<name>.png（也接受 jpg／jpeg／webp） */
+function findOutput(dir, name) {
+  for (const ext of ['png', 'jpg', 'jpeg', 'webp']) {
+    const file = path.join(dir, 'outputs', `${name}.${ext}`);
+    if (fs.existsSync(file)) return file;
+  }
+  return null;
+}
+
+function jobsMarkdown(title, intro, entries) {
+  const out = [`# ${title}`, '', ...intro, '', '## 規則', ''];
+  HANDOFF_RULES.forEach((r, i) => out.push(`${i + 1}. ${r}`));
+  out.push('');
+  for (const e of entries) {
+    out.push(`## ${e.order}. \`${e.name}\``, '');
+    out.push(`- 存成：\`${e.output}\``);
+    out.push(`- 附圖（依序）：${e.attach.map((a) => `\`${a}\``).join(' → ')}`);
+    out.push(`- 長寬比：${e.aspect}`);
+    if (e.after?.length) out.push(`- 要先畫好：${e.after.map((a) => `\`${a}\``).join('、')}`);
+    out.push('', '```text', e.prompt, '```', '');
+  }
+  return out.join('\n');
+}
+
+function exportStyle() {
+  const dir = path.join(HANDOFF, 'style');
+  fs.mkdirSync(path.join(dir, 'outputs'), { recursive: true });
+  writePng(path.join(dir, 'reference.png'), avatarPng(SAMPLE_AVATAR, refBuf, '#FFFFFF'));
+  const styles = { ...STYLES };
+  if (args.custom) styles.X = { name: '自訂', prompt: String(args.custom) };
+  const entries = Object.entries(styles).map(([id, s], i) => ({
+    order: i + 1,
+    name: id,
+    label: s.name,
+    aspect: '2:3',
+    attach: ['reference.png'],
+    prompt: styleTask(s),
+    output: `outputs/${id}.png`,
+  }));
+  writeJson(path.join(dir, 'jobs.json'), {
+    stage: 'style',
+    createdAt: new Date().toISOString(),
+    rules: HANDOFF_RULES,
+    jobs: entries,
+  });
+  fs.writeFileSync(
+    path.join(dir, 'JOBS.md'),
+    jobsMarkdown(
+      `畫風樣張（${entries.length} 張，給人類挑）`,
+      [
+        '附上 `reference.png`（目前的占位角色），照每一段提示詞各畫一張完整角色。',
+        '全部畫完：`npm run art -- import --stage style` → 人類看 `art-work/style/sheet.png` 挑一個。',
+      ],
+      entries,
+    ),
+  );
+  console.log(`畫風樣張工作包：${rel(dir)}（${entries.length} 張）`);
+  console.log('照 JOBS.md（或 jobs.json）畫 → 存進 outputs/ → npm run art -- import --stage style');
+}
+
+function exportLayers() {
+  const style = args.style
+    ? String(args.style)
+    : die('請加 --style（例：--style A）；畫風樣張用 --stage style');
+  const styleFile = path.join(WORK, 'style', `${style}.png`);
+  if (!fs.existsSync(styleFile)) {
+    die(
+      `找不到畫風樣張 ${rel(styleFile)}：先做畫風樣張（export --stage style → import --stage style）`,
+    );
+  }
+  const dir = path.join(HANDOFF, style);
+  fs.mkdirSync(path.join(dir, 'outputs'), { recursive: true });
+  fs.copyFileSync(styleFile, path.join(dir, 'style.png'));
+  const entries = selectJobs().map((job, i) => {
+    const keyName = im.pickKey(im.decode(im.compose(job.w, job.h, jobPieces(job))));
+    const frame = frameFor(job.w, job.h, 'gemini');
+    writePng(path.join(dir, 'guides', `${job.name}.png`), guideFor(job, keyName, frame));
+    const attach = [
+      {
+        file: 'style.png',
+        text: 'STYLE REFERENCE: a finished character drawn in the target art style.',
+      },
+    ];
+    if (job.designNote) {
+      for (const dep of job.deps) {
+        attach.push({ file: `outputs/${dep}.png`, text: `DESIGN REFERENCE: ${job.designNote}` });
+      }
+    }
+    attach.push({
+      file: `guides/${job.name}.png`,
+      text: 'LAYOUT GUIDE: a flat placeholder of ONE layer of a paper-doll character rig.',
+    });
+    return {
+      order: i + 1,
+      name: job.name,
+      group: job.group,
+      after: job.deps,
+      aspect: frame.aspect,
+      keyName,
+      keyColor: im.KEY_HEX[keyName],
+      attach: attach.map((a) => a.file),
+      prompt: [
+        ...attach.map((a, k) => `Image ${k + 1} — ${a.text}`),
+        '',
+        layerTask(job, keyName, im.KEY_HEX[keyName]),
+      ].join('\n'),
+      output: `outputs/${job.name}.png`,
+    };
+  });
+  writeJson(path.join(dir, 'jobs.json'), {
+    stage: 'layers',
+    style,
+    createdAt: new Date().toISOString(),
+    rules: HANDOFF_RULES,
+    jobs: entries,
+  });
+  fs.writeFileSync(
+    path.join(dir, 'JOBS.md'),
+    jobsMarkdown(
+      `圖層重畫：畫風 ${style}（${entries.length} 張）`,
+      [
+        `畫風參考：\`style.png\`（人類挑的樣張 ${style}）。每張的構圖參考在 \`guides/\`。`,
+        `畫完（或畫一部分）就可以跑 \`npm run art -- import --style ${style}\`：自動去背、對位、拆頭髮，產生預覽並列出要重畫的。`,
+        '不要跑 apply：人類看過預覽、在 App 試過才套用。',
+      ],
+      entries,
+    ),
+  );
+  console.log(`圖層工作包：${rel(dir)}（${entries.length} 張）`);
+  console.log(
+    `照 JOBS.md（或 jobs.json）畫 → 存進 outputs/ → npm run art -- import --style ${style}`,
+  );
+}
+
+function importStyle() {
+  const dir = path.join(HANDOFF, 'style');
+  const handoff = readJson(path.join(dir, 'jobs.json'), null);
+  if (!handoff) die('還沒有工作包：先跑 npm run art -- export --stage style');
+  const target = path.join(WORK, 'style');
+  const done = [];
+  const missing = [];
+  for (const e of handoff.jobs) {
+    const file = findOutput(dir, e.name);
+    if (!file) {
+      missing.push(e.name);
+      continue;
+    }
+    writePng(
+      path.join(target, `${e.name}.png`),
+      fitContain(fs.readFileSync(file), 1024, 1536, '#FFFFFF'),
+    );
+    done.push(e);
+  }
+  if (!done.length)
+    die(`outputs/ 裡還沒有圖（要的檔名：${handoff.jobs.map((e) => e.output).join('、')}）`);
+  const reference = fs.readFileSync(path.join(dir, 'reference.png'));
+  const cells = [
+    reference,
+    ...done.map((e) => fs.readFileSync(path.join(target, `${e.name}.png`))),
+  ];
+  const labels = ['目前（占位）', ...done.map((e) => `${e.name} ${e.label}`)];
+  writePng(
+    path.join(target, 'sheet.png'),
+    sheet(cells, { cols: cells.length, cellW: 512, cellH: 768, labels }),
+  );
+  console.log(
+    `收回 ${done.length} 張樣張${missing.length ? `（還缺：${missing.join('、')}）` : ''}`,
+  );
+  console.log(
+    `對照表：${rel(path.join(target, 'sheet.png'))} → 人類挑一個，再 export --style <代號>`,
+  );
+}
+
+function importLayers() {
+  const style = args.style ? String(args.style) : die('請加 --style（例：--style A）');
+  const dir = path.join(HANDOFF, style);
+  const handoff = readJson(path.join(dir, 'jobs.json'), null);
+  if (!handoff) die(`還沒有工作包：先跑 npm run art -- export --style ${style}`);
+  const out = path.join(WORK, 'out', style);
+  const metaFile = path.join(out, 'meta.json');
+  const meta = readJson(metaFile, {});
+  const byName = new Map(buildJobs(INDEX).map((j) => [j.name, j]));
+  const only = args.only ? new RegExp(String(args.only)) : null;
+  // face_1 先做：它的膚色是其他圖層的基準
+  const entries = handoff.jobs
+    .filter((e) => !only || only.test(e.name))
+    .sort((a, b) => (a.name === 'face_1' ? -1 : b.name === 'face_1' ? 1 : a.order - b.order));
+  let skinTarget = meta.skinTarget ?? null;
+  const report = [];
+  const missing = [];
+  entries.forEach((e, i) => {
+    const job = byName.get(e.name);
+    const file = findOutput(dir, e.name);
+    if (!job) return;
+    if (!file) {
+      missing.push(e.name);
+      return;
+    }
+    const tag = `[${String(i + 1).padStart(2)}/${entries.length}] ${e.name}`;
+    try {
+      const { refImg, refBox } = refFor(job, e.keyName);
+      const r = processRaw(job, fs.readFileSync(file), {
+        keyName: e.keyName,
+        refImg,
+        refBox,
+        skinTarget,
+        native: true,
+      });
+      for (const [name, img] of Object.entries(r.files)) {
+        writePng(path.join(out, job.dir, `${name}.png`), im.encode(img));
+      }
+      if (job.skinSource) {
+        skinTarget = im.sampleColorAt(r.files[job.name], refImg, SKIN) ?? skinTarget;
+        meta.skinTarget = skinTarget;
+      }
+      const flags = [];
+      if (r.score < 0.8) flags.push('對位差（多畫了東西或形狀差太多）');
+      if (r.distortion > 0.2) flags.push('比例跑掉');
+      report.push({ name: e.name, score: r.score, flags });
+      console.log(
+        `${tag}  IoU ${r.score.toFixed(3)}  背景：${r.background}${flags.length ? `  ⚠️ ${flags.join('、')}` : ''}`,
+      );
+    } catch (err) {
+      report.push({ name: e.name, error: err.message });
+      console.log(`${tag}  ✖ ${err.message}`);
+    }
+  });
+  if (!report.length) die(`outputs/ 裡還沒有圖：照 ${rel(path.join(dir, 'JOBS.md'))} 畫`);
+  writeJson(metaFile, { ...meta, style, provider: 'handoff', updatedAt: new Date().toISOString() });
+  makePreview(style);
+  const bad = report.filter((r) => r.error || r.flags?.length);
+  console.log(
+    `\n收回 ${report.length - bad.length} 張 OK、${bad.length} 張要重畫、${missing.length} 張還沒畫`,
+  );
+  if (bad.length)
+    console.log(
+      `要重畫：${bad.map((b) => b.name).join('、')}（覆蓋 outputs/ 同名檔案後再 import）`,
+    );
+  if (missing.length)
+    console.log(`還沒畫：${missing.slice(0, 12).join('、')}${missing.length > 12 ? '…' : ''}`);
+  console.log(
+    `預覽：${rel(path.join(out, 'preview.png'))}、${rel(path.join(out, 'preview_items.png'))}`,
+  );
+  console.log(`人類看過預覽才套用：npm run art -- apply --style ${style}`);
+}
+
 const lines = fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n');
 const HELP = lines
   .slice(
@@ -587,6 +901,8 @@ const commands = {
     console.log(`預覽：${path.relative(process.cwd(), path.join(WORK, 'out', style))}`);
   },
   apply: applyCmd,
+  export: () => (args.stage === 'style' ? exportStyle() : exportLayers()),
+  import: () => (args.stage === 'style' ? importStyle() : importLayers()),
 };
 
 if (!cmd || !commands[cmd]) {

@@ -188,6 +188,7 @@ export const minTouch = 44;
 - **AI 重畫的範圍**：臉型、衣服（15）、五官、膨脹臉頰、頭髮（12 → 24 檔）、頭飾、台座、小精靈、蘋果，約 70 張（Flash 級模型約 US$3、Pro 級約 US$10）。`body_*`、`blush`、`overlay_*` 保留占位圖；跟練動作卡 `--group moves` 才畫。
 - 中間檔都在 `art-work/`（已 gitignore）；`--dry` 用假模型跑整個流程，不連網、不花錢。
 - 交件前照 `/art-drop` 的檢查清單看一次（尺寸、透明背景、膨脹時有沒有錯位）。
+- **沒有 API 金鑰**：用 `npm run art -- export` 產生工作包，交給 ChatGPT／Gemini／Codex／Gemini CLI 自己畫，再 `npm run art -- import` 收回（步驟與給 AI 的規則見 `docs/06_ART_AGENT_生圖代理指南.md`）。
 
 ---
 

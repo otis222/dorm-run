@@ -18,6 +18,7 @@
 | BMI／熱量／還債點／EXP 公式與測試數據 | `docs/03_GAME_RULES_遊戲規則與健康計算.md` |
 | 視覺 tokens、元件、動效、素材檔名 | `docs/04_DESIGN_視覺與素材規格.md` |
 | 手繪稿原圖（可直接看圖） | `docs/sketches/`（說明在 `docs/sketches/README.md`） |
+| AI 重畫素材（交給 GPT／Gemini 生圖） | `docs/06_ART_AGENT_生圖代理指南.md`、`scripts/art/` |
 
 ## 技術棧（已定案；要改先問人類）
 - **Expo（React Native + TypeScript strict）+ expo-router**；SDK 版本＝團隊手機上 Expo Go 支援的版本（M0 決定，寫進 PROGRESS.md）

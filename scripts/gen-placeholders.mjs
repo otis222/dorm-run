@@ -591,8 +591,9 @@ for (const [k, h] of Object.entries(HAIR)) {
 // --- 頭飾（成就解鎖） ---
 const ACC = {
   chef_hat:
-    sticker(C(420, 70, 66) + C(512, 46, 78) + C(604, 70, 66) + R(386, 92, 252, 86, 24), WHITE) +
-    line('M 400 140 L 624 140', 6, '#E6D3C8'),
+    // 整頂帽子都在畫布裡（頂端 y≈6）；原本頂端超出畫布會被切掉
+    sticker(C(424, 92, 58) + C(512, 74, 68) + C(600, 92, 58) + R(390, 108, 244, 78, 22), WHITE) +
+    line('M 404 150 L 620 150', 6, '#E6D3C8'),
   star_clip:
     sticker(P(star(694, 206, 58)), GOLD, 7) + C(694, 206, 10, `fill="${WHITE}" opacity="0.7"`),
   shoe_clip:
@@ -621,7 +622,6 @@ const ACC = {
     line('M 466 640 Q 512 772 558 640', 6, ROSE) +
     sticker(R(476, 752, 96, 52, 24) + C(560, 778, 22), GOLD, 7),
   duo_band:
-    capsule([[270, 300, 754, 300]], 1, ROSE) +
     line('M 262 318 C 300 160 724 160 762 318', 64, INK) +
     line('M 262 318 C 300 160 724 160 762 318', 46, ROSE) +
     sticker(
