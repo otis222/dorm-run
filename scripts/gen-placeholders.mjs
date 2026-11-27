@@ -1,442 +1,950 @@
-// 產生 docs/04 §7 規定檔名的「色塊占位圖」，並寫出 src/components/avatar/assetMap.ts（Metro 需要靜態 require）。
-// 用法：node scripts/gen-placeholders.mjs          只補缺少的檔案（不會覆蓋美術交件）
-//       node scripts/gen-placeholders.mjs --force  全部重畫（會覆蓋！）
-// 純 Node（zlib 編 PNG），不需要額外套件。
-import { Buffer } from 'node:buffer';
+// 產生 docs/04 §7 規定檔名的「占位素材」（v2：SVG 向量繪製 → resvg 轉 PNG，描邊、Q 版、反鋸齒），
+// 並寫出 src/components/avatar/assetMap.ts（Metro 需要靜態 require）。
+//
+// 用法：node scripts/gen-placeholders.mjs            補缺的檔案＋更新「還沒被美術換掉」的占位圖
+//       node scripts/gen-placeholders.mjs --force    全部重畫（會覆蓋美術交件！只在確定沒有正式素材時用）
+//
+// 怎麼判斷「還沒被換掉」：每張占位圖的 sha1 記在 assets/placeholders.manifest.json；
+// 檔案內容跟紀錄不同（＝美術交件同名覆蓋了）就不會再動它。
+import { Resvg } from '@resvg/resvg-js';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 
 const FORCE = process.argv.includes('--force');
 const ROOT = path.resolve('assets');
+const MANIFEST = path.join(ROOT, 'placeholders.manifest.json');
 
 // ---------------------------------------------------------------------------
-// 迷你點陣畫布
+// 小工具：SVG 字串積木
 // ---------------------------------------------------------------------------
-function canvas(w, h) {
-  return { w, h, px: new Uint8ClampedArray(w * h * 4) };
+const INK = '#3A2E2B';
+const OUT = 9; // 描邊粗細（1024 畫布；畫面上約 2px）
+
+const SKIN = '#FFE1C8';
+const SKIN_SHADE = '#F6C9A9';
+const BLUSH = '#F4A9A0';
+const SHIRT = '#A9D6EE';
+const SHORTS = '#F08A5D';
+const WHITE = '#FFFFFF';
+const BUTTER = '#FFE3A3';
+const GOLD = '#FFD36E';
+const MINT = '#8FD3B6';
+const ROSE = '#E8A3AE';
+const SKY = '#A9D6EE';
+const PEACH = '#F08A5D';
+const LAVENDER = '#C7BEE6';
+const FUR = '#F7C59F';
+
+const P = (d, extra = '') => `<path d="${d}" ${extra}/>`;
+const E = (cx, cy, rx, ry, extra = '') =>
+  `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" ${extra}/>`;
+const C = (cx, cy, r, extra = '') => `<circle cx="${cx}" cy="${cy}" r="${r}" ${extra}/>`;
+const R = (x, y, w, h, r, extra = '') =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" ${extra}/>`;
+
+/** 貼紙：先畫粗描邊、再蓋填色 → 多個形狀合併後只剩外框 */
+function sticker(shapes, fill, w = OUT) {
+  return (
+    `<g fill="${INK}" stroke="${INK}" stroke-width="${w * 2}" stroke-linejoin="round" stroke-linecap="round">${shapes}</g>` +
+    `<g fill="${fill}" stroke="none">${shapes}</g>`
+  );
 }
 
-function hex(c, a = 1) {
-  const n = parseInt(c.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255, a];
+let uid = 0;
+/** 只要外框（頭髮 _line 圖層用；填色在 _fill 圖層、由 App 上色） */
+function ring(shapes, w = OUT) {
+  const id = `m${uid++}`;
+  return (
+    `<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="-200" y="-200" width="2400" height="2400">` +
+    `<rect x="-200" y="-200" width="2400" height="2400" fill="#fff"/><g fill="#000" stroke="none">${shapes}</g></mask></defs>` +
+    `<g mask="url(#${id})" fill="none" stroke="${INK}" stroke-width="${w * 2}" stroke-linejoin="round">${shapes}</g>`
+  );
 }
 
-function blend(cv, x, y, [r, g, b, a]) {
-  if (x < 0 || y < 0 || x >= cv.w || y >= cv.h) return;
-  const i = (y * cv.w + x) * 4;
-  const da = cv.px[i + 3] / 255;
-  const oa = a + da * (1 - a);
-  if (oa <= 0) return;
-  cv.px[i] = (r * a + cv.px[i] * da * (1 - a)) / oa;
-  cv.px[i + 1] = (g * a + cv.px[i + 1] * da * (1 - a)) / oa;
-  cv.px[i + 2] = (b * a + cv.px[i + 2] * da * (1 - a)) / oa;
-  cv.px[i + 3] = oa * 255;
+/** 線條（五官、髮絲） */
+const line = (d, w = 10, color = INK, extra = '') =>
+  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+
+/** 有描邊的粗線（手腳、緞帶） */
+function capsule(segments, width, fill, w = OUT) {
+  const segs = segments
+    .map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`)
+    .join('');
+  return (
+    `<g stroke="${INK}" stroke-width="${width + w * 2}" stroke-linecap="round">${segs}</g>` +
+    `<g stroke="${fill}" stroke-width="${width}" stroke-linecap="round">${segs}</g>`
+  );
 }
 
-function erase(cv, x, y) {
-  if (x < 0 || y < 0 || x >= cv.w || y >= cv.h) return;
-  cv.px[(y * cv.w + x) * 4 + 3] = 0;
-}
+/** 四角星（亮晶晶） */
+const sparkle = (cx, cy, s) =>
+  `M ${cx} ${cy - s} Q ${cx} ${cy} ${cx + s} ${cy} Q ${cx} ${cy} ${cx} ${cy + s} Q ${cx} ${cy} ${cx - s} ${cy} Q ${cx} ${cy} ${cx} ${cy - s} Z`;
 
-function ellipse(cv, cx, cy, rx, ry, color, mode = 'fill') {
-  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
-    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
-      const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
-      if (d > 1) continue;
-      if (mode === 'erase') erase(cv, x, y);
-      else blend(cv, x, y, color);
-    }
+/** 五角星 */
+function star(cx, cy, r, inner = 0.48) {
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 === 0 ? r : r * inner;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    pts.push(`${(cx + rr * Math.cos(a)).toFixed(1)} ${(cy + rr * Math.sin(a)).toFixed(1)}`);
   }
+  return `M ${pts.join(' L ')} Z`;
 }
 
-function ring(cv, cx, cy, rx, ry, width, color) {
-  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
-    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
-      const outer = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
-      const inner = ((x - cx) / (rx - width)) ** 2 + ((y - cy) / (ry - width)) ** 2;
-      if (outer <= 1 && inner > 1) blend(cv, x, y, color);
-    }
-  }
-}
-
-function rect(cv, x0, y0, w, h, color, radius = 0) {
-  for (let y = Math.floor(y0); y < y0 + h; y++) {
-    for (let x = Math.floor(x0); x < x0 + w; x++) {
-      if (radius > 0) {
-        const dx = Math.max(x0 + radius - x, 0, x - (x0 + w - radius));
-        const dy = Math.max(y0 + radius - y, 0, y - (y0 + h - radius));
-        if (dx * dx + dy * dy > radius * radius) continue;
-      }
-      blend(cv, x, y, color);
-    }
-  }
-}
-
-function triangle(cv, [ax, ay], [bx, by], [cx, cy], color) {
-  const minX = Math.floor(Math.min(ax, bx, cx));
-  const maxX = Math.ceil(Math.max(ax, bx, cx));
-  const minY = Math.floor(Math.min(ay, by, cy));
-  const maxY = Math.ceil(Math.max(ay, by, cy));
-  const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
-      const w0 = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / area;
-      const w1 = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / area;
-      const w2 = 1 - w0 - w1;
-      if (w0 >= 0 && w1 >= 0 && w2 >= 0) blend(cv, x, y, color);
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
-// PNG 編碼
-// ---------------------------------------------------------------------------
-const CRC_TABLE = new Uint32Array(256).map((_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (const b of buf) c = CRC_TABLE[(c ^ b) & 255] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-}
-function chunk(type, data) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(td));
-  return Buffer.concat([len, td, crc]);
-}
-function encodePng(cv) {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(cv.w, 0);
-  ihdr.writeUInt32BE(cv.h, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
-  const raw = Buffer.alloc((cv.w * 4 + 1) * cv.h);
-  for (let y = 0; y < cv.h; y++) {
-    raw[y * (cv.w * 4 + 1)] = 0;
-    Buffer.from(cv.px.buffer, y * cv.w * 4, cv.w * 4).copy(raw, y * (cv.w * 4 + 1) + 1);
-  }
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', zlib.deflateSync(raw, { level: 9 })),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
+const svg = (w, h, body) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 
 // ---------------------------------------------------------------------------
-// 素材定義（畫布、對位依 docs/04 §7.1：1024×1536、腳底中心 (512,1480)、頭部 (212,60)–(812,660)）
+// 角色（1024×1536，腳底中心 (512,1480)，頭部 (212,60)–(812,660)）
 // ---------------------------------------------------------------------------
 const AW = 1024;
 const AH = 1536;
-const HEAD = { cx: 512, cy: 370 };
-const INK = hex('#3A2E2B');
-const WHITE = hex('#FFFFFF');
-const SKIN = ['#FFE1C8', '#F3C9A5'];
-const SHIRT = hex('#A9D6EE');
-const SHORTS = hex('#F08A5D');
+const assets = []; // { dir, name, w, h, body }
+const add = (dir, name, w, h, body) => assets.push({ dir, name, w, h, body });
 
-const assets = []; // { dir, name, draw }
-const add = (dir, name, w, h, draw) => assets.push({ dir, name, w, h, draw });
-
-function drawBody(cv, width, belly) {
-  const skin = hex(SKIN[0]);
-  // 腿
-  rect(cv, 512 - width * 0.32, 1180, width * 0.24, 300, skin, 30);
-  rect(cv, 512 + width * 0.08, 1180, width * 0.24, 300, skin, 30);
-  // 鞋
-  ellipse(cv, 512 - width * 0.2, 1470, width * 0.17, 22, INK);
-  ellipse(cv, 512 + width * 0.2, 1470, width * 0.17, 22, INK);
-  // 手
-  ellipse(cv, 512 - width / 2 - 30, 900, 45, 170, skin);
-  ellipse(cv, 512 + width / 2 + 30, 900, 45, 170, skin);
-  // 上衣＋短褲（圓滾滾＝氣球感，不畫邋遢）
-  ellipse(cv, 512, 880 + belly * 40, width / 2, 260 + belly * 30, SHIRT);
-  rect(cv, 512 - width * 0.42, 1060, width * 0.84, 160, SHORTS, 40);
-  // 脖子
-  rect(cv, 472, 600, 80, 80, skin, 20);
-}
-add('avatar', 'body_normal', AW, AH, (cv) => drawBody(cv, 340, 0));
-add('avatar', 'body_chubby', AW, AH, (cv) => drawBody(cv, 440, 1));
-add('avatar', 'body_round', AW, AH, (cv) => drawBody(cv, 560, 2));
-
-SKIN.forEach((c, i) =>
-  add('avatar', `face_${i + 1}`, AW, AH, (cv) => {
-    ellipse(cv, HEAD.cx, HEAD.cy, 250, 270, hex(c));
-    ellipse(cv, HEAD.cx - 255, HEAD.cy + 10, 35, 55, hex(c)); // 耳
-    ellipse(cv, HEAD.cx + 255, HEAD.cy + 10, 35, 55, hex(c));
-  }),
-);
-add('avatar', 'cheeks_puff', AW, AH, (cv) => {
-  ellipse(cv, HEAD.cx - 200, HEAD.cy + 110, 110, 95, hex(SKIN[0]));
-  ellipse(cv, HEAD.cx + 200, HEAD.cy + 110, 110, 95, hex(SKIN[0]));
-  ellipse(cv, HEAD.cx - 200, HEAD.cy + 110, 70, 45, hex('#F4A9A0', 0.55));
-  ellipse(cv, HEAD.cx + 200, HEAD.cy + 110, 70, 45, hex('#F4A9A0', 0.55));
-});
-
-const EYE_Y = HEAD.cy + 20;
-const eyeDraw = {
-  1: (cv, x) => ellipse(cv, x, EYE_Y, 26, 30, INK),
-  2: (cv, x) => {
-    ellipse(cv, x, EYE_Y, 34, 42, INK);
-    ellipse(cv, x + 10, EYE_Y - 12, 11, 11, WHITE);
+// --- 身體：normal／chubby／round（圓滾滾＝吹飽的氣球，可愛不邋遢） ---
+const BODY = {
+  normal: {
+    torso:
+      'M 352 690 C 400 655 624 655 672 690 C 694 820 700 960 686 1085 C 600 1118 424 1118 338 1085 C 324 960 330 820 352 690 Z',
+    shorts: [346, 678],
+    legGap: 40,
+    legW: 68,
+    armOut: 0,
   },
-  3: (cv, x) => rect(cv, x - 34, EYE_Y - 6, 68, 14, INK, 7),
-  4: (cv, x) => {
-    ellipse(cv, x, EYE_Y, 44, 48, INK);
-    ellipse(cv, x + 12, EYE_Y - 14, 14, 14, WHITE);
-    ellipse(cv, x - 12, EYE_Y + 14, 7, 7, WHITE);
+  chubby: {
+    torso:
+      'M 344 690 C 400 650 624 650 680 690 C 744 800 760 960 714 1096 C 620 1132 404 1132 310 1096 C 264 960 280 800 344 690 Z',
+    shorts: [326, 698],
+    legGap: 48,
+    legW: 78,
+    armOut: 34,
+  },
+  round: {
+    torso:
+      'M 336 690 C 400 640 624 640 688 690 C 820 780 846 990 744 1118 C 640 1168 384 1168 280 1118 C 178 990 204 780 336 690 Z',
+    shorts: [314, 710],
+    legGap: 56,
+    legW: 88,
+    armOut: 84,
   },
 };
-for (const k of [1, 2, 3, 4]) {
-  add('avatar', `eyes_${k}`, AW, AH, (cv) => {
-    eyeDraw[k](cv, HEAD.cx - 95);
-    eyeDraw[k](cv, HEAD.cx + 95);
-  });
-}
-for (const k of [1, 2, 3]) {
-  add('avatar', `brows_${k}`, AW, AH, (cv) => {
-    const t = 8 + k * 5;
-    rect(cv, HEAD.cx - 140, EYE_Y - 80 - k * 4, 90, t, INK, t / 2);
-    rect(cv, HEAD.cx + 50, EYE_Y - 80 - k * 4, 90, t, INK, t / 2);
-  });
-}
-const MOUTH_Y = HEAD.cy + 140;
-const mouths = {
-  mouth_1: (cv) => rect(cv, HEAD.cx - 35, MOUTH_Y, 70, 14, INK, 7),
-  mouth_2: (cv) => {
-    ellipse(cv, HEAD.cx, MOUTH_Y, 50, 30, INK);
-    ellipse(cv, HEAD.cx, MOUTH_Y - 14, 54, 22, hex(SKIN[0]));
-  },
-  mouth_3: (cv) => {
-    ellipse(cv, HEAD.cx, MOUTH_Y + 6, 40, 26, hex('#B4532A'));
-    ellipse(cv, HEAD.cx, MOUTH_Y + 16, 20, 10, hex('#F4A9A0'));
-  },
-  mouth_4: (cv) => {
-    rect(cv, HEAD.cx - 40, MOUTH_Y, 80, 12, INK, 6);
-    ellipse(cv, HEAD.cx + 30, MOUTH_Y + 14, 14, 16, hex('#F4A9A0'));
-  },
-  mouth_smile: (cv) => {
-    ellipse(cv, HEAD.cx, MOUTH_Y + 10, 60, 40, INK);
-    ellipse(cv, HEAD.cx, MOUTH_Y - 6, 64, 30, hex(SKIN[0]));
-  },
-  mouth_o: (cv) => ellipse(cv, HEAD.cx, MOUTH_Y + 10, 24, 28, INK),
-};
-for (const [name, draw] of Object.entries(mouths)) add('avatar', name, AW, AH, draw);
 
-add('avatar', 'blush', AW, AH, (cv) => {
-  ellipse(cv, HEAD.cx - 150, HEAD.cy + 90, 50, 26, hex('#F4A9A0', 0.6));
-  ellipse(cv, HEAD.cx + 150, HEAD.cy + 90, 50, 26, hex('#F4A9A0', 0.6));
-});
-add('avatar', 'overlay_tired', AW, AH, (cv) => {
-  ellipse(cv, HEAD.cx - 95, EYE_Y + 50, 50, 16, hex('#7B6B8F', 0.55));
-  ellipse(cv, HEAD.cx + 95, EYE_Y + 50, 50, 16, hex('#7B6B8F', 0.55));
-});
-add('avatar', 'overlay_pimples', AW, AH, (cv) => {
-  for (const [dx, dy] of [
-    [-170, 60],
-    [150, 80],
-    [60, -150],
-    [-40, -170],
-  ])
-    ellipse(cv, HEAD.cx + dx, HEAD.cy + dy, 11, 11, hex('#D9826B', 0.85));
-});
-add('avatar', 'overlay_glow', AW, AH, (cv) => {
-  ring(cv, HEAD.cx, HEAD.cy, 300, 320, 18, hex('#FFE3A3', 0.7));
-  for (const [x, y, r] of [
-    [230, 160, 22],
-    [800, 220, 16],
-    [770, 560, 12],
-  ]) {
-    triangle(cv, [x, y - r * 2], [x - r, y], [x + r, y], hex('#FFFFFF', 0.95));
-    triangle(cv, [x, y + r * 2], [x - r, y], [x + r, y], hex('#FFFFFF', 0.95));
-  }
-});
-
-// 頭髮：_fill 純白（App 用 tintColor 上色）＋ _line 線稿
-const hairBack = {
-  1: (cv, c) => ellipse(cv, HEAD.cx, HEAD.cy - 20, 290, 300, c),
-  2: (cv, c) => {
-    ellipse(cv, HEAD.cx, HEAD.cy - 20, 290, 300, c);
-    rect(cv, HEAD.cx - 290, HEAD.cy, 580, 380, c, 80);
-  },
-  3: (cv, c) => {
-    ellipse(cv, HEAD.cx, HEAD.cy - 20, 290, 300, c);
-    ellipse(cv, HEAD.cx, HEAD.cy - 330, 120, 110, c); // 丸子頭
-  },
-  4: (cv, c) => {
-    ellipse(cv, HEAD.cx, HEAD.cy - 20, 290, 300, c);
-    ellipse(cv, HEAD.cx - 300, HEAD.cy + 120, 70, 180, c); // 雙馬尾
-    ellipse(cv, HEAD.cx + 300, HEAD.cy + 120, 70, 180, c);
-  },
-  5: (cv, c) => ellipse(cv, HEAD.cx, HEAD.cy - 60, 275, 250, c),
-  6: (cv, c) => {
-    for (let i = 0; i < 9; i++)
-      ellipse(cv, HEAD.cx - 260 + i * 65, HEAD.cy - 200 + (i % 2) * 30, 80, 80, c); // 捲髮
-    ellipse(cv, HEAD.cx, HEAD.cy - 20, 280, 290, c);
-  },
-};
-const hairFront = {
-  1: (cv, c) => ellipse(cv, HEAD.cx, HEAD.cy - 190, 260, 130, c),
-  2: (cv, c) => {
-    ellipse(cv, HEAD.cx - 80, HEAD.cy - 180, 200, 130, c);
-    ellipse(cv, HEAD.cx + 160, HEAD.cy - 200, 120, 100, c);
-  },
-  3: (cv, c) => {
-    for (let i = 0; i < 5; i++)
-      triangle(
-        cv,
-        [HEAD.cx - 250 + i * 100, HEAD.cy - 260],
-        [HEAD.cx - 150 + i * 100, HEAD.cy - 260],
-        [HEAD.cx - 200 + i * 100, HEAD.cy - 90],
-        c,
-      );
-    ellipse(cv, HEAD.cx, HEAD.cy - 250, 260, 70, c);
-  },
-  4: (cv, c) => ellipse(cv, HEAD.cx, HEAD.cy - 210, 250, 100, c),
-  5: (cv, c) => {
-    ellipse(cv, HEAD.cx, HEAD.cy - 220, 250, 90, c);
-    ellipse(cv, HEAD.cx - 210, HEAD.cy - 60, 50, 140, c);
-    ellipse(cv, HEAD.cx + 210, HEAD.cy - 60, 50, 140, c);
-  },
-  6: (cv, c) => {
-    for (let i = 0; i < 6; i++) ellipse(cv, HEAD.cx - 225 + i * 90, HEAD.cy - 200, 70, 70, c);
-  },
-};
-for (const k of [1, 2, 3, 4, 5, 6]) {
-  add('avatar', `hair_back_${k}_fill`, AW, AH, (cv) => hairBack[k](cv, WHITE));
-  add('avatar', `hair_back_${k}_line`, AW, AH, (cv) =>
-    ring(cv, HEAD.cx, HEAD.cy - 20, 292, 302, 6, hex('#3A2E2B', 0.35)),
+for (const [base, b] of Object.entries(BODY)) {
+  const lx = 512 - b.legGap - b.legW / 2;
+  const rx = 512 + b.legGap + b.legW / 2;
+  const legs = capsule(
+    [
+      [lx, 1160, lx, 1418],
+      [rx, 1160, rx, 1418],
+    ],
+    b.legW,
+    SKIN,
   );
-  add('avatar', `hair_front_${k}_fill`, AW, AH, (cv) => hairFront[k](cv, WHITE));
-  add('avatar', `hair_front_${k}_line`, AW, AH, (cv) => {
-    rect(cv, HEAD.cx - 60, HEAD.cy - 270, 18, 60, hex('#FFFFFF', 0.6), 9); // 光澤
-  });
+  const shoes =
+    sticker(E(lx - 6, 1450, 66, 30) + E(rx + 6, 1450, 66, 30), WHITE) +
+    line(`M ${lx - 50} 1446 L ${lx + 30} 1446`, 10, PEACH) +
+    line(`M ${rx - 30} 1446 L ${rx + 50} 1446`, 10, PEACH);
+  const shorts =
+    sticker(R(b.shorts[0], 1040, b.shorts[1] - b.shorts[0], 170, 56), SHORTS) +
+    line('M 512 1150 L 512 1206', 8);
+  const sx = 386 - b.armOut * 0.45;
+  const sxr = 638 + b.armOut * 0.45;
+  const hx = 300 - b.armOut;
+  const hxr = 724 + b.armOut;
+  const arms =
+    capsule(
+      [
+        [sx, 740, hx, 978],
+        [sxr, 740, hxr, 978],
+      ],
+      54,
+      SKIN,
+    ) + sticker(C(hx - 2, 996, 38) + C(hxr + 2, 996, 38), SKIN);
+  const torso =
+    sticker(P(b.torso), SHIRT) +
+    line(
+      `M ${430 - b.armOut * 0.2} 1000 Q 512 ${1030 + b.armOut * 0.3} ${594 + b.armOut * 0.2} 1000`,
+      7,
+      '#8EC3E0',
+    );
+  const sleeves = sticker(
+    E(sx + 4, 760, 52, 44, `transform="rotate(-28 ${sx + 4} 760)"`) +
+      E(sxr - 4, 760, 52, 44, `transform="rotate(28 ${sxr - 4} 760)"`),
+    SHIRT,
+  );
+  const neck =
+    sticker(R(468, 600, 88, 110, 30), SKIN) + line('M 476 694 Q 512 716 548 694', 6, SKIN_SHADE);
+  const badge = sticker(P(star(580, 860, 34)), BUTTER, 6);
+  add(
+    'avatar',
+    `body_${base}`,
+    AW,
+    AH,
+    legs + shoes + shorts + torso + arms + sleeves + neck + badge,
+  );
 }
 
-const ACC = {
-  chef_hat: (cv) => {
-    rect(cv, HEAD.cx - 160, HEAD.cy - 330, 320, 90, WHITE, 20);
-    ellipse(cv, HEAD.cx, HEAD.cy - 380, 200, 110, WHITE);
-  },
-  star_clip: (cv) => {
-    triangle(cv, [700, 120], [650, 220], [750, 220], hex('#FFE3A3'));
-    triangle(cv, [700, 250], [650, 150], [750, 150], hex('#FFE3A3'));
-  },
-  shoe_clip: (cv) => ellipse(cv, 300, 180, 60, 30, hex('#A9D6EE')),
-  broccoli_hat: (cv) => {
-    for (const [x, y] of [
-      [-90, -330],
-      [0, -370],
-      [90, -330],
-    ])
-      ellipse(cv, HEAD.cx + x, HEAD.cy + y, 90, 80, hex('#8FD3B6'));
-  },
-  moon_mask: (cv) => {
-    ellipse(cv, HEAD.cx, EYE_Y, 220, 60, hex('#3A2E2B', 0.85));
-  },
-  whistle: (cv) => ellipse(cv, 512, 700, 40, 26, hex('#F5B85C')),
-  duo_band: (cv) => rect(cv, HEAD.cx - 270, HEAD.cy - 200, 540, 60, hex('#E8A3AE'), 30),
-  crown: (cv) => {
-    for (const dx of [-120, 0, 120])
-      triangle(
-        cv,
-        [HEAD.cx + dx - 60, HEAD.cy - 290],
-        [HEAD.cx + dx + 60, HEAD.cy - 290],
-        [HEAD.cx + dx, HEAD.cy - 410],
-        hex('#F5B85C'),
-      );
+// --- 臉型（同膚色、不同臉形） ---
+const FACE = {
+  face_1: E(512, 385, 252, 248),
+  face_2: P(
+    'M 512 132 C 690 132 768 248 768 382 C 768 536 650 640 512 640 C 374 640 256 536 256 382 C 256 248 334 132 512 132 Z',
+  ),
+};
+for (const [name, shape] of Object.entries(FACE)) {
+  const ears = C(270, 412, 46) + C(754, 412, 46);
+  add(
+    'avatar',
+    name,
+    AW,
+    AH,
+    sticker(ears + shape, SKIN) +
+      E(270, 414, 20, 26, `fill="${SKIN_SHADE}"`) +
+      E(754, 414, 20, 26, `fill="${SKIN_SHADE}"`),
+  );
+}
+
+// --- 膨脹臉頰：臉的輪廓往外鼓 ---
+add(
+  'avatar',
+  'cheeks_puff',
+  AW,
+  AH,
+  sticker(E(300, 500, 106, 92) + E(724, 500, 106, 92), SKIN) +
+    E(512, 470, 250, 150, `fill="${SKIN}"`) +
+    E(300, 508, 48, 26, `fill="${BLUSH}" opacity="0.6"`) +
+    E(724, 508, 48, 26, `fill="${BLUSH}" opacity="0.6"`),
+);
+
+// --- 五官（眼睛 y=420、眉毛 y=345、嘴巴 y=515） ---
+const EYE_Y = 420;
+const EYES_X = [420, 604];
+const eyeDraw = {
+  eyes_1: (x) => E(x, EYE_Y, 22, 27, `fill="${INK}"`) + C(x + 7, EYE_Y - 9, 7, `fill="${WHITE}"`),
+  eyes_2: (x) =>
+    E(x, EYE_Y, 34, 42, `fill="${INK}"`) +
+    C(x + 10, EYE_Y - 14, 13, `fill="${WHITE}"`) +
+    C(x - 11, EYE_Y + 15, 6, `fill="${WHITE}"`),
+  eyes_3: (x) => line(`M ${x - 32} ${EYE_Y + 10} Q ${x} ${EYE_Y - 28} ${x + 32} ${EYE_Y + 10}`, 13),
+  eyes_4: (x) => {
+    const out = x < 512 ? -1 : 1;
+    return (
+      E(x, EYE_Y, 28, 34, `fill="${INK}"`) +
+      C(x + 8, EYE_Y - 11, 10, `fill="${WHITE}"`) +
+      line(`M ${x + out * 22} ${EYE_Y - 24} L ${x + out * 40} ${EYE_Y - 40}`, 7) +
+      line(`M ${x + out * 28} ${EYE_Y - 8} L ${x + out * 50} ${EYE_Y - 16}`, 7)
+    );
   },
 };
-for (const [name, draw] of Object.entries(ACC)) add('avatar', `acc_${name}`, AW, AH, draw);
+for (const [name, draw] of Object.entries(eyeDraw))
+  add('avatar', name, AW, AH, EYES_X.map(draw).join(''));
 
-const PLATFORMS = { basic: '#E6D3C8', rainbow: '#E8A3AE', gold: '#F5B85C', star: '#A9D6EE' };
-for (const [name, c] of Object.entries(PLATFORMS)) {
-  add('avatar', `platform_${name}`, 1024, 320, (cv) => {
-    ellipse(cv, 512, 190, 480, 110, hex(c));
-    ellipse(cv, 512, 160, 460, 90, hex('#FFFFFF', 0.35));
-  });
+const BROW_Y = 345;
+const browDraw = {
+  brows_1: (x) =>
+    line(`M ${x - 30} ${BROW_Y + 6} Q ${x} ${BROW_Y - 12} ${x + 30} ${BROW_Y + 6}`, 10),
+  brows_2: (x) => line(`M ${x - 28} ${BROW_Y} L ${x + 28} ${BROW_Y - 2}`, 16),
+  brows_3: (x) =>
+    line(`M ${x - 32} ${BROW_Y - 8} Q ${x} ${BROW_Y - 30} ${x + 32} ${BROW_Y - 8}`, 8),
+};
+for (const [name, draw] of Object.entries(browDraw))
+  add('avatar', name, AW, AH, EYES_X.map(draw).join(''));
+
+const MY = 515;
+const mouths = {
+  mouth_1: line(`M 482 ${MY - 6} Q 512 ${MY + 20} 542 ${MY - 6}`, 10),
+  mouth_2:
+    P(
+      `M 478 ${MY - 10} Q 512 ${MY + 46} 546 ${MY - 10} Z`,
+      `fill="${INK}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"`,
+    ) + E(512, MY + 18, 15, 9, `fill="${BLUSH}"`),
+  mouth_3: line(
+    `M 472 ${MY - 10} Q 487 ${MY + 14} 512 ${MY - 4} Q 537 ${MY + 14} 552 ${MY - 10}`,
+    9,
+  ),
+  mouth_4: line(`M 484 ${MY + 4} L 524 ${MY + 4} Q 540 ${MY + 2} 548 ${MY - 12}`, 9),
+  mouth_smile:
+    P(
+      `M 462 ${MY - 16} Q 512 ${MY + 66} 562 ${MY - 16} Z`,
+      `fill="${INK}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"`,
+    ) + E(512, MY + 26, 22, 12, `fill="${BLUSH}"`),
+  mouth_o: E(512, MY + 6, 16, 20, `fill="${INK}"`) + E(512, MY + 14, 8, 6, `fill="${BLUSH}"`),
+};
+for (const [name, body] of Object.entries(mouths)) add('avatar', name, AW, AH, body);
+
+add(
+  'avatar',
+  'blush',
+  AW,
+  AH,
+  E(370, 478, 42, 22, `fill="${BLUSH}" opacity="0.7"`) +
+    E(654, 478, 42, 22, `fill="${BLUSH}" opacity="0.7"`),
+);
+add(
+  'avatar',
+  'overlay_tired',
+  AW,
+  AH,
+  EYES_X.map(
+    (x) =>
+      line(
+        `M ${x - 30} ${EYE_Y + 40} Q ${x} ${EYE_Y + 60} ${x + 30} ${EYE_Y + 40}`,
+        8,
+        '#8C7BA8',
+        'opacity="0.75"',
+      ) +
+      line(
+        `M ${x - 18} ${EYE_Y + 58} Q ${x} ${EYE_Y + 68} ${x + 18} ${EYE_Y + 58}`,
+        5,
+        '#8C7BA8',
+        'opacity="0.5"',
+      ),
+  ).join(''),
+);
+add(
+  'avatar',
+  'overlay_pimples',
+  AW,
+  AH,
+  [
+    [352, 452, 9],
+    [688, 462, 8],
+    [386, 566, 7],
+    [640, 560, 6],
+  ]
+    .map(
+      ([x, y, r]) =>
+        C(x, y, r, `fill="#E8957F"`) + C(x - r * 0.3, y - r * 0.3, r * 0.35, `fill="#FFD9CC"`),
+    )
+    .join(''),
+);
+add(
+  'avatar',
+  'overlay_glow',
+  AW,
+  AH,
+  sticker(
+    P(sparkle(232, 200, 36)) +
+      P(sparkle(800, 250, 28)) +
+      P(sparkle(780, 610, 22)) +
+      P(sparkle(244, 630, 18)),
+    BUTTER,
+    4,
+  ) +
+    E(360, 456, 16, 9, `fill="${WHITE}" opacity="0.8"`) +
+    E(664, 456, 16, 9, `fill="${WHITE}" opacity="0.8"`),
+);
+
+// --- 頭髮：_fill 純白（App 用 tintColor 上色）＋ _line 外框、髮絲、光澤 ---
+const HAIR = {
+  1: {
+    back: P(
+      'M 230 400 C 222 190 360 92 512 92 C 664 92 802 190 794 400 L 800 600 C 800 640 770 660 730 650 L 294 650 C 254 660 224 640 224 600 Z',
+    ),
+    front: P(
+      'M 246 400 C 236 200 370 104 520 104 C 676 104 790 210 778 392 C 740 330 690 290 620 270 C 600 300 560 318 520 318 C 470 318 420 300 380 290 C 320 300 276 344 246 400 Z',
+    ),
+    strands: ['M 520 124 C 500 180 470 230 432 278', 'M 620 140 C 636 190 640 230 628 262'],
+  },
+  2: {
+    back: P(
+      'M 228 400 C 220 190 360 92 512 92 C 664 92 804 190 796 400 L 812 880 C 812 920 780 936 740 926 L 284 926 C 244 936 212 920 212 880 Z',
+    ),
+    front: P(
+      'M 244 420 C 236 200 370 100 512 100 C 654 100 788 200 780 420 L 752 420 C 748 350 736 316 716 300 Q 512 326 308 300 C 288 316 276 350 272 420 Z',
+    ),
+    strands: ['M 420 150 L 410 296', 'M 512 140 L 512 312', 'M 604 150 L 614 296'],
+  },
+  3: {
+    back: E(512, 360, 282, 268) + C(512, 96, 96),
+    front: P(
+      'M 252 380 C 248 200 380 112 512 112 C 650 112 778 196 772 372 C 720 286 630 240 520 236 C 430 234 330 280 252 380 Z',
+    ),
+    strands: [
+      'M 470 96 C 470 60 540 56 556 90 C 570 124 520 140 500 120',
+      'M 640 160 C 690 200 720 250 736 300',
+    ],
+  },
+  4: {
+    back:
+      E(512, 360, 280, 262) +
+      E(196, 600, 78, 190, 'transform="rotate(-14 196 600)"') +
+      E(828, 600, 78, 190, 'transform="rotate(14 828 600)"'),
+    front:
+      P(
+        'M 260 300 C 280 160 400 100 512 100 C 624 100 744 160 764 300 C 700 200 600 150 512 150 C 424 150 324 200 260 300 Z',
+      ) +
+      P(
+        'M 512 118 C 400 118 268 180 250 400 C 300 330 380 280 470 250 C 492 210 506 160 512 118 Z',
+      ) +
+      P(
+        'M 512 118 C 624 118 756 180 774 400 C 724 330 644 280 554 250 C 532 210 518 160 512 118 Z',
+      ),
+    strands: ['M 512 118 L 512 170'],
+    extra: sticker(C(232, 432, 26) + C(792, 432, 26), ROSE, 6),
+  },
+  5: {
+    back: E(512, 350, 274, 252),
+    front: P(
+      'M 250 360 C 248 190 376 100 512 100 C 648 100 776 190 774 360 L 732 312 L 704 360 L 660 296 L 622 350 L 572 288 L 532 344 L 486 286 L 448 346 L 400 294 L 360 352 L 318 300 L 290 360 Z',
+    ),
+    strands: ['M 560 130 C 540 170 520 200 500 230'],
+  },
+  6: {
+    back:
+      E(512, 360, 280, 270) +
+      [
+        [250, 470],
+        [232, 360],
+        [262, 240],
+        [340, 150],
+        [440, 102],
+        [560, 100],
+        [670, 138],
+        [760, 228],
+        [792, 350],
+        [776, 470],
+        [300, 570],
+        [726, 570],
+      ]
+        .map(([x, y]) => C(x, y, 80))
+        .join(''),
+    front:
+      E(512, 200, 248, 112) +
+      [
+        [312, 262],
+        [392, 218],
+        [472, 198],
+        [554, 198],
+        [636, 216],
+        [712, 258],
+      ]
+        .map(([x, y]) => C(x, y, 62))
+        .join(''),
+    strands: ['M 400 170 C 420 150 440 150 456 168', 'M 560 150 C 580 132 604 134 616 152'],
+  },
+};
+for (const [k, h] of Object.entries(HAIR)) {
+  const highlight = line('M 372 176 C 410 146 460 134 504 136', 16, WHITE, 'opacity="0.45"');
+  add('avatar', `hair_back_${k}_fill`, AW, AH, `<g fill="${WHITE}">${h.back}</g>`);
+  add('avatar', `hair_back_${k}_line`, AW, AH, ring(h.back) + (h.extra ?? ''));
+  add('avatar', `hair_front_${k}_fill`, AW, AH, `<g fill="${WHITE}">${h.front}</g>`);
+  add(
+    'avatar',
+    `hair_front_${k}_line`,
+    AW,
+    AH,
+    ring(h.front) + h.strands.map((d) => line(d, 7, INK, 'opacity="0.45"')).join('') + highlight,
+  );
 }
 
-// 小精靈：戴運動頭帶的貓（512×512）
+// --- 頭飾（成就解鎖） ---
+const ACC = {
+  chef_hat:
+    sticker(C(420, 70, 66) + C(512, 46, 78) + C(604, 70, 66) + R(386, 92, 252, 86, 24), WHITE) +
+    line('M 400 140 L 624 140', 6, '#E6D3C8'),
+  star_clip:
+    sticker(P(star(694, 206, 58)), GOLD, 7) + C(694, 206, 10, `fill="${WHITE}" opacity="0.7"`),
+  shoe_clip:
+    sticker(
+      P(
+        'M 262 214 Q 262 176 298 176 L 336 176 Q 356 198 392 204 Q 410 218 396 236 L 274 236 Q 262 236 262 224 Z',
+      ),
+      WHITE,
+      7,
+    ) + line('M 300 200 L 340 200', 7, SKY),
+  broccoli_hat:
+    sticker(
+      C(428, 96, 60) + C(512, 66, 72) + C(596, 96, 60) + C(470, 136, 52) + C(556, 136, 52),
+      '#7CC08F',
+    ) + C(486, 70, 12, `fill="${WHITE}" opacity="0.5"`),
+  moon_mask:
+    sticker(P('M 250 382 Q 512 330 774 382 L 774 462 Q 512 412 250 462 Z'), LAVENDER) +
+    sticker(
+      P('M 404 398 A 30 30 0 1 0 444 438 A 24 24 0 1 1 404 398 Z') +
+        P('M 588 398 A 30 30 0 1 0 628 438 A 24 24 0 1 1 588 398 Z'),
+      GOLD,
+      5,
+    ),
+  whistle:
+    line('M 466 640 Q 512 772 558 640', 12, INK) +
+    line('M 466 640 Q 512 772 558 640', 6, ROSE) +
+    sticker(R(476, 752, 96, 52, 24) + C(560, 778, 22), GOLD, 7),
+  duo_band:
+    capsule([[270, 300, 754, 300]], 1, ROSE) +
+    line('M 262 318 C 300 160 724 160 762 318', 64, INK) +
+    line('M 262 318 C 300 160 724 160 762 318', 46, ROSE) +
+    sticker(
+      P(
+        'M 512 196 C 498 176 470 182 472 204 C 474 222 498 232 512 246 C 526 232 550 222 552 204 C 554 182 526 176 512 196 Z',
+      ),
+      WHITE,
+      6,
+    ),
+  crown:
+    sticker(P('M 396 170 L 408 76 L 460 128 L 512 52 L 564 128 L 616 76 L 628 170 Z'), GOLD) +
+    C(512, 140, 14, `fill="${ROSE}"`) +
+    C(440, 150, 10, `fill="${SKY}"`) +
+    C(584, 150, 10, `fill="${SKY}"`),
+};
+for (const [name, body] of Object.entries(ACC)) add('avatar', `acc_${name}`, AW, AH, body);
+
+// --- 台座（1024×320） ---
+function platform(top, side, deco = '') {
+  return sticker(E(512, 200, 470, 100), side) + sticker(E(512, 172, 470, 100), top) + deco;
+}
+add(
+  'avatar',
+  'platform_basic',
+  1024,
+  320,
+  platform(
+    '#F6EAE1',
+    '#E6D3C8',
+    `<ellipse cx="512" cy="172" rx="380" ry="76" fill="none" stroke="#E6D3C8" stroke-width="8"/>`,
+  ),
+);
+add(
+  'avatar',
+  'platform_rainbow',
+  1024,
+  320,
+  platform(
+    '#FBE9EC',
+    '#D07C8B',
+    E(512, 172, 400, 84, `fill="${BUTTER}"`) +
+      E(512, 172, 330, 68, `fill="${MINT}"`) +
+      E(512, 172, 260, 54, `fill="${SKY}"`) +
+      E(512, 172, 190, 40, `fill="#FBE9EC"`),
+  ),
+);
+add(
+  'avatar',
+  'platform_gold',
+  1024,
+  320,
+  platform(
+    BUTTER,
+    '#E9BE5E',
+    sticker(
+      P(sparkle(300, 150, 24)) + P(sparkle(730, 196, 20)) + P(sparkle(612, 120, 14)),
+      WHITE,
+      4,
+    ),
+  ),
+);
+add(
+  'avatar',
+  'platform_star',
+  1024,
+  320,
+  platform(
+    '#CFE6F3',
+    '#79B4D4',
+    sticker(P(star(330, 168, 26)) + P(star(700, 186, 22)) + P(star(520, 128, 16)), WHITE, 4),
+  ),
+);
+
+// ---------------------------------------------------------------------------
+// 小精靈：戴運動頭帶的貓（512×512），10 種表情
+// ---------------------------------------------------------------------------
 const SPRITE_TINT = {
   idle: '#FFE3A3',
   proud: '#8FD3B6',
   ok: '#A9D6EE',
-  full: '#F5B85C',
+  full: '#FCEFE6',
   oily: '#F5B85C',
   sugary: '#E8A3AE',
-  late: '#B8B0D8',
-  energy: '#8FD3B6',
+  late: '#C7BEE6',
+  energy: '#FFE3A3',
   cheer: '#FFE3A3',
-  sleepy: '#D8CFC8',
+  sleepy: '#E6D3C8',
 };
-for (const [mood, tint] of Object.entries(SPRITE_TINT)) {
-  add('sprite', `sprite_${mood}`, 512, 512, (cv) => {
-    ellipse(cv, 256, 256, 240, 240, hex(tint, 0.45)); // 情緒光圈
-    const fur = hex('#F7C59F');
-    triangle(cv, [130, 170], [190, 60], [230, 160], fur);
-    triangle(cv, [282, 160], [322, 60], [382, 170], fur);
-    ellipse(cv, 256, 280, 170, 150, fur);
-    rect(cv, 92, 165, 328, 40, hex('#F08A5D'), 20); // 頭帶
-    const eyeH = mood === 'sleepy' ? 4 : mood === 'cheer' || mood === 'proud' ? 10 : 18;
-    ellipse(cv, 200, 270, 16, eyeH, INK);
-    ellipse(cv, 312, 270, 16, eyeH, INK);
-    ellipse(cv, 256, 310, 12, 8, hex('#B4532A'));
-    if (mood === 'cheer' || mood === 'proud' || mood === 'energy') {
-      ellipse(cv, 256, 345, 40, 26, INK);
-      ellipse(cv, 256, 333, 44, 20, fur);
-    } else if (mood === 'oily' || mood === 'full' || mood === 'sugary') {
-      ellipse(cv, 256, 345, 18, 20, INK);
-    } else {
-      rect(cv, 232, 340, 48, 8, INK, 4);
-    }
-    ellipse(cv, 175, 320, 24, 14, hex('#F4A9A0', 0.7));
-    ellipse(cv, 337, 320, 24, 14, hex('#F4A9A0', 0.7));
-  });
+const SX = [204, 308];
+const SY = 284;
+const catEyes = {
+  dot: (x) => E(x, SY, 14, 18, `fill="${INK}"`) + C(x + 5, SY - 6, 5, `fill="${WHITE}"`),
+  big: (x) =>
+    E(x, SY, 17, 22, `fill="${INK}"`) +
+    C(x + 6, SY - 8, 7, `fill="${WHITE}"`) +
+    C(x - 5, SY + 8, 3, `fill="${WHITE}"`),
+  happy: (x) => line(`M ${x - 18} ${SY + 6} Q ${x} ${SY - 18} ${x + 18} ${SY + 6}`, 8),
+  closed: (x) => line(`M ${x - 18} ${SY - 2} Q ${x} ${SY + 12} ${x + 18} ${SY - 2}`, 8),
+  sparkle: (x) =>
+    E(x, SY, 17, 22, `fill="${INK}"`) + P(sparkle(x + 4, SY - 4, 11), `fill="${WHITE}"`),
+  sleepyLid: (x) =>
+    E(x, SY + 4, 15, 14, `fill="${INK}"`) +
+    R(x - 20, SY - 16, 40, 18, 4, `fill="${FUR}"`) +
+    line(`M ${x - 18} ${SY + 2} L ${x + 18} ${SY + 2}`, 7),
+};
+const catMouth = {
+  w: line('M 234 326 Q 245 340 256 327 Q 267 340 278 326', 6),
+  smile: line('M 238 324 Q 256 342 274 324', 6),
+  open:
+    P(
+      'M 232 322 Q 256 362 280 322 Z',
+      `fill="${INK}" stroke="${INK}" stroke-width="5" stroke-linejoin="round"`,
+    ) + E(256, 342, 10, 6, `fill="${BLUSH}"`),
+  o: E(256, 334, 9, 11, `fill="${INK}"`),
+  wavy: line('M 236 334 Q 246 324 256 334 Q 266 344 276 334', 6),
+};
+const SPRITE = {
+  idle: { eyes: 'dot', mouth: 'w' },
+  ok: { eyes: 'dot', mouth: 'smile' },
+  proud: {
+    eyes: 'happy',
+    mouth: 'open',
+    extra: sticker(
+      P(sparkle(84, 132, 26)) + P(sparkle(430, 104, 20)) + P(sparkle(452, 210, 14)),
+      GOLD,
+      5,
+    ),
+  },
+  cheer: {
+    eyes: 'happy',
+    mouth: 'open',
+    paws: 'up',
+    extra:
+      R(70, 120, 22, 12, 4, `fill="${SKY}" transform="rotate(-20 81 126)"`) +
+      R(420, 96, 22, 12, 4, `fill="${MINT}" transform="rotate(25 431 102)"`) +
+      R(440, 200, 18, 10, 4, `fill="${ROSE}" transform="rotate(-35 449 205)"`) +
+      R(60, 230, 18, 10, 4, `fill="${GOLD}" transform="rotate(30 69 235)"`),
+  },
+  full: {
+    eyes: 'closed',
+    mouth: 'o',
+    paws: 'belly',
+    extra: sticker(C(414, 330, 18) + C(444, 302, 12), WHITE, 5),
+  },
+  oily: {
+    eyes: 'big',
+    mouth: 'wavy',
+    extra: sticker(
+      P('M 404 176 C 420 200 432 214 432 230 A 20 20 0 0 1 392 230 C 392 214 400 200 404 176 Z'),
+      SKY,
+      6,
+    ),
+  },
+  sugary: {
+    eyes: 'sparkle',
+    mouth: 'smile',
+    extra:
+      sticker(C(92, 160, 14) + C(118, 124, 10) + C(70, 116, 8), '#6B4A3A', 5) +
+      sticker(
+        P(
+          'M 430 150 C 420 136 400 140 402 156 C 404 170 420 178 430 188 C 440 178 456 170 458 156 C 460 140 440 136 430 150 Z',
+        ),
+        ROSE,
+        5,
+      ),
+  },
+  late: {
+    eyes: 'sleepyLid',
+    mouth: 'smile',
+    extra:
+      sticker(P('M 420 64 A 46 46 0 1 0 466 128 A 36 36 0 1 1 420 64 Z'), GOLD, 6) +
+      sticker(P(star(92, 110, 16)) + P(star(470, 190, 11)), WHITE, 4),
+  },
+  energy: {
+    eyes: 'dot',
+    mouth: 'open',
+    brows: true,
+    extra: sticker(
+      P('M 420 72 L 382 150 L 414 150 L 392 226 L 456 130 L 422 130 L 448 72 Z'),
+      GOLD,
+      6,
+    ),
+  },
+  sleepy: {
+    eyes: 'closed',
+    mouth: 'o',
+    extra:
+      line('M 388 108 L 424 108 L 388 144 L 424 144', 8) +
+      line('M 438 64 L 462 64 L 438 88 L 462 88', 6),
+  },
+};
+for (const [mood, s] of Object.entries(SPRITE)) {
+  const halo = C(256, 268, 236, `fill="${SPRITE_TINT[mood]}" opacity="0.55"`);
+  const body = sticker(E(256, 440, 120, 66), FUR);
+  const ears =
+    P('M 130 216 L 144 76 Q 148 62 162 70 L 254 150 Z') +
+    P('M 382 216 L 368 76 Q 364 62 350 70 L 258 150 Z');
+  const head = sticker(ears + E(256, 272, 168, 144), FUR);
+  const innerEars =
+    P('M 160 170 L 166 104 L 216 150 Z', `fill="${BLUSH}"`) +
+    P('M 352 170 L 346 104 L 296 150 Z', `fill="${BLUSH}"`);
+  const bandId = `band${uid++}`;
+  const band =
+    `<defs><clipPath id="${bandId}"><ellipse cx="256" cy="272" rx="168" ry="144"/></clipPath></defs>` +
+    `<g clip-path="url(#${bandId})"><rect x="60" y="176" width="400" height="44" fill="${PEACH}"/>` +
+    line('M 60 176 L 460 176', 7) +
+    line('M 60 220 L 460 220', 7) +
+    `</g>` +
+    sticker(P('M 412 194 L 470 168 L 466 220 Z') + P('M 414 206 L 462 240 L 438 258 Z'), PEACH, 6);
+  const whiskers =
+    line('M 130 300 L 74 292', 5) +
+    line('M 132 318 L 78 330', 5) +
+    line('M 382 300 L 438 292', 5) +
+    line('M 380 318 L 434 330', 5);
+  const nose = P(
+    'M 246 304 L 266 304 L 256 316 Z',
+    `fill="#E58F7B" stroke="${INK}" stroke-width="3" stroke-linejoin="round"`,
+  );
+  const blush =
+    E(168, 330, 26, 15, `fill="${BLUSH}" opacity="0.75"`) +
+    E(344, 330, 26, 15, `fill="${BLUSH}" opacity="0.75"`);
+  const eyes = SX.map(catEyes[s.eyes]).join('');
+  const brows = s.brows ? line('M 184 252 L 218 262', 7) + line('M 328 252 L 294 262', 7) : '';
+  const paws =
+    s.paws === 'up'
+      ? sticker(E(104, 300, 30, 26) + E(408, 300, 30, 26), FUR)
+      : s.paws === 'belly'
+        ? sticker(E(256, 430, 40, 26), FUR)
+        : sticker(E(200, 470, 34, 24) + E(312, 470, 34, 24), FUR);
+  add(
+    'sprite',
+    `sprite_${mood}`,
+    512,
+    512,
+    halo +
+      body +
+      head +
+      innerEars +
+      band +
+      whiskers +
+      nose +
+      blush +
+      eyes +
+      brows +
+      catMouth[s.mouth] +
+      paws +
+      (s.extra ?? ''),
+  );
 }
 
+// ---------------------------------------------------------------------------
 // 蘋果 3 態（768×768）：不畫果核
-const appleBody = (cv) => {
-  ellipse(cv, 384, 420, 280, 270, hex('#F08A5D'));
-  ellipse(cv, 384, 420, 280, 270, hex('#E8A3AE', 0.35));
-  rect(cv, 372, 110, 24, 90, hex('#6E5E59'), 12);
-  ellipse(cv, 450, 150, 70, 34, hex('#8FD3B6'));
+// ---------------------------------------------------------------------------
+const APPLE =
+  'M 384 232 C 330 180 200 170 150 282 C 90 412 150 602 270 652 C 320 674 350 662 384 647 C 418 662 448 674 498 652 C 618 602 678 412 618 282 C 568 170 438 180 384 232 Z';
+function apple({ bite = false, shine = false, scale = 1 }) {
+  const clipId = `apple${uid++}`;
+  const fleshBite =
+    `<defs><clipPath id="${clipId}"><path d="${APPLE}"/></clipPath></defs>` +
+    `<g clip-path="url(#${clipId})">${sticker(C(650, 360, 70) + C(660, 470, 64) + C(640, 560, 56), '#FFF4D6')}</g>`;
+  const body =
+    sticker(P(APPLE), '#F2876A') +
+    P(
+      'M 560 300 C 600 380 600 500 540 590 C 580 520 590 400 560 300 Z',
+      `fill="#E36F55" opacity="0.6"`,
+    ) +
+    (bite ? fleshBite : '') +
+    E(
+      258,
+      330,
+      40,
+      66,
+      `fill="${WHITE}" opacity="${shine ? 0.75 : 0.5}" transform="rotate(20 258 330)"`,
+    ) +
+    capsule([[384, 230, 398, 130]], 18, '#8A6A55') +
+    sticker(P('M 404 170 C 440 120 520 110 556 140 C 520 190 450 196 404 170 Z'), MINT) +
+    line('M 420 166 C 460 150 500 142 540 142', 5, '#5DB592');
+  const halo = shine
+    ? `<circle cx="384" cy="430" r="350" fill="none" stroke="${MINT}" stroke-width="22" opacity="0.8"/>` +
+      sticker(
+        P(sparkle(110, 170, 34)) + P(sparkle(660, 160, 26)) + P(sparkle(680, 640, 22)),
+        WHITE,
+        5,
+      )
+    : '';
+  return (
+    halo + `<g transform="translate(384 430) scale(${scale}) translate(-384 -430)">${body}</g>`
+  );
+}
+add('apple', 'apple_0_whole', 768, 768, apple({ scale: 1.08 }));
+add('apple', 'apple_1_bite', 768, 768, apple({ bite: true }));
+add('apple', 'apple_2_healthy', 768, 768, apple({ shine: true, scale: 0.92 }));
+
+// ---------------------------------------------------------------------------
+// 跟練動作卡（768×768）：火柴人＋貼紙描邊；低衝擊版本（docs/03 §9-11）
+// ---------------------------------------------------------------------------
+const deg = (d) => [Math.sin((d * Math.PI) / 180), Math.cos((d * Math.PI) / 180)];
+const step = (p, d, len) => {
+  const [dx, dy] = deg(d);
+  return [p[0] + dx * len, p[1] + dy * len];
 };
-add('apple', 'apple_0_whole', 768, 768, (cv) => appleBody(cv));
-add('apple', 'apple_1_bite', 768, 768, (cv) => {
-  appleBody(cv);
-  ellipse(cv, 650, 380, 110, 110, null, 'erase');
-});
-add('apple', 'apple_2_healthy', 768, 768, (cv) => {
-  ring(cv, 384, 420, 360, 350, 24, hex('#8FD3B6', 0.8));
-  appleBody(cv);
-  ellipse(cv, 290, 320, 60, 90, hex('#FFFFFF', 0.55));
-});
+function figure({ hip, torso, armB, armF, legB, legF }) {
+  const TL = 170;
+  const UA = 100;
+  const LA = 90;
+  const TH = 122;
+  const SH = 116;
+  const neck = step(hip, torso, TL);
+  const head = step(neck, torso, 72);
+  const chain = (start, [a1, a2], l1, l2) => {
+    const mid = step(start, a1, l1);
+    const end = step(mid, a2, l2);
+    return {
+      segs: [
+        [...start, ...mid],
+        [...mid, ...end],
+      ],
+      end,
+    };
+  };
+  const ab = chain(neck, armB, UA, LA);
+  const af = chain(neck, armF, UA, LA);
+  const lb = chain(hip, legB, TH, SH);
+  const lf = chain(hip, legF, TH, SH);
+  const limb = (c, w) => capsule(c.segs, w, SKIN, 7);
+  const foot = (c) => sticker(C(c.end[0], c.end[1], 28), WHITE, 7);
+  const hand = (c) => sticker(C(c.end[0], c.end[1], 24), SKIN, 7);
+  return (
+    limb(ab, 54) +
+    hand(ab) +
+    limb(lb, 66) +
+    foot(lb) +
+    capsule([[...hip, ...neck]], 104, SHIRT, 7) +
+    sticker(C(head[0], head[1], 66), SKIN, 7) +
+    `<path d="M ${head[0] - 66} ${head[1] - 4} A 66 66 0 0 1 ${head[0] + 66} ${head[1] - 4} Z" fill="#6B4A3A" stroke="${INK}" stroke-width="7" stroke-linejoin="round"/>` +
+    line(`M ${head[0] - 64} ${head[1] - 8} L ${head[0] + 64} ${head[1] - 8}`, 14, PEACH) +
+    C(head[0] - 18, head[1] + 16, 8, `fill="${INK}"`) +
+    C(head[0] + 18, head[1] + 16, 8, `fill="${INK}"`) +
+    limb(lf, 66) +
+    foot(lf) +
+    limb(af, 54) +
+    hand(af)
+  );
+}
+const MOVES = {
+  march: {
+    bg: '#EAF5FB',
+    floor: 650,
+    pose: {
+      hip: [384, 410],
+      torso: 180,
+      armB: [-30, -10],
+      armF: [40, 100],
+      legB: [0, 0],
+      legF: [100, 0],
+    },
+  },
+  jack_low: {
+    bg: '#FFF4D6',
+    floor: 650,
+    pose: {
+      hip: [384, 410],
+      torso: 180,
+      armB: [-140, -152],
+      armF: [140, 152],
+      legB: [-6, -2],
+      legF: [28, 18],
+    },
+  },
+  squat: {
+    bg: '#E7F6EF',
+    floor: 618,
+    pose: {
+      hip: [350, 470],
+      torso: 155,
+      armB: [96, 90],
+      armF: [92, 88],
+      legB: [78, -14],
+      legF: [82, -10],
+    },
+  },
+  lunge: {
+    bg: '#FDE7DC',
+    floor: 582,
+    pose: {
+      hip: [384, 430],
+      torso: 180,
+      armB: [30, -40],
+      armF: [20, -30],
+      legB: [-35, -95],
+      legF: [80, 0],
+    },
+  },
+  plank: {
+    bg: '#EAF5FB',
+    floor: 540,
+    pose: {
+      hip: [450, 465],
+      torso: -104,
+      armB: [2, -90],
+      armF: [0, -90],
+      legB: [76, 76],
+      legF: [77, 77],
+    },
+  },
+  climber: {
+    bg: '#FBE9EC',
+    floor: 622,
+    pose: {
+      hip: [460, 450],
+      torso: -101,
+      armB: [2, 2],
+      armF: [0, 0],
+      legB: [49, 49],
+      legF: [-55, 30],
+    },
+  },
+  leg_raise: {
+    bg: '#FFF4D6',
+    floor: 612,
+    pose: {
+      hip: [470, 560],
+      torso: -90,
+      armB: [88, 92],
+      armF: [86, 90],
+      legB: [172, 176],
+      legF: [168, 174],
+    },
+  },
+  stretch: {
+    bg: '#E7F6EF',
+    floor: 660,
+    pose: {
+      hip: [384, 420],
+      torso: 188,
+      armB: [-150, 172],
+      armF: [150, -172],
+      legB: [-10, -8],
+      legF: [10, 8],
+    },
+  },
+};
+for (const [name, m] of Object.entries(MOVES)) {
+  const tile = `<rect x="24" y="24" width="720" height="720" rx="96" fill="${m.bg}" stroke="${INK}" stroke-width="8"/>`;
+  const floor = line(`M 120 ${m.floor} L 648 ${m.floor}`, 10, '#E6D3C8');
+  add('moves', `move_${name}`, 768, 768, tile + floor + figure(m.pose));
+}
 
 // ---------------------------------------------------------------------------
 // 輸出
 // ---------------------------------------------------------------------------
+const sha1 = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
+const manifest = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : {};
+
 let written = 0;
-let skipped = 0;
+let kept = 0;
 for (const a of assets) {
   const dir = path.join(ROOT, a.dir);
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${a.name}.png`);
-  if (!FORCE && fs.existsSync(file)) {
-    skipped++;
+  const rel = `${a.dir}/${a.name}.png`;
+  const file = path.join(ROOT, rel);
+  if (!FORCE && fs.existsSync(file) && manifest[rel] !== sha1(fs.readFileSync(file))) {
+    kept++; // 美術已交件（或手動改過）→ 不碰
     continue;
   }
-  const cv = canvas(a.w, a.h);
-  a.draw(cv);
-  fs.writeFileSync(file, encodePng(cv));
+  const png = new Resvg(svg(a.w, a.h, a.body), { fitTo: { mode: 'original' } }).render().asPng();
+  fs.writeFileSync(file, png);
+  manifest[rel] = sha1(png);
   written++;
 }
+fs.writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
 
 // assetMap.ts：所有素材的靜態 require（Metro 只吃得懂字面量 require）
 const byDir = {};
@@ -452,10 +960,11 @@ lines.push(
   'export type AvatarAssetName = keyof typeof avatarAssets;',
   'export type SpriteAssetName = keyof typeof spriteAssets;',
   'export type AppleAssetName = keyof typeof appleAssets;',
+  'export type MoveAssetName = keyof typeof movesAssets;',
   '',
 );
 fs.writeFileSync(path.resolve('src/components/avatar/assetMap.ts'), lines.join('\n'));
 
 console.log(
-  `placeholders: ${written} written, ${skipped} kept, ${assets.length} total → assetMap.ts`,
+  `placeholders: ${written} written, ${kept} kept (art delivered), ${assets.length} total → assetMap.ts`,
 );
