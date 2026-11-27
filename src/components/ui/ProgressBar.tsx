@@ -36,9 +36,9 @@ function fillColor(tone: ProgressTone, value: number): string {
     case 'health':
       return colors.mint;
     case 'steps':
-      return colors.sky;
+      return colors.skyLip;
     case 'intake':
-      return value > 1 ? colors.warm : colors.sky;
+      return value > 1 ? colors.warm : colors.skyLip;
   }
 }
 

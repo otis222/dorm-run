@@ -1,3 +1,4 @@
+import { goBack } from '@/lib/nav';
 import { router, type Href } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -32,7 +33,7 @@ export default function CameraScreen() {
           />
         </Card>
       ) : null}
-      <Button kind="secondary" label={t.camera.back} onPress={() => router.back()} />
+      <Button kind="secondary" label={t.camera.back} onPress={() => goBack()} />
     </Screen>
   );
 }

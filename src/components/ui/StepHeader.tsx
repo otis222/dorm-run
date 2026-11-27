@@ -1,4 +1,5 @@
-import { router, type Href } from 'expo-router';
+import { goBack } from '@/lib/nav';
+import type { Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -11,7 +12,7 @@ type StepHeaderProps = {
   /** 1 起算 */
   step: number;
   total?: number;
-  /** 上一步的路徑：有歷史紀錄就 router.back()，沒有（例：重開 App 直接回到這一步）就換到這裡 */
+  /** 上一步的路徑：有歷史紀錄就返回，沒有（例：重開 App 直接回到這一步）就換到這裡 */
   backHref?: Href;
   right?: ReactNode;
 };
@@ -25,7 +26,7 @@ export function StepHeader({ step, total = 5, backHref, right }: StepHeaderProps
           <IconButton
             icon="arrow-left"
             accessibilityLabel={t.common.back}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace(backHref))}
+            onPress={() => goBack(backHref)}
           />
         ) : null}
       </View>
