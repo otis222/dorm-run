@@ -6,7 +6,7 @@ import type { AvatarConfig } from './types';
 
 export type AvatarPart = 'face' | 'eyes' | 'brows' | 'mouth' | 'hair' | 'hairColor' | 'acc';
 
-export type Complexion = 'glow' | 'normal' | 'tired';
+export type { Complexion } from './rules';
 
 const range = (prefix: string, n: number) =>
   Array.from({ length: n }, (_, i) => `${prefix}_${i + 1}`);
