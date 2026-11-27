@@ -57,9 +57,20 @@ export default function WorkoutScreen() {
   const move = SET[index] ?? 'march';
   const phaseTotal = phase === 'rest' ? REST_S : WORK_S;
 
+  // 依實際經過的時間倒數（計時器被節流、App 短暫切到背景都不會走慢）
   useEffect(() => {
     if (paused || phase === 'done') return;
-    const id = setInterval(() => dispatch('tick'), 1000 / speed);
+    let last = Date.now();
+    let acc = 0;
+    const id = setInterval(() => {
+      const now = Date.now();
+      acc += ((now - last) / 1000) * speed;
+      last = now;
+      while (acc >= 1) {
+        acc -= 1;
+        dispatch('tick');
+      }
+    }, 250);
     return () => clearInterval(id);
   }, [paused, phase, speed]);
 

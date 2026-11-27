@@ -18,7 +18,6 @@ import { Button, Card, Icon, IconButton, Pill, ProgressBar, Screen, Text } from 
 import { GameRuleError } from '@/data/repos/errors';
 import {
   earnedPoints,
-  estimateActiveKcal,
   estimateDistanceM,
   progressAmount,
   targetAmount,
@@ -26,7 +25,7 @@ import {
 } from '@/domain/rules';
 import type { Task, TaskResult } from '@/domain/types';
 import { addTodaySteps } from '@/features/activity/hooks';
-import { useLatestWeight, useMyBody, useMyBodyBase } from '@/features/body/hooks';
+import { useMyBody, useMyBodyBase } from '@/features/body/hooks';
 import {
   useCompleteTask,
   useGameState,
@@ -193,7 +192,6 @@ function StepsPanel({ task }: { task: Task }) {
   const provider = getActivityProvider();
   const report = useReportProgress();
   const body = useMyBody();
-  const weight = useLatestWeight();
   const [live, setLive] = useState(progressAmount('steps', task.progress));
   const [walking, setWalking] = useState(false);
   const [available, setAvailable] = useState(true);
@@ -245,13 +243,10 @@ function StepsPanel({ task }: { task: Task }) {
   }, [walking]);
 
   const steps = Math.max(live, progressAmount('steps', task.progress));
-  const est =
-    body.data && weight.data
-      ? t.task.stepsEstimate(
-          estimateActiveKcal(steps, weight.data.weightKg),
-          (estimateDistanceM(steps, body.data.heightCm) / 1000).toFixed(1),
-        )
-      : null;
+  // 只顯示距離：還債任務旁邊不放熱量，避免變成「吃了 X 要走 Y」的抵銷（docs/03 §7）
+  const est = body.data
+    ? t.task.stepsEstimate((estimateDistanceM(steps, body.data.heightCm) / 1000).toFixed(1))
+    : null;
 
   return (
     <Card tone="sky">
@@ -397,7 +392,12 @@ function DoneView({ result, puffBefore }: { result: TaskResult; puffBefore: numb
   const avatar = profile.data?.avatar;
   return (
     <Screen edges={['top', 'bottom']} contentStyle={styles.doneContent}>
-      <Sprite size={96} mood="cheer" line={t.task.doneTitle} bubbleSide="right" />
+      <Sprite
+        size={96}
+        mood="cheer"
+        line={result.gameState.debtPoints > 0 ? t.task.donePartial : t.task.doneTitle}
+        bubbleSide="right"
+      />
       <View style={styles.doneStage}>
         {avatar ? (
           <Animated.View style={squashStyle}>
