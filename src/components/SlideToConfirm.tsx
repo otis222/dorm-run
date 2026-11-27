@@ -10,8 +10,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
-import { colors, layout, minTouch, motion, radius, shadow, space } from '@/theme/tokens';
+import { colors, layout, lip, minTouch, motion, radius, space, stroke } from '@/theme/tokens';
 
 const KNOB = layout.buttonHeight - space.sm;
 const CONFIRM_AT = 0.85;
@@ -25,7 +26,7 @@ type SlideToConfirmProps = {
   disabled?: boolean;
 };
 
-/** 稿② 底部「Are you ready?」滑動解鎖鈕 */
+/** 稿② 底部「Are you ready?」滑動解鎖鈕（立體軌道＋蜜桃色把手） */
 export function SlideToConfirm({
   label,
   hint,
@@ -43,7 +44,7 @@ export function SlideToConfirm({
 
   const maxTravel = () => {
     'worklet';
-    return Math.max(1, width.get() - KNOB - space.xs * 2);
+    return Math.max(1, width.get() - KNOB - space.xs * 2 - stroke * 2);
   };
   const follow = (translationX: number) => {
     'worklet';
@@ -79,7 +80,7 @@ export function SlideToConfirm({
 
   return (
     <View
-      style={[styles.track, disabled && styles.disabled]}
+      style={[styles.track, disabled && styles.trackOff]}
       onLayout={onLayout}
       accessible
       accessibilityRole="button"
@@ -90,7 +91,7 @@ export function SlideToConfirm({
       onAccessibilityAction={() => !disabled && confirm()}
     >
       <Animated.View style={[styles.labelWrap, labelStyle]} pointerEvents="none">
-        <Text variant="headline" tight>
+        <Text variant="title3" tight color={disabled ? 'textMuted' : 'text'}>
           {label}
         </Text>
         {hint ? (
@@ -100,10 +101,12 @@ export function SlideToConfirm({
         ) : null}
       </Animated.View>
       <GestureDetector gesture={pan}>
-        <Animated.View style={[styles.knob, knobStyle]}>
-          <Text variant="title3" tight>
-            →
-          </Text>
+        <Animated.View style={[styles.knob, disabled && styles.knobOff, knobStyle]}>
+          <Icon
+            name="arrow-right-bold"
+            size={26}
+            color={disabled ? colors.textMuted : colors.ink}
+          />
         </Animated.View>
       </GestureDetector>
     </View>
@@ -112,15 +115,16 @@ export function SlideToConfirm({
 
 const styles = StyleSheet.create({
   track: {
-    height: Math.max(layout.buttonHeight + space.sm, minTouch),
+    height: Math.max(layout.buttonHeight + space.sm + lip, minTouch),
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.text,
+    borderWidth: stroke,
+    borderBottomWidth: stroke + lip,
+    borderColor: colors.ink,
     justifyContent: 'center',
     padding: space.xs,
   },
-  disabled: { opacity: 0.4 },
+  trackOff: { borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   labelWrap: {
     position: 'absolute',
     top: 0,
@@ -135,8 +139,10 @@ const styles = StyleSheet.create({
     height: KNOB,
     borderRadius: KNOB / 2,
     backgroundColor: colors.primary,
+    borderWidth: stroke,
+    borderColor: colors.ink,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadow.card,
   },
+  knobOff: { backgroundColor: colors.track, borderColor: colors.border },
 });

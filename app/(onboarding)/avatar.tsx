@@ -5,24 +5,24 @@ import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 're
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, AvatarHead, Sprite } from '@/components/avatar';
-import { Button, Sheet, Text } from '@/components/ui';
+import { Button, Icon, Sheet, StepHeader, Text, type IconName } from '@/components/ui';
 import { AVATAR_OPTIONS, randomAvatar, withPart, type AvatarPart } from '@/domain/avatar';
 import { DEFAULT_AVATAR, type AvatarConfig } from '@/domain/types';
 import { useMyBodyBase } from '@/features/body/hooks';
 import { useMyProfileQuery } from '@/features/session/hooks';
 import { t } from '@/i18n/zh-TW';
 import { useOnboardingStore } from '@/stores/onboarding';
-import { colors, layout, minTouch, radius, shadow, space } from '@/theme/tokens';
+import { colors, layout, lip, minTouch, radius, space, stroke } from '@/theme/tokens';
 
 const PARTS: AvatarPart[] = ['face', 'eyes', 'brows', 'mouth', 'hair', 'hairColor', 'acc'];
-const PART_ICON: Record<AvatarPart, string> = {
-  face: '🙂',
-  eyes: '👀',
-  brows: '〰️',
-  mouth: '👄',
-  hair: '💇',
-  hairColor: '🎨',
-  acc: '🎀',
+const PART_ICON: Record<AvatarPart, IconName> = {
+  face: 'face-man-shimmer-outline',
+  eyes: 'eye-outline',
+  brows: 'tilde',
+  mouth: 'emoticon-happy-outline',
+  hair: 'content-cut',
+  hairColor: 'palette-outline',
+  acc: 'crown-outline',
 };
 
 /**
@@ -47,13 +47,15 @@ export default function AvatarScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
-      <Text variant="largeTitle" accessibilityRole="header" style={styles.title}>
+      <StepHeader step={4} backHref="/result" />
+      <Text variant="title1" accessibilityRole="header">
         {t.avatar.title}
       </Text>
       <Sprite size={64} line={t.avatar.spriteHello} bubbleSide="right" />
 
       <View style={styles.stageRow}>
         <View style={styles.stage}>
+          <View style={styles.backdrop} />
           <Avatar config={config} bodyBase={base} width={avatarWidth} showPlatform />
         </View>
         <View style={styles.partColumn}>
@@ -65,9 +67,7 @@ export default function AvatarScreen() {
               onPress={() => setOpen(part)}
               style={styles.partBtn}
             >
-              <Text variant="callout" tight>
-                {PART_ICON[part]}
-              </Text>
+              <Icon name={PART_ICON[part]} size={22} />
               <Text variant="caption" tight>
                 {t.avatar.parts[part]}
               </Text>
@@ -79,12 +79,14 @@ export default function AvatarScreen() {
       <View style={styles.bottom}>
         <Button
           kind="secondary"
-          label={`🎲 ${t.avatar.random}`}
+          icon="dice-5-outline"
+          label={t.avatar.random}
           accessibilityHint={t.avatar.randomLabel}
           onPress={() => update(randomAvatar(config))}
         />
         <Button
           label={t.avatar.finish}
+          icon="check-bold"
           onPress={() => {
             setDraft(config);
             router.push('/permissions');
@@ -142,9 +144,12 @@ function PartOptions({
         >
           <AvatarHead config={{ ...config, acc: null }} size={64} />
         </OptionCell>
-        <Text variant="footnote" color="textMuted">
-          {`🔒 ${t.avatar.accLocked}`}
-        </Text>
+        <View style={styles.lockRow}>
+          <Icon name="lock-outline" size={16} color={colors.textMuted} />
+          <Text variant="footnote" color="textMuted">
+            {t.avatar.accLocked}
+          </Text>
+        </View>
       </View>
     );
   }
@@ -195,7 +200,7 @@ function OptionCell({
   );
 }
 
-const PART_BTN = 56;
+const PART_BTN = 58;
 
 const styles = StyleSheet.create({
   root: {
@@ -204,9 +209,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: layout.pagePadding,
     gap: space.sm,
   },
-  title: { paddingTop: space.lg },
   stageRow: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  // 舞台背景：淡藍圓角（像房間的窗）
+  backdrop: {
+    position: 'absolute',
+    top: '8%',
+    bottom: '8%',
+    left: 0,
+    right: space.sm,
+    borderRadius: radius.xl,
+    backgroundColor: colors.skySoft,
+    borderWidth: stroke,
+    borderColor: colors.skySoftLine,
+  },
   partColumn: { gap: space.sm, alignItems: 'center' },
   partBtn: {
     width: PART_BTN,
@@ -214,28 +230,36 @@ const styles = StyleSheet.create({
     minHeight: minTouch,
     borderRadius: PART_BTN / 2,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: stroke,
+    borderBottomWidth: stroke + lip - 1,
+    borderColor: colors.line,
+    borderBottomColor: colors.surfaceLip,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadow.card,
   },
+  lockRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   bottom: { gap: space.md, paddingBottom: space.lg },
   optionScroll: { maxHeight: 320 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingBottom: space.sm },
   cell: {
     padding: space.xs,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: 'transparent',
+    borderRadius: radius.lg,
+    borderWidth: stroke,
+    borderBottomWidth: stroke + lip - 1,
+    borderColor: colors.line,
+    borderBottomColor: colors.surfaceLip,
     backgroundColor: colors.surface,
   },
-  selected: { borderColor: colors.text },
+  selected: {
+    borderColor: colors.ink,
+    borderBottomColor: colors.ink,
+    backgroundColor: colors.peachSoft,
+  },
   swatch: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    borderWidth: 2,
+    borderWidth: 3,
     borderColor: colors.surface,
   },
   accBlock: { gap: space.md, alignItems: 'flex-start' },

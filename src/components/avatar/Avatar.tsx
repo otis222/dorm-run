@@ -111,8 +111,19 @@ export function Avatar({
     const p = transition ? PUFF_MAX * (1 - transition.get()) : puffSV.get();
     return { opacity: interpolate(p, [1.5, 2], [0, 1], 'clamp') };
   });
-  const fromRound = useAnimatedStyle(() => ({ opacity: transition ? 1 - transition.get() : 0 }));
-  const toNormal = useAnimatedStyle(() => ({ opacity: transition ? transition.get() : 0 }));
+  // 體型交叉淡化只在中間一小段發生（0.4–0.6），減少兩個身體同時半透明的重影
+  const fromRound = useAnimatedStyle(() => ({
+    opacity: transition ? interpolate(transition.get(), [0.4, 0.6], [1, 0], 'clamp') : 0,
+  }));
+  const toNormal = useAnimatedStyle(() => ({
+    opacity: transition ? interpolate(transition.get(), [0.4, 0.6], [0, 1], 'clamp') : 0,
+  }));
+  const tiredFade = useAnimatedStyle(() => ({
+    opacity: transition ? interpolate(transition.get(), [0, 0.7], [1, 0], 'clamp') : 0,
+  }));
+  const glowFade = useAnimatedStyle(() => ({
+    opacity: transition ? interpolate(transition.get(), [0.6, 1], [0, 1], 'clamp') : 0,
+  }));
 
   const a11y =
     accessibilityLabel ?? t.avatar.a11y(Math.round(puff), t.avatar.complexion[complexion]);
@@ -162,11 +173,11 @@ export function Avatar({
 
         {transition ? (
           <>
-            <Animated.View style={[StyleSheet.absoluteFill, fromRound]}>
+            <Animated.View style={[StyleSheet.absoluteFill, tiredFade]}>
               <Layer name="overlay_tired" />
               <Layer name="overlay_pimples" />
             </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, toNormal]}>
+            <Animated.View style={[StyleSheet.absoluteFill, glowFade]}>
               <Layer name="overlay_glow" />
             </Animated.View>
           </>

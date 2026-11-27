@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -11,21 +11,21 @@ type StepHeaderProps = {
   /** 1 起算 */
   step: number;
   total?: number;
-  /** 不給就用 router.back()；showBack=false 時不顯示 */
-  showBack?: boolean;
+  /** 上一步的路徑：有歷史紀錄就 router.back()，沒有（例：重開 App 直接回到這一步）就換到這裡 */
+  backHref?: Href;
   right?: ReactNode;
 };
 
 /** 開場流程頂列：返回鈕＋進度點（目前這一步是長膠囊）＋右側選用按鈕（例：略過） */
-export function StepHeader({ step, total = 5, showBack = true, right }: StepHeaderProps) {
+export function StepHeader({ step, total = 5, backHref, right }: StepHeaderProps) {
   return (
     <View style={styles.row}>
       <View style={styles.side}>
-        {showBack && router.canGoBack() ? (
+        {backHref ? (
           <IconButton
             icon="arrow-left"
             accessibilityLabel={t.common.back}
-            onPress={() => router.back()}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace(backHref))}
           />
         ) : null}
       </View>

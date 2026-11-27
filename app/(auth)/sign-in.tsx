@@ -8,13 +8,13 @@ import {
 } from 'react-native';
 
 import { Sprite } from '@/components/avatar';
-import { Card, Button, Screen, Segmented, Text, TextField } from '@/components/ui';
+import { Button, Card, Icon, Screen, Segmented, Text, TextField } from '@/components/ui';
 import { isValidEmail, isValidNickname, MIN_PASSWORD_LENGTH } from '@/domain/onboarding';
 import { authErrorMessage } from '@/features/session/errors';
 import { useDemoSignIn, useSignIn, useSignUp } from '@/features/session/hooks';
 import { t } from '@/i18n/zh-TW';
 import { env } from '@/lib/env';
-import { space } from '@/theme/tokens';
+import { colors, radius, space, stroke } from '@/theme/tokens';
 
 type Mode = 'signIn' | 'signUp';
 
@@ -62,8 +62,9 @@ export default function SignInScreen() {
     >
       <Screen edges={['top', 'bottom']}>
         <View style={styles.header}>
-          <Sprite size={88} />
-          <Text variant="largeTitle" align="center" accessibilityRole="header">
+          <View style={styles.blob} />
+          <Sprite size={104} line={t.auth.spriteHi} bubbleSide="right" />
+          <Text variant="display" align="center" accessibilityRole="header">
             {t.auth.logo}
           </Text>
           <Text color="textMuted" align="center">
@@ -71,79 +72,84 @@ export default function SignInScreen() {
           </Text>
         </View>
 
-        <Segmented
-          options={[
-            { value: 'signUp', label: t.auth.modeSignUp },
-            { value: 'signIn', label: t.auth.modeSignIn },
-          ]}
-          value={mode}
-          onChange={(m) => {
-            setMode(m);
-            setErrors({});
-            signIn.reset();
-            signUp.reset();
-          }}
-          accessibilityLabel={t.auth.modeLabel}
-        />
+        <Card style={styles.form}>
+          <Segmented
+            options={[
+              { value: 'signUp', label: t.auth.modeSignUp },
+              { value: 'signIn', label: t.auth.modeSignIn },
+            ]}
+            value={mode}
+            onChange={(m) => {
+              setMode(m);
+              setErrors({});
+              signIn.reset();
+              signUp.reset();
+            }}
+            accessibilityLabel={t.auth.modeLabel}
+          />
 
-        {mode === 'signUp' ? (
+          {mode === 'signUp' ? (
+            <TextField
+              label={t.auth.nickname}
+              placeholder={t.auth.nicknamePlaceholder}
+              value={nickname}
+              onChangeText={setNickname}
+              error={errors.nickname}
+              maxLength={20}
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current?.focus()}
+              submitBehavior="submit"
+            />
+          ) : null}
           <TextField
-            label={t.auth.nickname}
-            placeholder={t.auth.nicknamePlaceholder}
-            value={nickname}
-            onChangeText={setNickname}
-            error={errors.nickname}
-            maxLength={20}
+            ref={emailRef}
+            label={t.auth.email}
+            placeholder={t.auth.emailPlaceholder}
+            value={email}
+            onChangeText={setEmail}
+            error={errors.email}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            textContentType="emailAddress"
             returnKeyType="next"
-            onSubmitEditing={() => emailRef.current?.focus()}
+            onSubmitEditing={() => passwordRef.current?.focus()}
             submitBehavior="submit"
           />
-        ) : null}
-        <TextField
-          ref={emailRef}
-          label={t.auth.email}
-          placeholder={t.auth.emailPlaceholder}
-          value={email}
-          onChangeText={setEmail}
-          error={errors.email}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="email"
-          textContentType="emailAddress"
-          returnKeyType="next"
-          onSubmitEditing={() => passwordRef.current?.focus()}
-          submitBehavior="submit"
-        />
-        <TextField
-          ref={passwordRef}
-          label={t.auth.password}
-          placeholder={t.auth.passwordPlaceholder}
-          value={password}
-          onChangeText={setPassword}
-          error={errors.password}
-          secureTextEntry
-          autoCapitalize="none"
-          autoComplete={mode === 'signUp' ? 'new-password' : 'current-password'}
-          textContentType={mode === 'signUp' ? 'newPassword' : 'password'}
-          returnKeyType="go"
-          onSubmitEditing={submit}
-        />
+          <TextField
+            ref={passwordRef}
+            label={t.auth.password}
+            placeholder={t.auth.passwordPlaceholder}
+            value={password}
+            onChangeText={setPassword}
+            error={errors.password}
+            secureTextEntry
+            autoCapitalize="none"
+            autoComplete={mode === 'signUp' ? 'new-password' : 'current-password'}
+            textContentType={mode === 'signUp' ? 'newPassword' : 'password'}
+            returnKeyType="go"
+            onSubmitEditing={submit}
+          />
 
-        {serverError ? (
-          <Card tone="butter" accessibilityLiveRegion="polite">
-            <Text>{authErrorMessage(serverError)}</Text>
-          </Card>
-        ) : null}
+          {serverError ? (
+            <View style={styles.errorBox} accessibilityLiveRegion="polite">
+              <Icon name="emoticon-confused-outline" size={22} />
+              <Text style={styles.flex}>{authErrorMessage(serverError)}</Text>
+            </View>
+          ) : null}
 
-        <Button
-          label={mode === 'signUp' ? t.auth.submitSignUp : t.auth.submitSignIn}
-          disabled={busy}
-          onPress={submit}
-        />
+          <Button
+            label={mode === 'signUp' ? t.auth.submitSignUp : t.auth.submitSignIn}
+            icon={mode === 'signUp' ? 'account-plus-outline' : 'login-variant'}
+            disabled={busy}
+            onPress={submit}
+          />
+        </Card>
         {env.demoMode ? (
           <Button
             kind="secondary"
+            icon="play-circle-outline"
             label={t.auth.demoSignIn}
             disabled={busy}
             onPress={() => demo.mutate()}
@@ -156,5 +162,25 @@ export default function SignInScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  header: { alignItems: 'center', gap: space.sm, paddingTop: space.lg },
+  header: { alignItems: 'center', gap: space.sm, paddingTop: space.xl, paddingBottom: space.sm },
+  // 裝飾用的大圓（蜜桃淡色），墊在小精靈後面
+  blob: {
+    position: 'absolute',
+    top: -40,
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    backgroundColor: colors.peachSoft,
+  },
+  form: { gap: space.md },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: stroke,
+    borderColor: colors.warm,
+    backgroundColor: colors.butterSoft,
+  },
 });

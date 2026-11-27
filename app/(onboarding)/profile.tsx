@@ -1,8 +1,9 @@
 import { Redirect } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 
-import { Card, Button, Screen, Text, TextField } from '@/components/ui';
+import { Sprite } from '@/components/avatar';
+import { Button, Card, Screen, Text, TextField } from '@/components/ui';
 import { isValidHandle, isValidNickname, suggestHandle } from '@/domain/onboarding';
 import { authErrorMessage } from '@/features/session/errors';
 import {
@@ -13,7 +14,7 @@ import {
 } from '@/features/session/hooks';
 import { t } from '@/i18n/zh-TW';
 import { useOnboardingStore } from '@/stores/onboarding';
-import { colors } from '@/theme/tokens';
+import { colors, space } from '@/theme/tokens';
 
 /** 補建 profile：S01 註冊時沒建成功（例如 ID 撞名、斷線）或舊帳號沒有 profile */
 export default function ProfileSetupScreen() {
@@ -69,30 +70,37 @@ function ProfileForm({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <Screen edges={['top', 'bottom']}>
-        <Text variant="largeTitle" accessibilityRole="header">
-          {t.profileSetup.title}
-        </Text>
-        <Text color="textMuted">{t.profileSetup.subtitle}</Text>
-        <TextField
-          label={t.auth.nickname}
-          placeholder={t.auth.nicknamePlaceholder}
-          value={nickname}
-          onChangeText={setNickname}
-          error={errors.nickname}
-          maxLength={20}
-        />
-        <TextField
-          label={t.profileSetup.handle}
-          hint={t.profileSetup.handleHint}
-          value={handle}
-          onChangeText={(v) => setHandle(v.toLowerCase())}
-          error={errors.handle}
-          autoCapitalize="none"
-          autoCorrect={false}
-          maxLength={20}
-          returnKeyType="done"
-          onSubmitEditing={submit}
-        />
+        <View style={styles.header}>
+          <Sprite size={88} mood="ok" />
+          <Text variant="title1" align="center" accessibilityRole="header">
+            {t.profileSetup.title}
+          </Text>
+          <Text color="textMuted" align="center">
+            {t.profileSetup.subtitle}
+          </Text>
+        </View>
+        <Card>
+          <TextField
+            label={t.auth.nickname}
+            placeholder={t.auth.nicknamePlaceholder}
+            value={nickname}
+            onChangeText={setNickname}
+            error={errors.nickname}
+            maxLength={20}
+          />
+          <TextField
+            label={t.profileSetup.handle}
+            hint={t.profileSetup.handleHint}
+            value={handle}
+            onChangeText={(v) => setHandle(v.toLowerCase())}
+            error={errors.handle}
+            autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={20}
+            returnKeyType="done"
+            onSubmitEditing={submit}
+          />
+        </Card>
         {create.error ? (
           <Card tone="butter">
             <Text>{authErrorMessage(create.error)}</Text>
@@ -112,5 +120,6 @@ function ProfileForm({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  header: { alignItems: 'center', gap: space.sm, paddingTop: space.xl },
   center: { justifyContent: 'center', alignItems: 'center' },
 });

@@ -40,6 +40,7 @@ export const zhTW = {
   auth: {
     logo: '圍觀跑操場',
     subtitle: '拍照記錄、讓角色陪你一起動',
+    spriteHi: '拍一張就好，剩下交給我～',
     modeSignIn: '登入',
     modeSignUp: '註冊',
     modeLabel: '登入或註冊',
@@ -76,6 +77,7 @@ export const zhTW = {
 
   // S02 漸變開場
   intro: {
+    title: '拖拖看，讓角色醒過來',
     left: '沒精神',
     right: '有活力',
     sliderLabel: '拖曳看看角色的變化',

@@ -1,22 +1,22 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Card, Button, Screen, Text } from '@/components/ui';
+import { Button, Card, Icon, Screen, StepHeader, Text, type IconName } from '@/components/ui';
 import { DEFAULT_AVATAR } from '@/domain/types';
 import { authErrorMessage } from '@/features/session/errors';
 import { useCommitAvatar, useMyProfileQuery } from '@/features/session/hooks';
 import { t } from '@/i18n/zh-TW';
 import { requestOnboardingPermissions } from '@/lib/permissions';
 import { useOnboardingStore } from '@/stores/onboarding';
-import { space } from '@/theme/tokens';
+import { colors, space, stroke } from '@/theme/tokens';
 
 const ITEMS = [
-  { key: 'camera', icon: '📷' },
-  { key: 'photos', icon: '🖼️' },
-  { key: 'motion', icon: '👟' },
-  { key: 'notifications', icon: '🔔' },
-  { key: 'location', icon: '📍' },
-] as const;
+  { key: 'camera', icon: 'camera-outline', bg: colors.peachSoft },
+  { key: 'photos', icon: 'image-multiple-outline', bg: colors.roseSoft },
+  { key: 'motion', icon: 'shoe-sneaker', bg: colors.skySoft },
+  { key: 'notifications', icon: 'bell-ring-outline', bg: colors.butterSoft },
+  { key: 'location', icon: 'map-marker-radius-outline', bg: colors.mintSoft },
+] as const satisfies readonly { key: string; icon: IconName; bg: string }[];
 
 /**
  * S06 權限說明（11/25-03）：「好」→ 依序請求相機、通知、動作；「之後再說」也能進主頁。
@@ -43,17 +43,18 @@ export default function PermissionsScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <Text variant="largeTitle" accessibilityRole="header">
+      <StepHeader step={5} backHref="/avatar" />
+      <Text variant="title1" accessibilityRole="header">
         {t.permissions.title}
       </Text>
       <Text color="textMuted">{t.permissions.subtitle}</Text>
 
       <Card>
-        {ITEMS.map(({ key, icon }) => (
+        {ITEMS.map(({ key, icon, bg }) => (
           <View key={key} style={styles.item} accessible>
-            <Text variant="title3" tight>
-              {icon}
-            </Text>
+            <View style={[styles.iconCircle, { backgroundColor: bg }]}>
+              <Icon name={icon} size={24} />
+            </View>
             <View style={styles.itemText}>
               <Text variant="headline">{t.permissions.items[key].title}</Text>
               <Text variant="subhead" color="textMuted">
@@ -63,9 +64,12 @@ export default function PermissionsScreen() {
           </View>
         ))}
       </Card>
-      <Text variant="footnote" color="textMuted">
-        {t.permissions.healthNote}
-      </Text>
+      <View style={styles.noteRow}>
+        <Icon name="information-outline" size={16} color={colors.textMuted} />
+        <Text variant="footnote" color="textMuted" style={styles.itemText}>
+          {t.permissions.healthNote}
+        </Text>
+      </View>
 
       {commit.error ? (
         <Card tone="butter">
@@ -74,6 +78,8 @@ export default function PermissionsScreen() {
       ) : null}
 
       <Button
+        size="lg"
+        icon="hand-okay"
         label={requesting ? t.permissions.requesting : t.permissions.allow}
         disabled={busy}
         onPress={() => void allow()}
@@ -92,8 +98,18 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: 'row',
     gap: space.md,
-    alignItems: 'flex-start',
+    alignItems: 'center',
     paddingVertical: space.xs,
   },
+  iconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: stroke,
+    borderColor: colors.ink,
+  },
   itemText: { flex: 1, gap: 2 },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
 });

@@ -11,13 +11,23 @@ import {
 } from 'react-native';
 
 import { AppleGauge } from '@/components/avatar';
-import { Card, Chip, Button, Screen, Text, TextField } from '@/components/ui';
+import {
+  Button,
+  Card,
+  Chip,
+  Icon,
+  Screen,
+  StepHeader,
+  Text,
+  TextField,
+  type IconName,
+} from '@/components/ui';
 import { ValueSlider } from '@/components/ValueSlider';
 import { appleStage, bmi, HEIGHT_RANGE, WEIGHT_RANGE } from '@/domain/rules';
 import type { ActivityLevel, Sex } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
 import { useOnboardingStore } from '@/stores/onboarding';
-import { colors, minTouch, radius, space } from '@/theme/tokens';
+import { colors, minTouch, space } from '@/theme/tokens';
 
 const SEXES: Sex[] = ['female', 'male', 'unspecified'];
 const ACTIVITIES: ActivityLevel[] = ['sedentary', 'light', 'moderate', 'active'];
@@ -59,74 +69,84 @@ export default function BodyScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <Screen edges={['top', 'bottom']}>
-        <Text variant="largeTitle" accessibilityRole="header">
+        <StepHeader step={2} backHref="/intro" />
+        <Text variant="title1" accessibilityRole="header">
           {t.body.title}
         </Text>
-        <Text color="textMuted">{t.body.subtitle}</Text>
+        <View style={styles.privateRow}>
+          <Icon name="lock-outline" size={16} color={colors.textMuted} />
+          <Text variant="subhead" color="textMuted" style={styles.flex}>
+            {t.body.subtitle}
+          </Text>
+        </View>
 
-        <View style={[styles.gaugeRow, { height: appleSize + space.xxl }]}>
-          <View style={styles.heightCol}>
-            <Text variant="caption" color="textMuted" tight>
-              {HEIGHT_RANGE.max}
-            </Text>
-            <View style={styles.flex}>
-              <ValueSlider
-                orientation="vertical"
-                min={HEIGHT_RANGE.min}
-                max={HEIGHT_RANGE.max}
-                step={HEIGHT_RANGE.step}
-                hapticEvery={1}
-                value={body.heightCm}
-                onChange={(heightCm) => setBody({ heightCm })}
-                bubbleText={t.body.cm(body.heightCm)}
-                accessibilityLabel={t.body.heightSliderLabel}
-                accessibilityValueText={t.body.cm(body.heightCm)}
-                fillColor={colors.sky}
+        <Card tone="alt" style={styles.gaugeCard}>
+          <View style={[styles.gaugeRow, { height: appleSize + space.xxl }]}>
+            <View style={styles.heightCol}>
+              <Text variant="caption" color="textMuted" tight>
+                {HEIGHT_RANGE.max}
+              </Text>
+              <View style={styles.flex}>
+                <ValueSlider
+                  orientation="vertical"
+                  min={HEIGHT_RANGE.min}
+                  max={HEIGHT_RANGE.max}
+                  step={HEIGHT_RANGE.step}
+                  hapticEvery={1}
+                  value={body.heightCm}
+                  onChange={(heightCm) => setBody({ heightCm })}
+                  bubbleText={t.body.cm(body.heightCm)}
+                  accessibilityLabel={t.body.heightSliderLabel}
+                  accessibilityValueText={t.body.cm(body.heightCm)}
+                  fillColor={colors.sky}
+                />
+              </View>
+              <Text variant="caption" color="textMuted" tight>
+                {HEIGHT_RANGE.min}
+              </Text>
+            </View>
+            <View style={styles.appleWrap}>
+              <AppleGauge
+                stage={stage}
+                size={appleSize}
+                accessibilityLabel={t.body.appleLabel(body.heightCm, body.weightKg)}
               />
             </View>
-            <Text variant="caption" color="textMuted" tight>
-              {HEIGHT_RANGE.min}
-            </Text>
           </View>
-          <View style={styles.appleWrap}>
-            <AppleGauge
-              stage={stage}
-              size={appleSize}
-              accessibilityLabel={t.body.appleLabel(body.heightCm, body.weightKg)}
-            />
-          </View>
-        </View>
 
-        <View style={styles.weightBlock}>
-          <ValueSlider
-            min={WEIGHT_RANGE.min}
-            max={WEIGHT_RANGE.max}
-            step={WEIGHT_RANGE.step}
-            hapticEvery={1}
-            value={body.weightKg}
-            onChange={(weightKg) => setBody({ weightKg })}
-            bubbleText={t.body.kg(body.weightKg)}
-            accessibilityLabel={t.body.weightSliderLabel}
-            accessibilityValueText={t.body.kg(body.weightKg)}
-          />
-          <View style={styles.rangeRow}>
-            <Text variant="caption" color="textMuted">
-              {WEIGHT_RANGE.min}
-            </Text>
-            <Text variant="caption" color="textMuted">
-              {WEIGHT_RANGE.max}
-            </Text>
+          <View style={styles.weightBlock}>
+            <ValueSlider
+              min={WEIGHT_RANGE.min}
+              max={WEIGHT_RANGE.max}
+              step={WEIGHT_RANGE.step}
+              hapticEvery={1}
+              value={body.weightKg}
+              onChange={(weightKg) => setBody({ weightKg })}
+              bubbleText={t.body.kg(body.weightKg)}
+              accessibilityLabel={t.body.weightSliderLabel}
+              accessibilityValueText={t.body.kg(body.weightKg)}
+            />
+            <View style={styles.rangeRow}>
+              <Text variant="caption" color="textMuted">
+                {WEIGHT_RANGE.min}
+              </Text>
+              <Text variant="caption" color="textMuted">
+                {WEIGHT_RANGE.max}
+              </Text>
+            </View>
           </View>
-        </View>
+        </Card>
 
         <View style={styles.numbers}>
           <NumberPill
+            icon="human-male-height"
             label={t.body.height}
             value={t.body.cm(body.heightCm)}
             onPress={() => setEditing('height')}
             a11yLabel={t.body.editHeight}
           />
           <NumberPill
+            icon="scale-bathroom"
             label={t.body.weight}
             value={t.body.kg(body.weightKg)}
             onPress={() => setEditing('weight')}
@@ -143,8 +163,13 @@ export default function BodyScreen() {
           onPress={() => setShowMore((v) => !v)}
           style={styles.moreToggle}
         >
+          <Icon
+            name={showMore ? 'chevron-down' : 'chevron-right'}
+            size={22}
+            color={colors.primaryText}
+          />
           <Text variant="headline" color="primaryText">
-            {`${showMore ? '▾' : '▸'} ${t.body.more}`}
+            {t.body.more}
           </Text>
         </Pressable>
         {showMore ? (
@@ -187,7 +212,12 @@ export default function BodyScreen() {
           </Card>
         ) : null}
 
-        <Button label={t.body.start} onPress={() => router.push('/result')} />
+        <Button
+          label={t.body.start}
+          size="lg"
+          icon="arrow-right-bold"
+          onPress={() => router.push('/result')}
+        />
       </Screen>
 
       <NumberEditor
@@ -205,30 +235,33 @@ export default function BodyScreen() {
 }
 
 function NumberPill({
+  icon,
   label,
   value,
   onPress,
   a11yLabel,
 }: {
+  icon: IconName;
   label: string;
   value: string;
   onPress: () => void;
   a11yLabel: string;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${a11yLabel}，${value}`}
-      onPress={onPress}
-      style={styles.pill}
-    >
-      <Text variant="footnote" color="textMuted" tight>
-        {label}
-      </Text>
-      <Text variant="title2" tight>
-        {value}
-      </Text>
-    </Pressable>
+    <View style={styles.flex}>
+      <Card onPress={onPress} accessibilityLabel={`${a11yLabel}，${value}`} style={styles.pill}>
+        <View style={styles.pillLabel}>
+          <Icon name={icon} size={18} color={colors.textMuted} />
+          <Text variant="footnote" color="textMuted" tight>
+            {label}
+          </Text>
+          <Icon name="pencil-outline" size={16} color={colors.textMuted} />
+        </View>
+        <Text variant="title2" tight align="center">
+          {value}
+        </Text>
+      </Card>
+    </View>
   );
 }
 
@@ -300,20 +333,19 @@ const styles = StyleSheet.create({
   // zIndex：直向滑桿的數值氣泡要疊在蘋果上面
   heightCol: { width: 64, alignItems: 'center', gap: space.xs, zIndex: 1 },
   appleWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  weightBlock: { paddingTop: space.xl },
+  weightBlock: { paddingTop: space.lg },
   rangeRow: { flexDirection: 'row', justifyContent: 'space-between' },
   numbers: { flexDirection: 'row', gap: space.md },
-  pill: {
-    flex: 1,
-    minHeight: minTouch,
+  privateRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  gaugeCard: { paddingVertical: space.md },
+  pill: { paddingVertical: space.sm, gap: 2 },
+  pillLabel: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: space.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    justifyContent: 'center',
+    gap: space.xs,
   },
-  moreToggle: { minHeight: minTouch, justifyContent: 'center' },
+  moreToggle: { minHeight: minTouch, flexDirection: 'row', alignItems: 'center', gap: space.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   modalBg: {
     flex: 1,

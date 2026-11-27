@@ -1,9 +1,20 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { Sprite } from '@/components/avatar';
-import { Card, Button, Screen, Text } from '@/components/ui';
+import {
+  Button,
+  Card,
+  CardDivider,
+  Icon,
+  IconButton,
+  Pill,
+  Screen,
+  StepHeader,
+  Text,
+  type IconName,
+} from '@/components/ui';
 import { useSaveBody } from '@/features/body/hooks';
 import { authErrorMessage } from '@/features/session/errors';
 import {
@@ -24,7 +35,7 @@ import {
 } from '@/domain/rules';
 import { t } from '@/i18n/zh-TW';
 import { useOnboardingStore } from '@/stores/onboarding';
-import { colors, minTouch, radius, space } from '@/theme/tokens';
+import { colors, radius, space, stroke } from '@/theme/tokens';
 
 /** 「計算中…」純演出（計算在本機，0.8–1.2 秒） */
 const CALCULATING_MS = 1000;
@@ -106,12 +117,16 @@ function ResultCard() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <Text variant="largeTitle" accessibilityRole="header">
+      <StepHeader step={3} backHref="/body" />
+      <Text variant="title1" accessibilityRole="header">
         {t.result.title}
       </Text>
-      <Text variant="footnote" color="textMuted">
-        {`🔒 ${t.result.privateNote}`}
-      </Text>
+      <View style={styles.privateRow}>
+        <Icon name="lock-outline" size={16} color={colors.textMuted} />
+        <Text variant="subhead" color="textMuted">
+          {t.result.privateNote}
+        </Text>
+      </View>
 
       <Card>
         <View style={styles.bmiRow}>
@@ -119,22 +134,25 @@ function ResultCard() {
             <Text variant="footnote" color="textMuted">
               {t.result.bmi}
             </Text>
-            <Text variant="largeTitle">{summary.bmi.toFixed(1)}</Text>
+            <Text variant="display">{summary.bmi.toFixed(1)}</Text>
           </View>
-          {/* 分級用中性色，不用紅色 */}
-          <View style={styles.categoryPill}>
-            <Text variant="headline">{t.result.category[summary.category]}</Text>
-          </View>
+          {/* 分級用中性色膠囊，不用紅色 */}
+          <Pill label={t.result.category[summary.category]} tone="alt" size="md" strong />
         </View>
         <Text variant="caption" color="textMuted">
           {t.result.categorySource}
         </Text>
-        <View style={styles.divider} />
+        <CardDivider />
         <Row
+          icon="heart-outline"
           label={t.result.healthyRange}
           value={t.result.rangeValue(summary.range.min, summary.range.max)}
         />
-        <Row label={t.result.ideal} value={t.result.kg(summary.ideal)} />
+        <Row
+          icon="star-four-points-outline"
+          label={t.result.ideal}
+          value={t.result.kg(summary.ideal)}
+        />
       </Card>
 
       <Text variant="title3" accessibilityRole="header">
@@ -150,9 +168,12 @@ function ResultCard() {
         />
       ))}
       {effectiveMode === 'energy' ? (
-        <Card tone="mint">
-          <Text>{summary.minor ? t.result.energyReasonAge : t.result.energyReasonBmi}</Text>
-        </Card>
+        <View style={styles.note}>
+          <Icon name="battery-charging-high" size={22} />
+          <Text style={styles.flex}>
+            {summary.minor ? t.result.energyReasonAge : t.result.energyReasonBmi}
+          </Text>
+        </View>
       ) : null}
 
       {effectiveMode === 'lose' ? (
@@ -161,36 +182,62 @@ function ResultCard() {
             {t.result.target}
           </Text>
           <View style={styles.stepper}>
-            <StepButton label="−" a11y={t.result.targetMinus} onPress={() => stepTarget(-1)} />
+            <IconButton
+              icon="minus"
+              size={52}
+              accessibilityLabel={t.result.targetMinus}
+              onPress={() => stepTarget(-1)}
+            />
             <Text variant="title1" style={styles.targetValue} accessibilityLiveRegion="polite">
               {t.result.kg(target)}
             </Text>
-            <StepButton label="＋" a11y={t.result.targetPlus} onPress={() => stepTarget(1)} />
+            <IconButton
+              icon="plus"
+              size={52}
+              accessibilityLabel={t.result.targetPlus}
+              onPress={() => stepTarget(1)}
+            />
           </View>
-          <Text variant="footnote" color="textMuted">
+          <Text variant="footnote" color="textMuted" align="center">
             {t.result.targetFloor(summary.minTarget)}
           </Text>
         </Card>
       ) : null}
 
       {save.error ? (
-        <Card tone="butter">
-          <Text>{authErrorMessage(save.error)}</Text>
-        </Card>
+        <View style={styles.note}>
+          <Icon name="emoticon-confused-outline" size={22} />
+          <Text style={styles.flex}>{authErrorMessage(save.error)}</Text>
+        </View>
       ) : null}
-      <Button label={t.result.next} disabled={save.isPending} onPress={next} />
+      <Button
+        label={t.result.next}
+        size="lg"
+        icon="arrow-right-bold"
+        disabled={save.isPending}
+        onPress={next}
+      />
     </Screen>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ icon, label, value }: { icon: IconName; label: string; value: string }) {
   return (
     <View style={styles.row}>
-      <Text color="textMuted">{label}</Text>
+      <View style={styles.rowLabel}>
+        <Icon name={icon} size={18} color={colors.textMuted} />
+        <Text color="textMuted">{label}</Text>
+      </View>
       <Text variant="headline">{value}</Text>
     </View>
   );
 }
+
+const MODE_ICON: Record<GoalMode, IconName> = {
+  lose: 'run-fast',
+  maintain: 'scale-balance',
+  energy: 'battery-charging-high',
+};
 
 function ModeOption({
   mode,
@@ -204,86 +251,49 @@ function ModeOption({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <Card
+      onPress={onPress}
+      selected={selected}
+      tone={selected ? 'alt' : 'surface'}
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
       accessibilityLabel={`${t.result.mode[mode]}${suggested ? `，${t.result.suggested}` : ''}`}
       accessibilityHint={t.result.modeDesc[mode]}
-      onPress={onPress}
-      style={[styles.mode, selected && styles.modeSelected]}
     >
       <View style={styles.modeHeader}>
-        <Text variant="headline">{`${selected ? '◉' : '○'} ${t.result.mode[mode]}`}</Text>
+        <Icon name={selected ? 'radiobox-marked' : 'radiobox-blank'} size={24} />
+        <Icon name={MODE_ICON[mode]} size={22} />
+        <Text variant="headline" style={styles.flex}>
+          {t.result.mode[mode]}
+        </Text>
         {suggested ? (
-          <View style={styles.badge}>
-            <Text variant="caption">{t.result.suggested}</Text>
-          </View>
+          <Pill label={t.result.suggested} tone="butter" icon="thumb-up-outline" />
         ) : null}
       </View>
       <Text variant="subhead" color="textMuted">
         {t.result.modeDesc[mode]}
       </Text>
-    </Pressable>
-  );
-}
-
-function StepButton({
-  label,
-  a11y,
-  onPress,
-}: {
-  label: string;
-  a11y: string;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={a11y}
-      onPress={onPress}
-      style={styles.stepBtn}
-      hitSlop={4}
-    >
-      <Text variant="title2">{label}</Text>
-    </Pressable>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg },
+  privateRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   bmiRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  categoryPill: {
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceAlt,
-  },
-  divider: { height: 1, backgroundColor: colors.border, marginVertical: space.xs },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  mode: {
-    padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: colors.border,
-    gap: space.xs,
-  },
-  modeSelected: { borderColor: colors.text, backgroundColor: colors.surfaceAlt },
-  modeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  badge: {
-    backgroundColor: colors.butter,
-    borderRadius: radius.pill,
-    paddingHorizontal: space.sm,
-    paddingVertical: 2,
+  rowLabel: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  modeHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  note: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.md,
+    borderWidth: stroke,
+    borderColor: colors.mintLip,
+    backgroundColor: colors.mintSoft,
   },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stepBtn: {
-    width: minTouch + 4,
-    height: minTouch + 4,
-    borderRadius: (minTouch + 4) / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceAlt,
-  },
   targetValue: { flex: 1, textAlign: 'center' },
 });

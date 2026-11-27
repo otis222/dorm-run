@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { SlideToConfirm } from '@/components/SlideToConfirm';
-import { Text } from '@/components/ui';
+import { Pill, StepHeader, Text } from '@/components/ui';
 import { ValueSlider } from '@/components/ValueSlider';
 import { DEFAULT_AVATAR } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
@@ -34,7 +34,7 @@ export default function IntroScreen() {
   const progress = useSharedValue(0);
   const shine = useSharedValue(0);
 
-  const avatarWidth = Math.min(width * 0.55, height * 0.3);
+  const avatarWidth = Math.min(width * 0.52, height * 0.27);
 
   function finish() {
     setValue(1);
@@ -60,23 +60,29 @@ export default function IntroScreen() {
   return (
     <Animated.View style={[styles.root, bgStyle]}>
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.topBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.common.skip}
-            hitSlop={8}
-            style={styles.skip}
-            onPress={() => router.push('/body')}
-          >
-            <Text variant="callout" color="textMuted">
-              {t.common.skip}
-            </Text>
-          </Pressable>
-        </View>
+        <StepHeader
+          step={1}
+          right={
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.common.skip}
+              hitSlop={8}
+              style={styles.skip}
+              onPress={() => router.push('/body')}
+            >
+              <Text variant="callout" color="textMuted">
+                {t.common.skip}
+              </Text>
+            </Pressable>
+          }
+        />
+        <Text variant="title1" align="center" accessibilityRole="header">
+          {t.intro.title}
+        </Text>
 
         <View style={styles.sliderRow}>
-          <Text variant="subhead" tight>{`🍟🧋 ${t.intro.left}`}</Text>
-          <Text variant="subhead" tight>{`${t.intro.right} 🏃✨`}</Text>
+          <Pill label={`🍟🧋 ${t.intro.left}`} tone="alt" />
+          <Pill label={`${t.intro.right} 🏃✨`} tone="mint" />
         </View>
         <ValueSlider
           min={0}
@@ -100,11 +106,16 @@ export default function IntroScreen() {
             ]}
             pointerEvents="none"
           />
+          <View
+            style={[styles.halo, { width: avatarWidth * 1.25, height: avatarWidth * 1.25 }]}
+            pointerEvents="none"
+          />
           <Avatar
             config={DEFAULT_AVATAR}
             bodyBase="normal"
             width={avatarWidth}
             transition={progress}
+            showPlatform
             accessibilityLabel={t.intro.avatarLabel(value)}
           />
         </View>
@@ -131,14 +142,19 @@ export default function IntroScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   safe: { flex: 1, paddingHorizontal: layout.pagePadding, gap: space.sm },
-  topBar: { flexDirection: 'row', justifyContent: 'flex-end' },
   skip: {
     minHeight: minTouch,
     minWidth: minTouch,
     justifyContent: 'center',
     alignItems: 'flex-end',
   },
-  sliderRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  sliderRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.sm },
+  halo: {
+    position: 'absolute',
+    borderRadius: 9999,
+    backgroundColor: colors.surface,
+    opacity: 0.55,
+  },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   shine: {
     position: 'absolute',

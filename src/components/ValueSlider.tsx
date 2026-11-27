@@ -11,9 +11,9 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Text } from '@/components/ui/Text';
-import { colors, minTouch, motion, radius, shadow, space } from '@/theme/tokens';
+import { colors, minTouch, motion, radius, space, stroke } from '@/theme/tokens';
 
-const THUMB = 32;
+const THUMB = 34;
 
 export type ValueSliderProps = {
   min: number;
@@ -178,13 +178,19 @@ export function ValueSlider({
   );
 }
 
-const TRACK = 8;
+const TRACK = 14;
 
 const styles = StyleSheet.create({
   hit: { justifyContent: 'center', alignItems: 'center' },
   hitH: { height: minTouch + space.xxl, width: '100%' },
   hitV: { width: minTouch + space.xxl, height: '100%' },
-  track: { position: 'absolute', backgroundColor: colors.track, borderRadius: radius.pill },
+  track: {
+    position: 'absolute',
+    backgroundColor: colors.track,
+    borderRadius: radius.pill,
+    borderWidth: stroke,
+    borderColor: colors.line,
+  },
   trackH: { left: 0, right: 0, height: TRACK },
   trackV: { top: 0, bottom: 0, width: TRACK },
   fill: { position: 'absolute', borderRadius: radius.pill },
@@ -197,21 +203,21 @@ const styles = StyleSheet.create({
     borderRadius: THUMB / 2,
     backgroundColor: colors.surface,
     borderWidth: 3,
-    borderColor: colors.text,
-    ...shadow.card,
+    borderBottomWidth: 6,
+    borderColor: colors.ink,
   },
   thumbH: { left: 0 },
   thumbV: { top: 0 },
   bubble: {
     position: 'absolute',
-    backgroundColor: colors.text,
-    borderRadius: radius.sm,
+    backgroundColor: colors.ink,
+    borderRadius: radius.pill,
     paddingHorizontal: space.sm,
-    paddingVertical: 2,
-    minWidth: 64,
+    paddingVertical: 3,
+    minWidth: 68,
     alignItems: 'center',
   },
-  bubbleH: { bottom: THUMB + 2, left: THUMB / 2 - 32 },
-  bubbleV: { left: THUMB + 6, top: THUMB / 2 - 11 },
-  bubbleText: { color: colors.surface, fontWeight: '600' },
+  bubbleH: { bottom: THUMB + 4, left: THUMB / 2 - 34 },
+  bubbleV: { left: THUMB + 6, top: THUMB / 2 - 13 },
+  bubbleText: { color: colors.surface },
 });
