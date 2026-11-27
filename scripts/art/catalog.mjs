@@ -6,19 +6,22 @@ export const STYLES = {
   A: {
     name: '日系動畫賽璐璐',
     prompt:
-      'Japanese anime chibi game art (gacha / VTuber mascot quality): clean thin dark-brown line art, soft two-tone cel shading, glossy expressive eyes, warm pastel palette, polished and cute.',
+      'Japanese TV-anime style chibi (二次元): crisp clean dark-brown line art, two-tone cel shading with sharp shadow shapes, large expressive anime eyes with gradient irises and two white highlights, glossy hair drawn in clumps with a ribbon-like highlight band, soft pink blush, warm pastel palette.',
   },
   B: {
-    name: '韓系貼圖 Q 版',
+    name: '手遊立繪',
     prompt:
-      'kawaii chat-sticker style: thick rounded dark-brown outlines, flat pastel colors with very little shading, simple rounded shapes, extra cute and bouncy.',
+      'polished mobile gacha-game chibi illustration (二次元 key-art quality): fine line art, soft gradient shading with a gentle rim light, sparkling detailed anime eyes with layered highlights, hair in defined clumps and strands with glossy shine, subtle fabric folds, vivid but soft colors.',
   },
   C: {
-    name: '溫暖繪本風',
+    name: 'VTuber／Live2D 風',
     prompt:
-      'cozy storybook illustration: soft colored-pencil line art, gentle painterly shading with clean crisp edges (no paper texture), warm friendly colors.',
+      'VTuber / Live2D model style chibi (二次元): soft anime illustration, airbrushed gradient shading, big shiny eyes with layered highlights and sparkles, fluffy hair with fine strand details, pastel candy colors, clean edges like a 2D model rig.',
   },
 };
+
+/** 可以「重新設計形狀」的圖層（對位比較寬鬆） */
+const REFINE = /^(hair_|eyes_|brows_|mouth_|acc_|sprite_)/;
 
 export const GROUPS = ['avatar', 'sprite', 'platform', 'apple', 'moves'];
 export const DEFAULT_GROUPS = ['avatar', 'sprite', 'platform', 'apple'];
@@ -155,6 +158,8 @@ export function buildJobs(index) {
       kind: 'layer',
       deps: [],
       harmonize: false,
+      // 頭髮、五官、頭飾、小精靈可以改成道地的二次元造型（範圍大致不變）；臉型、衣服要貼合身體，形狀不改
+      refine: REFINE.test(name),
       ...spec,
     });
   };
@@ -281,7 +286,9 @@ export function layerTask(job, keyName, keyHex) {
     `Redraw ONLY this layer: ${job.desc}.`,
     'Rules:',
     '1. Match the style reference exactly: line color and weight, shading, color palette, level of detail.',
-    '2. Keep exactly the same position, size, silhouette and proportions as the layout guide so it stacks perfectly with the other layers of the rig. Do not crop, zoom, rotate or move it.',
+    job.refine
+      ? '2. Keep the same position and overall size as the layout guide so it stacks with the other layers of the rig; you may refine the shape into natural anime forms in the target style (e.g. hair clumps and strands, anime eye shapes) but stay within roughly the same area. Do not crop, zoom, rotate or move it.'
+      : '2. Keep exactly the same position, size, silhouette and proportions as the layout guide so it stacks perfectly with the other layers of the rig. Do not crop, zoom, rotate or move it.',
     `3. Draw nothing else${job.exclude ? ` (${job.exclude})` : ''}.`,
     `4. Everything outside the drawing must be perfectly flat pure ${keyName} (${keyHex}) — no gradient, no shadow, no texture, no border, no ground. Never use ${keyName} or similar colors inside the drawing.`,
     '5. No text, no watermark, no signature.',
@@ -294,10 +301,10 @@ export function layerTask(job, keyName, keyHex) {
 /** 畫風樣張的提示詞（參考圖＝目前占位角色） */
 export function styleTask(style) {
   return [
-    'The image is a rough placeholder of a mobile-game character. Redraw it as polished, finished character art.',
+    'The image is a rough flat placeholder of a mobile-game character. Redraw it as polished, finished 二次元 anime character art — not a flat vector icon.',
     `Art style: ${style.prompt}`,
     `Character: a cute chibi college student — full body, front view, standing straight with arms slightly away from the body, big head (about 40% of the total height), short legs, calm friendly expression, ${OUTFIT[1]}, short brown hair.`,
-    'Keep exactly the same pose, proportions, framing (same size and position in the picture), hairstyle shape and outfit.',
+    'Keep the same pose, chibi proportions, framing (same size and position in the picture) and outfit; refine the hair and eyes into proper anime shapes (hair clumps and strands, big detailed anime eyes).',
     'Background: plain solid white. No text, no logo, no border, no floor, no shadow, no extra objects.',
   ].join('\n');
 }

@@ -349,25 +349,45 @@ add(
     E(724, 508, 48, 26, `fill="${BLUSH}" opacity="0.6"`),
 );
 
-// --- 五官（眼睛 y=420、眉毛 y=345、嘴巴 y=515） ---
-const EYE_Y = 420;
-const EYES_X = [420, 604];
+// --- 五官（二次元大眼：眼睛 y≈432、眉毛 y≈334、嘴巴 y≈540） ---
+const EYE_Y = 432;
+const EYES_X = [410, 614];
+
+/** 二次元大眼：虹膜（上深下淺）＋瞳孔＋兩個高光＋粗的上眼線（外眼角上揚） */
+function animeEye(x, { rx, ry, iris, light, lashes = false, shine = false }) {
+  const o = x < 512 ? -1 : 1; // 外眼角的方向
+  const lid = `M ${x - o * (rx + 4)} ${EYE_Y - ry * 0.2} Q ${x - o * rx * 0.2} ${EYE_Y - ry - 26} ${x + o * (rx + 16)} ${EYE_Y - ry * 0.45}`;
+  const lash = lashes
+    ? line(
+        `M ${x + o * (rx + 12)} ${EYE_Y - ry * 0.5} L ${x + o * (rx + 34)} ${EYE_Y - ry * 0.8}`,
+        8,
+      ) +
+      line(
+        `M ${x + o * (rx + 6)} ${EYE_Y - ry * 0.14} L ${x + o * (rx + 30)} ${EYE_Y - ry * 0.3}`,
+        7,
+      )
+    : '';
+  return (
+    E(x, EYE_Y, rx, ry, `fill="${iris}" stroke="${INK}" stroke-width="5"`) +
+    E(x, EYE_Y + ry * 0.4, rx * 0.7, ry * 0.4, `fill="${light}"`) +
+    E(x, EYE_Y + ry * 0.06, rx * 0.42, ry * 0.5, `fill="${INK}"`) +
+    C(x - o * rx * 0.32, EYE_Y - ry * 0.36, rx * 0.3, `fill="${WHITE}"`) +
+    C(x + o * rx * 0.34, EYE_Y + ry * 0.4, rx * 0.12, `fill="${WHITE}"`) +
+    (shine ? sticker(P(sparkle(x + o * rx * 0.2, EYE_Y + ry * 0.05, rx * 0.24)), WHITE, 3) : '') +
+    line(lid, 13) +
+    lash
+  );
+}
+
 const eyeDraw = {
-  eyes_1: (x) => E(x, EYE_Y, 22, 27, `fill="${INK}"`) + C(x + 7, EYE_Y - 9, 7, `fill="${WHITE}"`),
-  eyes_2: (x) =>
-    E(x, EYE_Y, 34, 42, `fill="${INK}"`) +
-    C(x + 10, EYE_Y - 14, 13, `fill="${WHITE}"`) +
-    C(x - 11, EYE_Y + 15, 6, `fill="${WHITE}"`),
-  eyes_3: (x) => line(`M ${x - 32} ${EYE_Y + 10} Q ${x} ${EYE_Y - 28} ${x + 32} ${EYE_Y + 10}`, 13),
-  eyes_4: (x) => {
-    const out = x < 512 ? -1 : 1;
-    return (
-      E(x, EYE_Y, 28, 34, `fill="${INK}"`) +
-      C(x + 8, EYE_Y - 11, 10, `fill="${WHITE}"`) +
-      line(`M ${x + out * 22} ${EYE_Y - 24} L ${x + out * 40} ${EYE_Y - 40}`, 7) +
-      line(`M ${x + out * 28} ${EYE_Y - 8} L ${x + out * 50} ${EYE_Y - 16}`, 7)
-    );
-  },
+  // 棕色圓眼
+  eyes_1: (x) => animeEye(x, { rx: 40, ry: 50, iris: '#6B4A3A', light: '#B8865F' }),
+  // 藍色亮晶晶大眼
+  eyes_2: (x) => animeEye(x, { rx: 46, ry: 58, iris: '#3F6AA6', light: '#8DB6E6', shine: true }),
+  // 笑瞇瞇（^ ^）
+  eyes_3: (x) => line(`M ${x - 46} ${EYE_Y + 14} Q ${x} ${EYE_Y - 38} ${x + 46} ${EYE_Y + 14}`, 14),
+  // 紫色、外眼角有睫毛
+  eyes_4: (x) => animeEye(x, { rx: 40, ry: 48, iris: '#7A5A8C', light: '#BFA2D2', lashes: true }),
 };
 for (const [name, draw] of Object.entries(eyeDraw))
   add('avatar', name, AW, AH, EYES_X.map(draw).join(''));
@@ -379,28 +399,27 @@ add(
   'eyes_closed',
   AW,
   AH,
-  EYES_X.map(
-    (x) =>
-      line(`M ${x - 32} ${EYE_Y + 2} Q ${x} ${EYE_Y + 26} ${x + 32} ${EYE_Y + 2}`, 11) +
-      line(
-        `M ${x + (x < 512 ? -30 : 30)} ${EYE_Y + 4} L ${x + (x < 512 ? -44 : 44)} ${EYE_Y - 8}`,
-        7,
-      ),
-  ).join(''),
+  EYES_X.map((x) => {
+    const o = x < 512 ? -1 : 1;
+    return (
+      line(`M ${x - 46} ${EYE_Y + 4} Q ${x} ${EYE_Y + 36} ${x + 46} ${EYE_Y + 4}`, 12) +
+      line(`M ${x + o * 44} ${EYE_Y + 6} L ${x + o * 60} ${EYE_Y - 8}`, 7)
+    );
+  }).join(''),
 );
 
-const BROW_Y = 345;
+const BROW_Y = 334;
 const browDraw = {
   brows_1: (x) =>
-    line(`M ${x - 30} ${BROW_Y + 6} Q ${x} ${BROW_Y - 12} ${x + 30} ${BROW_Y + 6}`, 10),
-  brows_2: (x) => line(`M ${x - 28} ${BROW_Y} L ${x + 28} ${BROW_Y - 2}`, 16),
+    line(`M ${x - 36} ${BROW_Y + 8} Q ${x} ${BROW_Y - 12} ${x + 36} ${BROW_Y + 8}`, 10),
+  brows_2: (x) => line(`M ${x - 34} ${BROW_Y + 2} L ${x + 34} ${BROW_Y - 2}`, 15),
   brows_3: (x) =>
-    line(`M ${x - 32} ${BROW_Y - 8} Q ${x} ${BROW_Y - 30} ${x + 32} ${BROW_Y - 8}`, 8),
+    line(`M ${x - 38} ${BROW_Y - 2} Q ${x} ${BROW_Y - 26} ${x + 38} ${BROW_Y - 2}`, 8),
 };
 for (const [name, draw] of Object.entries(browDraw))
   add('avatar', name, AW, AH, EYES_X.map(draw).join(''));
 
-const MY = 515;
+const MY = 540;
 const mouths = {
   mouth_1: line(`M 482 ${MY - 6} Q 512 ${MY + 20} 542 ${MY - 6}`, 10),
   mouth_2:
@@ -422,13 +441,15 @@ const mouths = {
 };
 for (const [name, body] of Object.entries(mouths)) add('avatar', name, AW, AH, body);
 
+// 腮紅、氣色：在大眼睛的下方
+const CHEEK_Y = 512;
 add(
   'avatar',
   'blush',
   AW,
   AH,
-  E(370, 478, 42, 22, `fill="${BLUSH}" opacity="0.7"`) +
-    E(654, 478, 42, 22, `fill="${BLUSH}" opacity="0.7"`),
+  E(352, CHEEK_Y, 40, 20, `fill="${BLUSH}" opacity="0.7"`) +
+    E(672, CHEEK_Y, 40, 20, `fill="${BLUSH}" opacity="0.7"`),
 );
 add(
   'avatar',
@@ -438,13 +459,13 @@ add(
   EYES_X.map(
     (x) =>
       line(
-        `M ${x - 30} ${EYE_Y + 40} Q ${x} ${EYE_Y + 60} ${x + 30} ${EYE_Y + 40}`,
+        `M ${x - 34} ${EYE_Y + 66} Q ${x} ${EYE_Y + 84} ${x + 34} ${EYE_Y + 66}`,
         8,
         '#8C7BA8',
         'opacity="0.75"',
       ) +
       line(
-        `M ${x - 18} ${EYE_Y + 58} Q ${x} ${EYE_Y + 68} ${x + 18} ${EYE_Y + 58}`,
+        `M ${x - 20} ${EYE_Y + 82} Q ${x} ${EYE_Y + 92} ${x + 20} ${EYE_Y + 82}`,
         5,
         '#8C7BA8',
         'opacity="0.5"',
@@ -457,10 +478,10 @@ add(
   AW,
   AH,
   [
-    [352, 452, 9],
-    [688, 462, 8],
-    [386, 566, 7],
-    [640, 560, 6],
+    [332, 540, 9],
+    [692, 548, 8],
+    [398, 596, 7],
+    [632, 590, 6],
   ]
     .map(
       ([x, y, r]) =>
@@ -481,8 +502,8 @@ add(
     BUTTER,
     4,
   ) +
-    E(360, 456, 16, 9, `fill="${WHITE}" opacity="0.8"`) +
-    E(664, 456, 16, 9, `fill="${WHITE}" opacity="0.8"`),
+    E(352, CHEEK_Y - 6, 16, 9, `fill="${WHITE}" opacity="0.8"`) +
+    E(672, CHEEK_Y - 6, 16, 9, `fill="${WHITE}" opacity="0.8"`),
 );
 
 // --- 頭髮：_fill 純白（App 用 tintColor 上色）＋ _line 外框、髮絲、光澤 ---

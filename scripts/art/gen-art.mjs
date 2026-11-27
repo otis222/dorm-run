@@ -441,7 +441,7 @@ async function layersCmd() {
     try {
       const r = await p;
       const flags = [];
-      if (r.score < 0.85) flags.push('對位差');
+      if (r.score < (job.refine ? 0.65 : 0.85)) flags.push('對位差');
       if (r.distortion > 0.15) flags.push('比例跑掉');
       report.push({ name: job.name, score: r.score, flags });
       console.log(
@@ -851,7 +851,7 @@ function importLayers() {
         meta.skinTarget = skinTarget;
       }
       const flags = [];
-      if (r.score < 0.8) flags.push('對位差（多畫了東西或形狀差太多）');
+      if (r.score < (job.refine ? 0.6 : 0.8)) flags.push('對位差（多畫了東西或形狀差太多）');
       if (r.distortion > 0.2) flags.push('比例跑掉');
       report.push({ name: e.name, score: r.score, flags });
       console.log(
