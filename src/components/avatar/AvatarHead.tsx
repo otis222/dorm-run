@@ -4,12 +4,11 @@ import type { Complexion } from '@/domain/avatar';
 import type { AvatarConfig } from '@/domain/types';
 import { colors } from '@/theme/tokens';
 
+import { avatarLayout } from './assetMap';
 import { Avatar, CANVAS_W } from './Avatar';
 
-/** 頭部區域 (212,60)–(812,660)（docs/04 §7.1） */
-const HEAD_X = 212;
-const HEAD_Y = 60;
-const HEAD_SIZE = 600;
+/** 頭部區域（4 頭身約 (320,72)–(704,456)，docs/04 §7.1；跟著頭身比例，由占位圖產生器寫在 assetMap.ts） */
+const { x: HEAD_X, y: HEAD_Y, size: HEAD_SIZE } = avatarLayout.headBox;
 
 type AvatarHeadProps = {
   config: AvatarConfig;

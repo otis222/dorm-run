@@ -21,7 +21,7 @@ import type { AvatarConfig } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
 import { motion } from '@/theme/tokens';
 
-import { avatarAssets, type AvatarAssetName } from './assetMap';
+import { avatarAssets, avatarLayout, type AvatarAssetName } from './assetMap';
 
 /** 畫布 1024×1536，腳底中心 (512,1480)；台座 1024×320 中心約在 y=190 */
 export const CANVAS_W = 1024;
@@ -31,8 +31,8 @@ const PLATFORM_TOP = 1290;
 const TOTAL_H = PLATFORM_TOP + PLATFORM_H; // 1610
 /** 縮放錨點：腳底（1480 / 1536） */
 const FEET_ORIGIN = '50% 96.35%';
-/** 頭髮擺動的支點：頭的中心（512, 380） */
-const HEAD_ORIGIN = '50% 24.7%';
+/** 頭髮擺動的支點：頭的中心（跟著頭身比例，由占位圖產生器寫在 assetMap.ts） */
+const HEAD_ORIGIN = `50% ${((avatarLayout.headCenterY / CANVAS_H) * 100).toFixed(2)}%`;
 
 const PUFF_MAX = 3;
 const PUFF_SPRING = { damping: 8, stiffness: 120 };

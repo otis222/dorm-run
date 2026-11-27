@@ -5,9 +5,10 @@
 ## 現況
 - 目前里程碑：**M3（程式完成，等手機驗收＋/safety-review）**；M0–M2 也還沒手機驗收、M1–M3 都還沒跑 safety-review
 - 視覺：**v2「貼紙＋立體按鈕」**（jf open 粉圓字體、深棕描邊、底部色帶；占位素材改用 SVG 重畫）
+- 角色：**二次元 4 頭身**（2026-11-28 改，原本約 2.5 頭身 Q 版）；正式畫風等人類用 ChatGPT／Gemini 畫樣張後挑（docs/06）
 - Expo SDK：**58**（expo 58.0.26、React Native 0.88.1、expo-router 58）。技術負責人用 Android；iPhone 組員需確認 App Store 的 Expo Go 已是 SDK 58
 - Demo 模式：可用（開場 S01–S06 → 主頁 → 拍照占位的「假裝吃了雞排」或「我的 → 製造 4 點債」→ S11 選任務 → S12 走路／跟練／樓梯／飲食替代 → 完成消風＋EXP；可倒數加速、＋1,000 步）
-- 最後更新：2026-11-27（M3 T3.0–T3.6）
+- 最後更新：2026-11-28（M3 T3.0 角色改 4 頭身）
 
 ## 待人類決定
 - [ ] App 正式名稱與 Logo（暫名「圍觀跑操場」）
@@ -20,6 +21,7 @@
 - [ ] 執行 `/safety-review`（M1、M2、M3 都還沒跑：體重、BMI、目標、債、任務、通知文案、AI 提示詞與餐點建議）
 - [ ] AI 畫風：把 Gemini（或 OpenAI）金鑰存成 `%USERPROFILE%.dorm-rungemini-key.txt`（專案外、不要貼在對話）→ 跑 `npm run art -- probe`、`npm run art -- style` 挑畫風（docs/04 §7.4）
   - 不想用 API 金鑰：照 `docs/06_ART_AGENT_生圖代理指南.md`，把工作包交給 ChatGPT／Gemini／Codex／Gemini CLI 自己畫（`npm run art -- export` → 畫 → `npm run art -- import`）
+  - 樣張工作包 `art-work/handoff/style/` 已換成 4 頭身的 `reference.png`；**11/28 以前用舊參考圖（大頭）畫的樣張要重畫**
 - [ ] 有 Supabase 後：`npx supabase db push`（0003 brand 欄位）、`npx supabase secrets set GEMINI_API_KEY=… VISION_PROVIDER=gemini`、`npx supabase functions deploy analyze-meal`
 - [ ] M0＋M1＋M2 手機驗收：照下方「M1 手機測試步驟」「M2 手機測試步驟」在 Android（Expo Go）跑一次；有 iPhone 的組員也跑一次（iPhone 要實走 200 步看進度），結果寫進「手機測試結果」
 - [ ] 有 Supabase 專案後：`npx supabase functions deploy game`（M2 的伺服器端還沒部署、沒實測）
@@ -46,6 +48,8 @@
 
 ## 完成紀錄（新的在上）
 <!-- 範例：- 2026-12-01 T0.1 建立專案（SDK 58、NativeTabs）commit abc1234 -->
+- 2026-11-28 T3.0 角色改成二次元 4 頭身：頭部圖層整組縮放、身體＋衣服 5×3 重畫（腿變長、褲頭不超出上衣）、口哨移到新胸口；圓形頭像裁切與頭髮擺動支點改讀 `assetMap.ts` 的 `avatarLayout`；樣張提示詞拿掉 chibi、重新匯出樣張工作包；dry 驗證 70 張全過（最低 IoU 0.88，五官變小、細線較吃虧，dry 門檻改 0.85）；web 預覽看過主頁、S02 漸變、S05 衣服／髮型、「我的」頭像
+- 2026-11-28 T3.0 補充：畫風樣張改成二次元（A 日系動畫賽璐璐、B 手遊立繪、C VTuber／Live2D 風）、占位圖換成二次元大眼 commit 554c4ab
 - 2026-11-27 T3.0 補充：外部 AI 工作包（export／import，白底也能去背、任意長寬比）＋docs/06 生圖代理指南；修正占位圖廚師帽超出畫布、髮箍多一條線
 - 2026-11-27 T3.1＋T3.3–T3.5 S08 相機＋離線佇列、S09 結果頁（3 次點擊內修正）、S10 小精靈反應、S15 週曆 commit 76cc79f
 - 2026-11-27 T3.2＋T3.6 rules §3b（AI 輸出驗證、禁用詞、mealOutcome）、analyze-meal、MealRepo、0003 brand、Demo 假 AI 7 樣本 commit c4fda8b
@@ -126,6 +130,7 @@
 5. 選「（測試）不是食物」→「看不太出來」→ 點一個常見食物 → 手動輸入結果
 6. 飛航模式拍一張 → S09 顯示「還沒上傳」→ 關飛航 → 回前景後自動分析、照片不見不得
 7. 紀錄頁：週列左右滑換週、點日期；跨午夜的宵夜算在隔天；週摘要沒有體重
+8. 角色（4 頭身）：主頁、開場 S02 漸變、S05 換衣服／髮型時，頭、脖子、衣服對得齊；膨脹 3 級時頭沒有跟身體分開；「我的」圓形頭像臉在正中間、沒被切到；主頁角色的臉在手機上看得清楚
 - **Android 要看**：相機權限、相簿選圖、返回鍵；**iPhone 要看**：相機／相簿權限文字、EXIF 時間（相簿補拍）
 
 ## 已知問題
@@ -138,6 +143,7 @@
 - Edge Function `game` 依序寫入多張表、沒有交易；中途失敗可能少記一筆（之後可改成 SQL function）
 - 每日步數 EXP：伺服器以 exp_ledger 當天有沒有 daily_steps 判斷「每日一次」
 - 角色、小精靈、蘋果、台座、跟練卡都是 v2 占位圖（SVG 繪製），等美術交件同名覆蓋
+- 角色改 4 頭身後頭變小：主頁角色寬 180pt 時臉寬約 57pt（原本約 89pt）；圓形頭像大小不變。手機上太小再調主頁角色寬度
 - 粉圓字體整包約 4.5 MB：Expo Go 第一次開較慢；M6 打包前要做子集化（只留常用字）
 - Supabase 模式尚未實測（等人類建專案、填 `.env`）；`0002_cron.sql` 本機略過，推上 Supabase 前要先啟用 Cron
 - expo-notifications 在 Android Expo Go 裡不支援遠端推播（可能出現提示）；本專案只用本機通知，權限請求照常
@@ -146,7 +152,7 @@
 
 ## 下一步
 - 人類：`/safety-review`（M1＋M2）；手機驗收 M0–M2；有 Supabase 後部署 `game` 函式並啟用 Cron
-- 人類：存金鑰後跑 `npm run art -- style` 挑畫風；M3 手機驗收；safety-review（M1–M3）
+- 人類：用 `art-work/handoff/style/` 的 JOBS.md＋4 頭身 reference.png 在 ChatGPT／Gemini 畫 A／B／C 樣張 → `npm run art -- import --stage style` → 挑畫風；M3 手機驗收；safety-review（M1–M3）
 - M4：`/milestone M4`（社交）
 
 ## 決策紀錄
@@ -176,3 +182,4 @@
 - 2026-11-27（M3）：角色維持分層紙娃娃（不嵌 Keshin2D），加衣服 5 套×3 體型；衣服圖層＝穿好衣服的整個身體，body_* 只當備用
 - 2026-11-27（M3）：AI 輸出驗證寫在 rules.ts（Demo 與伺服器共用、jest 有測），沒有用 zod
 - 2026-11-27（M3）：T3.2＋T3.6、T3.1＋T3.3–T3.5 各合併成一個 commit（每個 commit 都能單獨通過檢查）
+- 2026-11-28（M3）：角色比例從約 2.5 頭身 Q 版改成**二次元 4 頭身**（人類決定，選 4 不選 3.5）。畫布 1024×1536、腳底 (512,1480)、台座不變；頭部圖層原稿保留大頭座標、產生時以頭頂為準整組縮放（`HEADS` 一個常數），頭像裁切區＝原頭部區域跟著縮

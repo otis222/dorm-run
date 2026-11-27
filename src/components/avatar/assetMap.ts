@@ -124,3 +124,10 @@ export type SpriteAssetName = keyof typeof spriteAssets;
 export type AppleAssetName = keyof typeof appleAssets;
 export type MoveAssetName = keyof typeof movesAssets;
 export type MealAssetName = keyof typeof mealAssets;
+
+/** 角色比例（4 頭身，1024×1536 畫布 px）：headBox＝圓形頭像裁切區，headCenterY＝頭的中心（頭髮擺動支點） */
+export const avatarLayout = {
+  heads: 4,
+  headBox: { x: 319.6, y: 71.5, size: 384.8 },
+  headCenterY: 276.7,
+} as const;

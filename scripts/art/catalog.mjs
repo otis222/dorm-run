@@ -6,17 +6,17 @@ export const STYLES = {
   A: {
     name: '日系動畫賽璐璐',
     prompt:
-      'Japanese TV-anime style chibi (二次元): crisp clean dark-brown line art, two-tone cel shading with sharp shadow shapes, large expressive anime eyes with gradient irises and two white highlights, glossy hair drawn in clumps with a ribbon-like highlight band, soft pink blush, warm pastel palette.',
+      'Japanese TV-anime style (二次元): crisp clean dark-brown line art, two-tone cel shading with sharp shadow shapes, large expressive anime eyes with gradient irises and two white highlights, glossy hair drawn in clumps with a ribbon-like highlight band, soft pink blush, warm pastel palette.',
   },
   B: {
     name: '手遊立繪',
     prompt:
-      'polished mobile gacha-game chibi illustration (二次元 key-art quality): fine line art, soft gradient shading with a gentle rim light, sparkling detailed anime eyes with layered highlights, hair in defined clumps and strands with glossy shine, subtle fabric folds, vivid but soft colors.',
+      'polished mobile gacha-game character illustration (二次元 key-art quality): fine line art, soft gradient shading with a gentle rim light, sparkling detailed anime eyes with layered highlights, hair in defined clumps and strands with glossy shine, subtle fabric folds, vivid but soft colors.',
   },
   C: {
     name: 'VTuber／Live2D 風',
     prompt:
-      'VTuber / Live2D model style chibi (二次元): soft anime illustration, airbrushed gradient shading, big shiny eyes with layered highlights and sparkles, fluffy hair with fine strand details, pastel candy colors, clean edges like a 2D model rig.',
+      'VTuber / Live2D model style (二次元): soft anime illustration, airbrushed gradient shading, big shiny eyes with layered highlights and sparkles, fluffy hair with fine strand details, pastel candy colors, clean edges like a 2D model rig.',
   },
 };
 
@@ -303,8 +303,8 @@ export function styleTask(style) {
   return [
     'The image is a rough flat placeholder of a mobile-game character. Redraw it as polished, finished 二次元 anime character art — not a flat vector icon.',
     `Art style: ${style.prompt}`,
-    `Character: a cute chibi college student — full body, front view, standing straight with arms slightly away from the body, big head (about 40% of the total height), short legs, calm friendly expression, ${OUTFIT[1]}, short brown hair.`,
-    'Keep the same pose, chibi proportions, framing (same size and position in the picture) and outfit; refine the hair and eyes into proper anime shapes (hair clumps and strands, big detailed anime eyes).',
+    `Character: a cute anime college student, 4 heads tall (the head is about 1/4 of the total height): slim neck, natural torso, long straight legs; full body, front view, standing straight with arms slightly away from the body, calm friendly expression, ${OUTFIT[1]}, short brown hair.`,
+    'Keep the same pose, the same 4-heads-tall proportions, framing (same size and position in the picture) and outfit; refine the hair and eyes into proper anime shapes (hair clumps and strands, big detailed anime eyes).',
     'Background: plain solid white. No text, no logo, no border, no floor, no shadow, no extra objects.',
   ].join('\n');
 }

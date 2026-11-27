@@ -1,4 +1,4 @@
-// 產生 docs/04 §7 規定檔名的「占位素材」（v2：SVG 向量繪製 → resvg 轉 PNG，描邊、Q 版、反鋸齒），
+// 產生 docs/04 §7 規定檔名的「占位素材」（v2：SVG 向量繪製 → resvg 轉 PNG，描邊、二次元 4 頭身、反鋸齒），
 // 並寫出 src/components/avatar/assetMap.ts（Metro 需要靜態 require）。
 //
 // 用法：node scripts/gen-placeholders.mjs            補缺的檔案＋更新「還沒被美術換掉」的占位圖
@@ -48,10 +48,15 @@ const C = (cx, cy, r, extra = '') => `<circle cx="${cx}" cy="${cy}" r="${r}" ${e
 const R = (x, y, w, h, r, extra = '') =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" ${extra}/>`;
 
+/** 線寬倍率：頭部圖層會整組縮小，產生時先把線加粗（見「頭部圖層」） */
+let OUTLINE_K = 1; // 外框（sticker、ring）
+let LINE_K = 1; // 線條（五官、髮絲）
+const sw = (w) => +w.toFixed(2);
+
 /** 貼紙：先畫粗描邊、再蓋填色 → 多個形狀合併後只剩外框 */
 function sticker(shapes, fill, w = OUT) {
   return (
-    `<g fill="${INK}" stroke="${INK}" stroke-width="${w * 2}" stroke-linejoin="round" stroke-linecap="round">${shapes}</g>` +
+    `<g fill="${INK}" stroke="${INK}" stroke-width="${sw(w * 2 * OUTLINE_K)}" stroke-linejoin="round" stroke-linecap="round">${shapes}</g>` +
     `<g fill="${fill}" stroke="none">${shapes}</g>`
   );
 }
@@ -63,13 +68,13 @@ function ring(shapes, w = OUT) {
   return (
     `<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="-200" y="-200" width="2400" height="2400">` +
     `<rect x="-200" y="-200" width="2400" height="2400" fill="#fff"/><g fill="#000" stroke="none">${shapes}</g></mask></defs>` +
-    `<g mask="url(#${id})" fill="none" stroke="${INK}" stroke-width="${w * 2}" stroke-linejoin="round">${shapes}</g>`
+    `<g mask="url(#${id})" fill="none" stroke="${INK}" stroke-width="${sw(w * 2 * OUTLINE_K)}" stroke-linejoin="round">${shapes}</g>`
   );
 }
 
 /** 線條（五官、髮絲） */
 const line = (d, w = 10, color = INK, extra = '') =>
-  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${sw(w * LINE_K)}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
 
 /** 有描邊的粗線（手腳、緞帶） */
 function capsule(segments, width, fill, w = OUT) {
@@ -101,74 +106,260 @@ const svg = (w, h, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 
 // ---------------------------------------------------------------------------
-// 角色（1024×1536，腳底中心 (512,1480)，頭部 (212,60)–(812,660)）
+// 角色（1024×1536，腳底中心 (512,1480)）：二次元 4 頭身（docs/04 §7.1）
 // ---------------------------------------------------------------------------
 const AW = 1024;
 const AH = 1536;
 const assets = []; // { dir, name, w, h, body }
 const add = (dir, name, w, h, body) => assets.push({ dir, name, w, h, body });
 
+/** 頭身：改這個數字，頭部圖層會整組縮放、身體關節重新排；頭像裁切區跟著寫進 assetMap.ts */
+const HEADS = 4;
+const TOP_Y = 92; // 頭頂（頭髮最高點）
+const FOOT_Y = 1480; // 腳底
+/** 頭部圖層的原稿是大頭比例（頭頂 92 → 下巴 633），產生時以頭頂為準等比縮小 */
+const HEAD_S = (FOOT_Y - TOP_Y) / HEADS / (633 - TOP_Y);
+const headX = (x) => 512 + (x - 512) * HEAD_S;
+const headY = (y) => TOP_Y + (y - TOP_Y) * HEAD_S;
+const CHIN_Y = Math.round(headY(633));
+
+/** 身體關節的高度：下巴 → 腳底之間的位置（0–1） */
+const at = (t) => Math.round(CHIN_Y + (FOOT_Y - CHIN_Y) * t);
+const J = {
+  shoulder: at(0.04),
+  chest: at(0.14),
+  waist: at(0.267),
+  hip: at(0.383),
+  crotch: at(0.467), // 4 頭身：上身約 1.4 頭、腿約 1.6 頭
+  knee: at(0.71),
+  ankle: at(0.94),
+};
+
 // --- 身體：normal／chubby／round（圓滾滾＝吹飽的氣球，可愛不邋遢） ---
+// 數字都是「離中線的半寬」（px）：sh 肩、ch 胸、wa 腰、hip 臀、hem 上衣下擺；drop＝下擺往下圓的程度
+// 腿：legC＝腿中心離中線，thigh／knee／calf／ankle＝各段粗細；arm＝手臂粗細，armOut＝手往外張
 const BODY = {
   normal: {
-    torso:
-      'M 352 690 C 400 655 624 655 672 690 C 694 820 700 960 686 1085 C 600 1118 424 1118 338 1085 C 324 960 330 820 352 690 Z',
-    shorts: [346, 678],
-    legGap: 40,
-    legW: 68,
+    sh: 136,
+    ch: 132,
+    wa: 122,
+    hip: 128,
+    hem: 132,
+    drop: 0,
+    legC: 50,
+    thigh: 104,
+    knee: 66,
+    calf: 72,
+    ankle: 46,
+    arm: 48,
     armOut: 0,
   },
   chubby: {
-    torso:
-      'M 344 690 C 400 650 624 650 680 690 C 744 800 760 960 714 1096 C 620 1132 404 1132 310 1096 C 264 960 280 800 344 690 Z',
-    shorts: [326, 698],
-    legGap: 48,
-    legW: 78,
+    sh: 146,
+    ch: 166,
+    wa: 180,
+    hip: 160,
+    hem: 170,
+    drop: 14,
+    legC: 60,
+    thigh: 122,
+    knee: 80,
+    calf: 86,
+    ankle: 56,
+    arm: 54,
     armOut: 34,
   },
   round: {
-    torso:
-      'M 336 690 C 400 640 624 640 688 690 C 820 780 846 990 744 1118 C 640 1168 384 1168 280 1118 C 178 990 204 780 336 690 Z',
-    shorts: [314, 710],
-    legGap: 56,
-    legW: 88,
+    sh: 154,
+    ch: 212,
+    wa: 250,
+    hip: 186,
+    hem: 196,
+    drop: 34,
+    legC: 72,
+    thigh: 138,
+    knee: 94,
+    calf: 100,
+    ankle: 66,
+    arm: 60,
     armOut: 84,
   },
 };
 
 /** 每種體型的關節位置（身體、衣服共用，確保衣服貼合） */
 function bodyGeom(b) {
-  const lx = 512 - b.legGap - b.legW / 2;
-  const rx = 512 + b.legGap + b.legW / 2;
-  const sx = 386 - b.armOut * 0.45;
-  const sxr = 638 + b.armOut * 0.45;
-  const hx = 300 - b.armOut;
-  const hxr = 724 + b.armOut;
-  return { lx, rx, sx, sxr, hx, hxr };
+  const sx = 512 - b.sh + 22 - b.armOut * 0.2; // 肩關節（手臂上端）
+  const hx = 512 - b.sh - 46 - b.armOut; // 手
+  return {
+    lc: 512 - b.legC,
+    rc: 512 + b.legC,
+    sx,
+    sxr: 1024 - sx,
+    sy: J.shoulder + 30,
+    hx,
+    hxr: 1024 - hx,
+    hy: J.crotch - 26 - b.armOut * 0.4,
+    hemY: J.hip + 40 + b.drop, // 上衣下擺
+  };
 }
+
+/** 上粗下細的管子（腿）：中心 cx，從 y0 到 y1，寬 w0 → w1；wm＝中段（小腿肚） */
+function tube(cx, y0, y1, w0, w1, wm = (w0 + w1) / 2) {
+  const [a, m, b] = [w0 / 2, wm / 2, w1 / 2];
+  const ym = (y0 + y1) / 2;
+  return (
+    `M ${cx - a} ${y0} A ${a} ${a / 2} 0 0 1 ${cx + a} ${y0} ` +
+    `C ${cx + a} ${(y0 + ym) / 2} ${cx + m} ${ym - (ym - y0) * 0.3} ${cx + m} ${ym} ` +
+    `C ${cx + m} ${ym + (y1 - ym) * 0.4} ${cx + b} ${y1 - (y1 - ym) * 0.4} ${cx + b} ${y1} ` +
+    `A ${b} ${b / 2} 0 0 1 ${cx - b} ${y1} ` +
+    `C ${cx - b} ${y1 - (y1 - ym) * 0.4} ${cx - m} ${ym + (y1 - ym) * 0.4} ${cx - m} ${ym} ` +
+    `C ${cx - m} ${ym - (ym - y0) * 0.3} ${cx - a} ${(y0 + ym) / 2} ${cx - a} ${y0} Z`
+  );
+}
+
+/** 上衣側邊的貝茲控制點（[離中線的半寬, y] × 4：肩 → 胸 → 腰 → 下擺） */
+function torsoSide(b) {
+  return [
+    [b.sh, J.shoulder + 30],
+    [b.ch + 10, J.chest],
+    [b.wa + 6, J.waist],
+    [b.hem, bodyGeom(b).hemY],
+  ];
+}
+
+/** 上衣在高度 y 的半寬（褲頭、裙頭不能比上衣寬，不然會從衣服底下露出來） */
+function torsoHalf(b, y) {
+  const p = torsoSide(b);
+  let best = [Infinity, b.sh];
+  for (let i = 0; i <= 100; i++) {
+    const t = i / 100;
+    const k = [(1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t ** 2, t ** 3];
+    const x = k.reduce((s, ki, j) => s + ki * p[j][0], 0);
+    const py = k.reduce((s, ki, j) => s + ki * p[j][1], 0);
+    if (Math.abs(py - y) < best[0]) best = [Math.abs(py - y), x];
+  }
+  return best[1];
+}
+
+/** 上衣：斜肩 → 胸 → 腰 → 下擺 */
+function torsoPath(b) {
+  const s = torsoSide(b);
+  const rt = ([w, y]) => `${512 + w} ${y}`;
+  const lt = ([w, y]) => `${512 - w} ${y}`;
+  const dip = s[3][1] + 24 + b.drop;
+  return (
+    `M ${lt(s[0])} C 442 ${J.shoulder - 12} 582 ${J.shoulder - 12} ${rt(s[0])} ` +
+    `C ${rt(s[1])} ${rt(s[2])} ${rt(s[3])} ` +
+    `C ${512 + b.hem * 0.55} ${dip} ${512 - b.hem * 0.55} ${dip} ${lt(s[3])} ` +
+    `C ${lt(s[2])} ${lt(s[1])} ${lt(s[0])} Z`
+  );
+}
+
+/** 褲頭（腰下 20px）：不比上衣寬；inset＝再往內縮（內搭用，免得從外褲旁邊露出來） */
+function waistband(b, inset = 0) {
+  const top = J.waist + 20;
+  return {
+    top,
+    tw: Math.min(b.wa + 4, torsoHalf(b, top) - 6) - inset,
+    hw: b.hip + 10 - inset,
+  };
+}
+
+/** 針織背心（比上衣小一圈、V 領） */
+function vestPath(b, hemY) {
+  const vt = J.shoulder + 34;
+  const y1 = hemY - 10;
+  const dip = y1 + 20 + b.drop;
+  return (
+    `M ${512 - b.sh + 34} ${vt} L 474 ${vt} L 512 ${vt + 96} L 550 ${vt} L ${512 + b.sh - 34} ${vt} ` +
+    `C ${512 + b.ch} ${J.chest} ${512 + b.wa} ${J.waist} ${512 + b.hem - 10} ${y1} ` +
+    `C ${512 + (b.hem - 10) * 0.55} ${dip} ${512 - (b.hem - 10) * 0.55} ${dip} ${512 - b.hem + 10} ${y1} ` +
+    `C ${512 - b.wa} ${J.waist} ${512 - b.ch} ${J.chest} ${512 - b.sh + 34} ${vt} Z`
+  );
+}
+
+/** 短褲（腰 → 胯下，兩個褲管；hemY＝褲管下緣） */
+function shortsPath(b, hemY, inset = 0) {
+  const { top, tw, hw } = waistband(b, inset);
+  return (
+    `M ${512 - tw} ${top} L ${512 + tw} ${top} ` +
+    `C ${512 + tw + 8} ${top + 50} ${512 + hw} ${J.hip - 10} ${512 + hw + 4} ${hemY} ` +
+    `Q ${512 + b.legC} ${hemY + 14} 518 ${hemY + 4} L 512 ${J.crotch + 8} L 506 ${hemY + 4} ` +
+    `Q ${512 - b.legC} ${hemY + 14} ${512 - hw - 4} ${hemY} ` +
+    `C ${512 - hw} ${J.hip - 10} ${512 - tw - 8} ${top + 50} ${512 - tw} ${top} Z`
+  );
+}
+
+/** 長褲（腰 → 腳踝，褲管往下收） */
+function pantsPath(b) {
+  const { top, tw, hw } = waistband(b);
+  const cuff = J.ankle + 6;
+  const kw = b.knee / 2 + 18; // 膝蓋處褲管半寬
+  const cw = b.ankle / 2 + 18; // 褲口半寬
+  const [lc, rc] = [512 - b.legC, 512 + b.legC];
+  return (
+    `M ${512 - tw} ${top} L ${512 + tw} ${top} ` +
+    `C ${512 + tw + 8} ${top + 50} ${512 + hw} ${J.hip - 10} ${512 + hw} ${J.crotch + 10} ` +
+    `C ${rc + kw + 8} ${J.knee - 140} ${rc + kw} ${J.knee} ${rc + cw} ${cuff} ` +
+    `Q ${rc} ${cuff + 12} ${rc - cw} ${cuff} ` +
+    `C ${rc - kw} ${J.knee} 516 ${J.crotch + 120} 516 ${J.crotch + 14} ` +
+    `L 512 ${J.crotch + 4} L 508 ${J.crotch + 14} ` +
+    `C 508 ${J.crotch + 120} ${lc + kw} ${J.knee} ${lc + cw} ${cuff} ` +
+    `Q ${lc} ${cuff + 12} ${lc - cw} ${cuff} ` +
+    `C ${lc - kw} ${J.knee} ${lc - kw - 8} ${J.knee - 140} ${512 - hw} ${J.crotch + 10} ` +
+    `C ${512 - hw} ${J.hip - 10} ${512 - tw - 8} ${top + 50} ${512 - tw} ${top} Z`
+  );
+}
+
+/** 百褶裙（A 字，腰 → 大腿中段） */
+function skirt(b) {
+  const top = J.waist + 30;
+  const hemY = J.crotch + 100;
+  const tw = Math.min(b.wa + 6, torsoHalf(b, top) - 6);
+  const hw = Math.max(b.hip + 48, tw + 20);
+  return {
+    top,
+    hemY,
+    tw,
+    hw,
+    d: `M ${512 - tw} ${top} L ${512 + tw} ${top} L ${512 + hw} ${hemY} Q 512 ${hemY + 20} ${512 - hw} ${hemY} Z`,
+  };
+}
+
+/** 腿（大腿＋小腿兩段，同一張貼紙 → 外框合併） */
+const legShapes = (b) =>
+  [512 - b.legC, 512 + b.legC]
+    .map(
+      (c) =>
+        P(tube(c, J.crotch - 60, J.knee + 10, b.thigh, b.knee)) +
+        P(tube(c, J.knee - 10, J.ankle + 14, b.knee, b.ankle, b.calf)),
+    )
+    .join('');
+
+/** 白色球鞋＋橘色線 */
+function shoes(b) {
+  const { lc, rc } = bodyGeom(b);
+  const w = b.ankle / 2 + 30;
+  return (
+    sticker(E(lc - 6, 1452, w, 28) + E(rc + 6, 1452, w, 28), WHITE) +
+    line(`M ${lc - 6 - w * 0.7} 1448 L ${lc - 6 + w * 0.5} 1448`, 9, PEACH) +
+    line(`M ${rc + 6 - w * 0.5} 1448 L ${rc + 6 + w * 0.7} 1448`, 9, PEACH)
+  );
+}
+
+const NECK =
+  sticker(R(482, CHIN_Y - 80, 60, J.shoulder - CHIN_Y + 110, 26), SKIN) +
+  line(`M 488 ${CHIN_Y + 4} Q 512 ${CHIN_Y + 18} 536 ${CHIN_Y + 4}`, 6, SKIN_SHADE);
 
 // 身體圖層：只有皮膚＋內搭（白色背心、短褲）＋鞋子；手臂畫在衣服圖層裡（袖子長短跟衣服走）
 const BODY_SVG = {};
 for (const [base, b] of Object.entries(BODY)) {
-  const { lx, rx } = bodyGeom(b);
-  const legs = capsule(
-    [
-      [lx, 1160, lx, 1418],
-      [rx, 1160, rx, 1418],
-    ],
-    b.legW,
-    SKIN,
-  );
-  const shoes =
-    sticker(E(lx - 6, 1450, 66, 30) + E(rx + 6, 1450, 66, 30), WHITE) +
-    line(`M ${lx - 50} 1446 L ${lx + 30} 1446`, 10, PEACH) +
-    line(`M ${rx - 30} 1446 L ${rx + 50} 1446`, 10, PEACH);
-  const inner =
-    sticker(R(b.shorts[0] + 10, 1050, b.shorts[1] - b.shorts[0] - 20, 140, 50), '#EDE4DE') +
-    sticker(P(b.torso), WHITE);
-  const neck =
-    sticker(R(468, 600, 88, 110, 30), SKIN) + line('M 476 694 Q 512 716 548 694', 6, SKIN_SHADE);
-  BODY_SVG[base] = legs + shoes + inner + neck;
+  BODY_SVG[base] =
+    sticker(legShapes(b), SKIN) +
+    shoes(b) +
+    sticker(P(shortsPath(b, J.crotch + 40, 12)), '#EDE4DE') +
+    sticker(P(torsoPath(b)), WHITE) +
+    NECK;
   add('avatar', `body_${base}`, AW, AH, BODY_SVG[base]);
 }
 
@@ -189,130 +380,163 @@ const OUTFITS = {
 
 for (const [n, o] of Object.entries(OUTFITS)) {
   for (const [base, b] of Object.entries(BODY)) {
-    const { lx, rx, sx, sxr, hx, hxr } = bodyGeom(b);
-    const [s0, s1] = b.shorts;
+    const { lc, rc, sx, sxr, sy, hx, hxr, hy, hemY } = bodyGeom(b);
+    const bw = 150 + b.armOut * 0.6; // 吊帶褲胸片寬
+    let bottom = '';
     let svgBody = '';
 
     // 下身
     if (o.legs === 'long') {
-      svgBody += capsule(
-        [
-          [lx, 1130, lx, 1400],
-          [rx, 1130, rx, 1400],
-        ],
-        b.legW + 14,
-        o.bottom,
-      );
-      svgBody += sticker(R(s0, 1040, s1 - s0, 150, 56), o.bottom);
-      svgBody += line(`M 512 1120 L 512 1186`, 8);
+      bottom +=
+        sticker(P(pantsPath(b)), o.bottom) +
+        line(`M 512 ${J.crotch - 80} L 512 ${J.crotch - 4}`, 7);
       if (o.deco === 'pajama') {
         for (const [x, y] of [
-          [lx, 1250],
-          [rx, 1300],
-          [lx, 1360],
-          [rx, 1200],
+          [lc - 8, J.crotch + 90],
+          [rc + 10, J.crotch + 180],
+          [lc + 6, J.knee + 60],
+          [rc - 4, J.knee + 150],
+          [lc - 2, J.knee - 110],
+          [rc + 4, J.knee - 40],
         ])
-          svgBody += C(x, y, 10, `fill="${WHITE}" opacity="0.85"`);
+          bottom += C(x, y, 9, `fill="${WHITE}" opacity="0.85"`);
       }
     } else if (o.legs === 'skirt') {
-      svgBody += sticker(
-        P(`M ${s0 + 20} 1040 L ${s1 - 20} 1040 L ${s1 + 26} 1236 L ${s0 - 26} 1236 Z`),
-        o.bottom,
-      );
+      const s = skirt(b);
+      bottom += sticker(P(s.d), o.bottom);
       for (const t of [0.25, 0.5, 0.75]) {
-        const x0 = s0 + 20 + (s1 - s0 - 40) * t;
-        const x1 = s0 - 26 + (s1 - s0 + 52) * t;
-        svgBody += line(`M ${x0} 1060 L ${x1} 1228`, 6, '#D07C8B');
+        const x0 = 512 - s.tw + 2 * s.tw * t;
+        const x1 = 512 - s.hw + 2 * s.hw * t;
+        bottom += line(`M ${x0} ${s.top + 20} L ${x1} ${s.hemY - 8}`, 6, '#D07C8B');
       }
     } else {
-      svgBody +=
-        sticker(R(s0, 1040, s1 - s0, 170, 56), o.bottom) + line('M 512 1150 L 512 1206', 8);
+      // 短褲；吊帶褲的胸片跟褲子同一張貼紙（外框合併）
+      const bib =
+        o.deco === 'overalls' ? R(512 - bw / 2, J.chest - 6, bw, J.waist + 70 - J.chest, 22) : '';
+      bottom +=
+        sticker(P(shortsPath(b, J.crotch + 84)) + bib, o.bottom) +
+        line(`M 512 ${J.crotch - 70} L 512 ${J.crotch - 4}`, 7);
     }
 
-    // 上身
-    svgBody += sticker(P(b.torso), o.top);
+    // 上身（吊帶褲整件蓋在 T 恤外面）
+    const top = sticker(P(torsoPath(b)), o.top);
+    svgBody += o.deco === 'overalls' ? top + bottom : bottom + top;
     if (o.deco === 'star') {
-      svgBody += sticker(P(star(580, 860, 34)), BUTTER, 6);
+      svgBody += sticker(P(star(568, J.chest + 26, 28)), BUTTER, 6);
       svgBody += line(
-        `M ${430 - b.armOut * 0.2} 1000 Q 512 ${1030 + b.armOut * 0.3} ${594 + b.armOut * 0.2} 1000`,
+        `M ${428 - b.armOut * 0.2} ${hemY - 46} Q 512 ${hemY - 22 + b.armOut * 0.3} ${596 + b.armOut * 0.2} ${hemY - 46}`,
         7,
         '#8EC3E0',
       );
     } else if (o.deco === 'hoodie') {
-      svgBody += sticker(R(430 - b.armOut * 0.2, 930, 164 + b.armOut * 0.4, 96, 30), '#F3C3CB', 7);
-      svgBody += line('M 492 700 L 486 800', 6) + line('M 532 700 L 538 800', 6);
-      svgBody += C(486, 806, 8, `fill="${WHITE}"`) + C(538, 806, 8, `fill="${WHITE}"`);
-    } else if (o.deco === 'pajama') {
       svgBody += sticker(
-        P('M 452 676 L 512 740 L 474 760 Z') + P('M 572 676 L 512 740 L 550 760 Z'),
+        R(438 - b.armOut * 0.25, J.waist + 22, 148 + b.armOut * 0.5, 80, 26),
+        '#F3C3CB',
+        7,
+      );
+      svgBody +=
+        line(`M 498 ${J.shoulder + 6} L 494 ${J.shoulder + 78}`, 6) +
+        line(`M 526 ${J.shoulder + 6} L 530 ${J.shoulder + 78}`, 6);
+      svgBody +=
+        C(494, J.shoulder + 84, 7, `fill="${WHITE}"`) +
+        C(530, J.shoulder + 84, 7, `fill="${WHITE}"`);
+    } else if (o.deco === 'pajama') {
+      const y = J.shoulder;
+      svgBody += sticker(
+        P(`M 458 ${y - 4} L 512 ${y + 52} L 480 ${y + 70} Z`) +
+          P(`M 566 ${y - 4} L 512 ${y + 52} L 544 ${y + 70} Z`),
         WHITE,
         6,
       );
-      for (const y of [800, 880, 960]) svgBody += sticker(C(512, y, 12), WHITE, 5);
+      for (const by of [J.chest, J.chest + 66, J.chest + 132])
+        svgBody += sticker(C(512, by, 10), WHITE, 5);
     } else if (o.deco === 'overalls') {
-      const bw = 190 + b.armOut * 0.6;
-      svgBody += sticker(R(512 - bw / 2, 830, bw, 230, 28), o.bottom);
+      const strapH = J.chest - J.shoulder + 14;
       svgBody += sticker(
-        R(512 - bw / 2 + 8, 690, 34, 160, 12) + R(512 + bw / 2 - 42, 690, 34, 160, 12),
+        R(512 - bw / 2 + 6, J.shoulder - 2, 30, strapH, 10) +
+          R(512 + bw / 2 - 36, J.shoulder - 2, 30, strapH, 10),
         o.bottom,
         7,
       );
-      svgBody += sticker(C(512 - bw / 2 + 25, 850, 12) + C(512 + bw / 2 - 25, 850, 12), GOLD, 5);
-      svgBody += sticker(R(470, 880, 84, 60, 14), '#9BBBE0', 6);
-    } else if (o.deco === 'vest') {
       svgBody += sticker(
-        P('M 452 680 L 512 760 L 572 680 L 600 700 L 512 800 L 424 700 Z'),
+        C(512 - bw / 2 + 21, J.chest + 8, 10) + C(512 + bw / 2 - 21, J.chest + 8, 10),
+        GOLD,
+        5,
+      );
+      svgBody += sticker(R(476, J.chest + 36, 72, 50, 12), '#9BBBE0', 6);
+    } else if (o.deco === 'vest') {
+      const y = J.shoulder;
+      svgBody += sticker(
+        P(
+          `M 464 ${y - 4} L 512 ${y + 58} L 560 ${y - 4} L 584 ${y + 12} L 512 ${y + 90} L 440 ${y + 12} Z`,
+        ),
         WHITE,
         6,
       );
-      const vw = 120 + b.armOut * 0.5;
-      svgBody += sticker(
-        P(
-          `M ${512 - vw} 720 L 470 720 L 512 840 L 554 720 L ${512 + vw} 720 C ${512 + vw + 30} 860 ${512 + vw + 30} 980 ${512 + vw} 1080 L ${512 - vw} 1080 C ${512 - vw - 30} 980 ${512 - vw - 30} 860 ${512 - vw} 720 Z`,
-        ),
-        BUTTER,
-      );
-      for (const y of [900, 960, 1020])
-        svgBody += line(`M ${512 - vw + 30} ${y} L ${512 + vw - 30} ${y}`, 5, '#E9BE5E');
+      svgBody += sticker(P(vestPath(b, hemY)), BUTTER);
+      for (const ky of [J.waist - 30, J.waist + 20, J.waist + 70])
+        svgBody += line(`M ${512 - b.wa + 30} ${ky} L ${512 + b.wa - 30} ${ky}`, 5, '#E9BE5E');
     }
 
-    // 手臂：長袖整條是衣服顏色，短袖只有肩膀一截
-    const armColor = o.sleeve === 'long' ? o.top : SKIN;
+    // 手臂：長袖整條是衣服顏色＋白色袖口，短袖只有肩膀一截
+    const long = o.sleeve === 'long';
+    const armW = long ? b.arm + 10 : b.arm;
+    const ay = hy - 16; // 手臂下端（手蓋在上面）
     svgBody += capsule(
       [
-        [sx, 740, hx, 978],
-        [sxr, 740, hxr, 978],
+        [sx, sy, hx, ay],
+        [sxr, sy, hxr, ay],
       ],
-      o.sleeve === 'long' ? 62 : 54,
-      armColor,
+      armW,
+      long ? o.top : SKIN,
     );
-    if (o.sleeve === 'long') {
-      svgBody += capsule(
-        [
-          [hx + 6, 950, hx + 2, 966],
-          [hxr - 6, 950, hxr - 2, 966],
-        ],
-        66,
-        '#FFFFFF',
-        7,
-      );
+    if (long) {
+      const cuff = (x0, x1) => [
+        x0 + (x1 - x0) * 0.86,
+        sy + (ay - sy) * 0.86,
+        x0 + (x1 - x0) * 0.93,
+        sy + (ay - sy) * 0.93,
+      ];
+      svgBody += capsule([cuff(sx, hx), cuff(sxr, hxr)], armW + 4, WHITE, 7);
     }
-    svgBody += sticker(C(hx - 2, 996, 38) + C(hxr + 2, 996, 38), SKIN);
+    svgBody += sticker(C(hx, hy, 27) + C(hxr, hy, 27), SKIN);
     if (o.sleeve === 'short' || o.sleeve === 'puff') {
-      const ry = o.sleeve === 'puff' ? 50 : 44;
+      const ry = o.sleeve === 'puff' ? 42 : 34;
       svgBody += sticker(
-        E(sx + 4, 760, 52, ry, `transform="rotate(-28 ${sx + 4} 760)"`) +
-          E(sxr - 4, 760, 52, ry, `transform="rotate(28 ${sxr - 4} 760)"`),
+        E(sx + 2, sy + 14, 42, ry, `transform="rotate(-22 ${sx + 2} ${sy + 14})"`) +
+          E(sxr - 2, sy + 14, 42, ry, `transform="rotate(22 ${sxr - 2} ${sy + 14})"`),
         o.top,
       );
     }
     if (o.deco === 'hoodie') {
       // 帽子（在脖子後面露出一圈）
-      svgBody = sticker(E(512, 690, 118, 54), '#D88D9B') + svgBody;
+      svgBody = sticker(E(512, J.shoulder + 2, 100, 38), '#D88D9B') + svgBody;
     }
     add('avatar', `outfit_${n}_${base}`, AW, AH, BODY_SVG[base] + svgBody);
   }
 }
+
+// 口哨（頭飾之一，但掛在脖子上）：用身體座標畫、不跟頭一起縮放，所以在設定頭部線寬之前先畫好
+const WHISTLE_CORD = `M 484 ${CHIN_Y + 6} Q 512 ${2 * J.chest - CHIN_Y - 14} 540 ${CHIN_Y + 6}`;
+const WHISTLE =
+  line(WHISTLE_CORD, 10, INK) +
+  line(WHISTLE_CORD, 5, ROSE) +
+  sticker(R(482, J.chest - 6, 70, 38, 18) + C(546, J.chest + 13, 17), GOLD, 6);
+
+// ---------------------------------------------------------------------------
+// 頭部圖層（臉型、五官、氣色、頭髮、頭飾）：原稿照大頭比例畫（頭頂 92 → 下巴 633），
+// 產生時以頭頂為準整組縮到 HEADS 頭身。外框線先加粗（縮完跟身體一樣粗），五官線條只補一半。
+// ---------------------------------------------------------------------------
+const addHead = (name, body) =>
+  add(
+    'avatar',
+    name,
+    AW,
+    AH,
+    `<g transform="translate(512 ${TOP_Y}) scale(${HEAD_S}) translate(-512 ${-TOP_Y})">${body}</g>`,
+  );
+OUTLINE_K = 1 / HEAD_S;
+LINE_K = 1 / Math.sqrt(HEAD_S);
 
 // --- 臉型（同膚色、不同臉形）：圓臉、鵝蛋臉、方圓臉 ---
 const FACE = {
@@ -326,11 +550,8 @@ const FACE = {
 };
 for (const [name, shape] of Object.entries(FACE)) {
   const ears = C(270, 412, 46) + C(754, 412, 46);
-  add(
-    'avatar',
+  addHead(
     name,
-    AW,
-    AH,
     sticker(ears + shape, SKIN) +
       E(270, 414, 20, 26, `fill="${SKIN_SHADE}"`) +
       E(754, 414, 20, 26, `fill="${SKIN_SHADE}"`),
@@ -338,11 +559,8 @@ for (const [name, shape] of Object.entries(FACE)) {
 }
 
 // --- 膨脹臉頰：臉的輪廓往外鼓 ---
-add(
-  'avatar',
+addHead(
   'cheeks_puff',
-  AW,
-  AH,
   sticker(E(300, 500, 106, 92) + E(724, 500, 106, 92), SKIN) +
     E(512, 470, 250, 150, `fill="${SKIN}"`) +
     E(300, 508, 48, 26, `fill="${BLUSH}" opacity="0.6"`) +
@@ -368,7 +586,7 @@ function animeEye(x, { rx, ry, iris, light, lashes = false, shine = false }) {
       )
     : '';
   return (
-    E(x, EYE_Y, rx, ry, `fill="${iris}" stroke="${INK}" stroke-width="5"`) +
+    E(x, EYE_Y, rx, ry, `fill="${iris}" stroke="${INK}" stroke-width="${sw(5 * LINE_K)}"`) +
     E(x, EYE_Y + ry * 0.4, rx * 0.7, ry * 0.4, `fill="${light}"`) +
     E(x, EYE_Y + ry * 0.06, rx * 0.42, ry * 0.5, `fill="${INK}"`) +
     C(x - o * rx * 0.32, EYE_Y - ry * 0.36, rx * 0.3, `fill="${WHITE}"`) +
@@ -389,16 +607,12 @@ const eyeDraw = {
   // 紫色、外眼角有睫毛
   eyes_4: (x) => animeEye(x, { rx: 40, ry: 48, iris: '#7A5A8C', light: '#BFA2D2', lashes: true }),
 };
-for (const [name, draw] of Object.entries(eyeDraw))
-  add('avatar', name, AW, AH, EYES_X.map(draw).join(''));
+for (const [name, draw] of Object.entries(eyeDraw)) addHead(name, EYES_X.map(draw).join(''));
 
 // 閉眼（眨眼用）：只有閉眼弧線與睫毛；眨眼時 App 會把張開的眼睛淡出，不用膚色補丁
 // （AI 重畫後臉的膚色、陰影各不同，補丁一定對不上）
-add(
-  'avatar',
+addHead(
   'eyes_closed',
-  AW,
-  AH,
   EYES_X.map((x) => {
     const o = x < 512 ? -1 : 1;
     return (
@@ -416,8 +630,7 @@ const browDraw = {
   brows_3: (x) =>
     line(`M ${x - 38} ${BROW_Y - 2} Q ${x} ${BROW_Y - 26} ${x + 38} ${BROW_Y - 2}`, 8),
 };
-for (const [name, draw] of Object.entries(browDraw))
-  add('avatar', name, AW, AH, EYES_X.map(draw).join(''));
+for (const [name, draw] of Object.entries(browDraw)) addHead(name, EYES_X.map(draw).join(''));
 
 const MY = 540;
 const mouths = {
@@ -425,7 +638,7 @@ const mouths = {
   mouth_2:
     P(
       `M 478 ${MY - 10} Q 512 ${MY + 46} 546 ${MY - 10} Z`,
-      `fill="${INK}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"`,
+      `fill="${INK}" stroke="${INK}" stroke-width="${sw(6 * LINE_K)}" stroke-linejoin="round"`,
     ) + E(512, MY + 18, 15, 9, `fill="${BLUSH}"`),
   mouth_3: line(
     `M 472 ${MY - 10} Q 487 ${MY + 14} 512 ${MY - 4} Q 537 ${MY + 14} 552 ${MY - 10}`,
@@ -435,27 +648,21 @@ const mouths = {
   mouth_smile:
     P(
       `M 462 ${MY - 16} Q 512 ${MY + 66} 562 ${MY - 16} Z`,
-      `fill="${INK}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"`,
+      `fill="${INK}" stroke="${INK}" stroke-width="${sw(6 * LINE_K)}" stroke-linejoin="round"`,
     ) + E(512, MY + 26, 22, 12, `fill="${BLUSH}"`),
   mouth_o: E(512, MY + 6, 16, 20, `fill="${INK}"`) + E(512, MY + 14, 8, 6, `fill="${BLUSH}"`),
 };
-for (const [name, body] of Object.entries(mouths)) add('avatar', name, AW, AH, body);
+for (const [name, body] of Object.entries(mouths)) addHead(name, body);
 
 // 腮紅、氣色：在大眼睛的下方
 const CHEEK_Y = 512;
-add(
-  'avatar',
+addHead(
   'blush',
-  AW,
-  AH,
   E(352, CHEEK_Y, 40, 20, `fill="${BLUSH}" opacity="0.7"`) +
     E(672, CHEEK_Y, 40, 20, `fill="${BLUSH}" opacity="0.7"`),
 );
-add(
-  'avatar',
+addHead(
   'overlay_tired',
-  AW,
-  AH,
   EYES_X.map(
     (x) =>
       line(
@@ -472,11 +679,8 @@ add(
       ),
   ).join(''),
 );
-add(
-  'avatar',
+addHead(
   'overlay_pimples',
-  AW,
-  AH,
   [
     [332, 540, 9],
     [692, 548, 8],
@@ -489,11 +693,8 @@ add(
     )
     .join(''),
 );
-add(
-  'avatar',
+addHead(
   'overlay_glow',
-  AW,
-  AH,
   sticker(
     P(sparkle(232, 200, 36)) +
       P(sparkle(800, 250, 28)) +
@@ -597,14 +798,11 @@ const HAIR = {
 };
 for (const [k, h] of Object.entries(HAIR)) {
   const highlight = line('M 372 176 C 410 146 460 134 504 136', 16, WHITE, 'opacity="0.45"');
-  add('avatar', `hair_back_${k}_fill`, AW, AH, `<g fill="${WHITE}">${h.back}</g>`);
-  add('avatar', `hair_back_${k}_line`, AW, AH, ring(h.back) + (h.extra ?? ''));
-  add('avatar', `hair_front_${k}_fill`, AW, AH, `<g fill="${WHITE}">${h.front}</g>`);
-  add(
-    'avatar',
+  addHead(`hair_back_${k}_fill`, `<g fill="${WHITE}">${h.back}</g>`);
+  addHead(`hair_back_${k}_line`, ring(h.back) + (h.extra ?? ''));
+  addHead(`hair_front_${k}_fill`, `<g fill="${WHITE}">${h.front}</g>`);
+  addHead(
     `hair_front_${k}_line`,
-    AW,
-    AH,
     ring(h.front) + h.strands.map((d) => line(d, 7, INK, 'opacity="0.45"')).join('') + highlight,
   );
 }
@@ -638,10 +836,8 @@ const ACC = {
       GOLD,
       5,
     ),
-  whistle:
-    line('M 466 640 Q 512 772 558 640', 12, INK) +
-    line('M 466 640 Q 512 772 558 640', 6, ROSE) +
-    sticker(R(476, 752, 96, 52, 24) + C(560, 778, 22), GOLD, 7),
+  // 口哨掛在脖子上：身體座標（不縮放）
+  whistle: { body: WHISTLE },
   duo_band:
     line('M 262 318 C 300 160 724 160 762 318', 64, INK) +
     line('M 262 318 C 300 160 724 160 762 318', 46, ROSE) +
@@ -658,7 +854,14 @@ const ACC = {
     C(440, 150, 10, `fill="${SKY}"`) +
     C(584, 150, 10, `fill="${SKY}"`),
 };
-for (const [name, body] of Object.entries(ACC)) add('avatar', `acc_${name}`, AW, AH, body);
+for (const [name, a] of Object.entries(ACC)) {
+  if (typeof a === 'string') addHead(`acc_${name}`, a);
+  else add('avatar', `acc_${name}`, AW, AH, a.body);
+}
+
+// 頭部圖層結束：線寬倍率還原
+OUTLINE_K = 1;
+LINE_K = 1;
 
 // --- 台座（1024×320） ---
 function platform(top, side, deco = '') {
@@ -1348,6 +1551,17 @@ lines.push(
   'export type AppleAssetName = keyof typeof appleAssets;',
   'export type MoveAssetName = keyof typeof movesAssets;',
   'export type MealAssetName = keyof typeof mealAssets;',
+  '',
+);
+// 角色比例：圓形頭像的裁切區（原稿的頭部區域 (212,60)–(812,660) 跟著頭縮放）、頭髮擺動的支點
+const r1 = (v) => Math.round(v * 10) / 10;
+lines.push(
+  `/** 角色比例（${HEADS} 頭身，1024×1536 畫布 px）：headBox＝圓形頭像裁切區，headCenterY＝頭的中心（頭髮擺動支點） */`,
+  'export const avatarLayout = {',
+  `  heads: ${HEADS},`,
+  `  headBox: { x: ${r1(headX(212))}, y: ${r1(headY(60))}, size: ${r1(600 * HEAD_S)} },`,
+  `  headCenterY: ${r1(headY(380))},`,
+  '} as const;',
   '',
 );
 fs.writeFileSync(path.resolve('src/components/avatar/assetMap.ts'), lines.join('\n'));
