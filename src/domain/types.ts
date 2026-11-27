@@ -2,7 +2,15 @@
  * App 與 repos 共用的領域型別（camelCase）。DB 欄位對應見 supabase/migrations/0001_init.sql。
  * 純型別，不可 import React Native。
  */
-import type { ActivityLevel, GoalMode, Sex } from './rules';
+import type {
+  ActivityLevel,
+  GoalMode,
+  Settlement,
+  Sex,
+  TaskKind,
+  TaskProgress,
+  TaskTarget,
+} from './rules';
 
 export type { ActivityLevel, GoalMode, Sex } from './rules';
 
@@ -87,4 +95,54 @@ export const DEFAULT_AVATAR: AvatarConfig = {
   hairColor: '#6B4A3A',
   acc: null,
   platform: 'platform_basic',
+};
+
+// ---------------------------------------------------------------------------
+// M2：還債任務、每日步數
+// ---------------------------------------------------------------------------
+export type {
+  DeadlineHours,
+  Settlement,
+  TaskKind,
+  TaskOption,
+  TaskProgress,
+  TaskTarget,
+} from './rules';
+
+export type TaskStatus = 'offered' | 'accepted' | 'completed' | 'expired' | 'declined';
+
+/** tasks 表（伺服器寫入；App 只送意圖） */
+export type Task = {
+  id: string;
+  kind: TaskKind;
+  title: string;
+  target: TaskTarget;
+  progress: TaskProgress;
+  repayPoints: number;
+  status: TaskStatus;
+  sourceMealId: string | null;
+  partnerId: string | null;
+  acceptedAt: string | null;
+  deadlineAt: string | null;
+  postponed: boolean;
+  completedAt: string | null;
+};
+
+/** 完成任務的結果（給完成動畫：消風＋EXP 跳字＋升級） */
+export type TaskResult = {
+  task: Task;
+  settlement: Settlement;
+  gameState: GameState;
+  level: number;
+  exp: number;
+  leveledUp: boolean;
+};
+
+export type ActivitySource = 'healthkit' | 'healthconnect' | 'pedometer' | 'manual' | 'demo';
+
+export type ActivityDay = {
+  /** 台北日曆日 YYYY-MM-DD */
+  day: string;
+  steps: number;
+  source: ActivitySource;
 };

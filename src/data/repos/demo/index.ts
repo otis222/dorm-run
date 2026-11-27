@@ -2,6 +2,7 @@ import { isValidHandle } from '@/domain/onboarding';
 import type { GameState, Profile, Session } from '@/domain/types';
 
 import type { Repos } from '../types';
+import { createDemoGame } from './game';
 import { DEMO_EMAIL, DEMO_USER_ID, TAKEN_HANDLES } from './seed';
 import { loadDemoState, resetDemoState, updateDemoState } from './store';
 
@@ -26,6 +27,8 @@ const initialGame = (): GameState => ({
 });
 
 export function createDemoRepos(): Repos {
+  const demoGame = createDemoGame();
+
   async function signInDemo(email: string): Promise<Session> {
     await tick();
     const session: Session = { userId: DEMO_USER_ID, email: email || DEMO_EMAIL };
@@ -48,7 +51,17 @@ export function createDemoRepos(): Repos {
       // Demo：任何帳密都能進，資料都存在本機；登入會回到同一個角色
       // 註冊＝全新的示範使用者（清掉本機的角色與身體資料）
       async signUp({ email }) {
-        await updateDemoState((s) => ({ ...s, me: null, body: null, weights: [], game: null }));
+        await updateDemoState((s) => ({
+          ...s,
+          me: null,
+          body: null,
+          weights: [],
+          game: null,
+          tasks: [],
+          activity: [],
+          stepClaims: [],
+          lastScheduleAt: null,
+        }));
         return signInDemo(email);
       },
       signIn: ({ email }) => signInDemo(email),
@@ -120,14 +133,11 @@ export function createDemoRepos(): Repos {
       },
     },
 
-    game: {
-      async getState() {
-        const s = await loadDemoState();
-        return s.session ? s.game : null;
-      },
-    },
+    game: demoGame.game,
+    activity: demoGame.activity,
 
     dev: {
+      ...demoGame.dev,
       async reset() {
         await resetDemoState();
         emit(null);

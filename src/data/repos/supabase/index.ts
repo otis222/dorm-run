@@ -3,7 +3,6 @@ import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type {
   AvatarConfig,
   BodyProfile,
-  GameState,
   Profile,
   RoastLevel,
   Session,
@@ -12,6 +11,7 @@ import type {
 import { isAvatarConfig } from '@/domain/avatar';
 
 import type { Repos } from '../types';
+import { createSupabaseGame } from './game';
 
 // ---- DB row 型別（snake_case，對應 0001_init.sql） ----
 type ProfileRow = {
@@ -39,14 +39,6 @@ type BodyRow = {
 };
 
 type WeightRow = { id: string; weight_kg: number | string; logged_at: string };
-
-type GameRow = {
-  debt_points: number;
-  puff_level: number;
-  health_score: number;
-  streak_days: number;
-  updated_at: string;
-};
 
 // numeric 欄位 PostgREST 可能回傳字串
 const num = (v: number | string): number => (typeof v === 'number' ? v : Number(v));
@@ -83,14 +75,6 @@ const toWeight = (r: WeightRow): WeightLog => ({
   loggedAt: r.logged_at,
 });
 
-const toGame = (r: GameRow): GameState => ({
-  debtPoints: r.debt_points,
-  puffLevel: Math.min(3, Math.max(0, r.puff_level)) as GameState['puffLevel'],
-  healthScore: r.health_score,
-  streakDays: r.streak_days,
-  updatedAt: r.updated_at,
-});
-
 export function createSupabaseRepos(getClient: () => SupabaseClient): Repos {
   const db = () => getClient();
 
@@ -101,6 +85,8 @@ export function createSupabaseRepos(getClient: () => SupabaseClient): Repos {
     if (!id) throw new Error('尚未登入');
     return id;
   }
+
+  const gameRepos = createSupabaseGame(db, requireUserId);
 
   return {
     mode: 'supabase',
@@ -241,19 +227,7 @@ export function createSupabaseRepos(getClient: () => SupabaseClient): Repos {
       },
     },
 
-    game: {
-      async getState() {
-        const { data: s } = await db().auth.getSession();
-        const id = s.session?.user.id;
-        if (!id) return null;
-        const { data, error } = await db()
-          .from('game_state')
-          .select('debt_points, puff_level, health_score, streak_days, updated_at')
-          .eq('user_id', id)
-          .maybeSingle<GameRow>();
-        if (error) throw error;
-        return data ? toGame(data) : null;
-      },
-    },
+    game: gameRepos.game,
+    activity: gameRepos.activity,
   };
 }

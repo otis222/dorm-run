@@ -615,3 +615,137 @@ export function estimateActiveKcal(steps: number, weightKg: number): number {
 export function estimateDistanceM(steps: number, heightCm: number): number {
   return Math.round(steps * (heightCm / 100) * 0.415);
 }
+
+// ---------------------------------------------------------------------------
+// 任務流程（Demo repo 與 Edge Function `game` 共用；只做計算，不碰資料庫）
+// ---------------------------------------------------------------------------
+
+export type GameError =
+  | 'no_debt'
+  | 'bad_kinds'
+  | 'bad_deadline'
+  | 'too_many_tasks'
+  | 'not_active'
+  | 'already_postponed'
+  | 'not_done';
+
+export const MAX_ACTIVE_TASKS = 4;
+
+/** 伺服器存的任務標題（App 顯示時用自己的 i18n） */
+export function taskTitle(kind: TaskKind, target: TaskTarget): string {
+  const n = targetAmount(target).toLocaleString('en-US');
+  switch (kind) {
+    case 'steps':
+      return `走路 ${n} 步`;
+    case 'home_workout':
+      return `居家跟練 ${n} 組`;
+    case 'stairs':
+      return `爬樓梯 ${n} 層`;
+    case 'meal_swap':
+      return `飲食替代 ${n} 次`;
+  }
+}
+
+export type TaskDraft = {
+  kind: TaskKind;
+  title: string;
+  target: TaskTarget;
+  repayPoints: number;
+  acceptedAt: string;
+  deadlineAt: string;
+};
+
+/**
+ * 接任務：目標一律依「目前的債」重算（不信任 App 傳的目標）；期限只能 3／6／12／24 小時。
+ * hourMs 給 Demo 加速用（正式版固定 1 小時）。
+ */
+export function planTasks(input: {
+  debt: number;
+  kinds: readonly TaskKind[];
+  deadlineHours: number;
+  activeCount: number;
+  now: Instant;
+  hourMs?: number;
+}): { ok: true; tasks: TaskDraft[] } | { ok: false; error: GameError } {
+  const { debt, kinds, deadlineHours, activeCount } = input;
+  const hourMs = input.hourMs ?? HOUR;
+  if (debt <= 0) return { ok: false, error: 'no_debt' };
+  if (!(DEADLINE_HOURS as readonly number[]).includes(deadlineHours)) {
+    return { ok: false, error: 'bad_deadline' };
+  }
+  const unique = [...new Set(kinds)];
+  const options = repayOptions(debt);
+  if (unique.length === 0 || unique.length !== kinds.length)
+    return { ok: false, error: 'bad_kinds' };
+  if (activeCount + unique.length > MAX_ACTIVE_TASKS) return { ok: false, error: 'too_many_tasks' };
+  const now = toMs(input.now);
+  const tasks: TaskDraft[] = [];
+  for (const kind of unique) {
+    const opt = options.find((o) => o.kind === kind);
+    if (!opt) return { ok: false, error: 'bad_kinds' };
+    tasks.push({
+      kind,
+      title: taskTitle(kind, opt.target),
+      target: opt.target,
+      repayPoints: opt.repayPoints,
+      acceptedAt: new Date(now).toISOString(),
+      deadlineAt: new Date(now + deadlineHours * hourMs).toISOString(),
+    });
+  }
+  return { ok: true, tasks };
+}
+
+export type TaskLike = {
+  status: string;
+  deadlineAt: string | null;
+  postponed: boolean;
+};
+
+/** 任務還在進行中（accepted 且還沒到期） */
+export function isTaskActive(task: TaskLike, now: Instant): boolean {
+  return (
+    task.status === 'accepted' && task.deadlineAt !== null && toMs(task.deadlineAt) > toMs(now)
+  );
+}
+
+/** 延後一次：+12 小時 */
+export function postponePlan(
+  task: TaskLike,
+  now: Instant,
+  hourMs: number = HOUR,
+): { ok: true; deadlineAt: string } | { ok: false; error: GameError } {
+  if (!isTaskActive(task, now)) return { ok: false, error: 'not_active' };
+  if (task.postponed) return { ok: false, error: 'already_postponed' };
+  return {
+    ok: true,
+    deadlineAt: new Date(toMs(task.deadlineAt as string) + POSTPONE_HOURS * hourMs).toISOString(),
+  };
+}
+
+/**
+ * 完成任務：達標才算完成；partial（先還這些）依目前進度換算並結束。
+ * partial 但還沒有任何進度 → 任務結束（declined），不加不減。
+ */
+export function completionPlan(input: {
+  task: TaskLike & { kind: TaskKind; progress: TaskProgress; repayPoints: number };
+  partial: boolean;
+  debt: number;
+  duo?: boolean;
+  now: Instant;
+}):
+  | { ok: true; status: 'completed' | 'declined'; earned: number; settlement: Settlement }
+  | { ok: false; error: GameError } {
+  const { task, partial, debt } = input;
+  if (!isTaskActive(task, input.now)) return { ok: false, error: 'not_active' };
+  const earned = earnedPoints(task.kind, task.progress, task.repayPoints);
+  if (!partial && earned < task.repayPoints) return { ok: false, error: 'not_done' };
+  const settlement = settleTask({ debt, earned, duo: input.duo ?? false });
+  return { ok: true, status: earned > 0 ? 'completed' : 'declined', earned, settlement };
+}
+
+/** 過期任務：狀態改 expired，不扣 EXP、不加債（只改狀態） */
+export function isExpired(task: TaskLike, now: Instant): boolean {
+  return (
+    task.status === 'accepted' && task.deadlineAt !== null && toMs(task.deadlineAt) <= toMs(now)
+  );
+}
