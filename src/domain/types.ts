@@ -30,6 +30,8 @@ export type AvatarConfig = {
   mouth: string;
   hair: string;
   hairColor: string;
+  /** 衣服（outfit_1…；每套有 normal／chubby／round 三種體型的圖） */
+  outfit: string;
   acc: string | null;
   platform: string;
 };
@@ -93,6 +95,7 @@ export const DEFAULT_AVATAR: AvatarConfig = {
   mouth: 'mouth_1',
   hair: 'hair_1',
   hairColor: '#6B4A3A',
+  outfit: 'outfit_1',
   acc: null,
   platform: 'platform_basic',
 };

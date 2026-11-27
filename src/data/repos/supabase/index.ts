@@ -8,7 +8,7 @@ import type {
   Session,
   WeightLog,
 } from '@/domain/types';
-import { isAvatarConfig } from '@/domain/avatar';
+import { normalizeAvatar } from '@/domain/avatar';
 
 import type { Repos } from '../types';
 import { createSupabaseGame } from './game';
@@ -49,7 +49,7 @@ const toProfile = (r: ProfileRow): Profile => ({
   id: r.id,
   handle: r.handle,
   displayName: r.display_name,
-  avatar: isAvatarConfig(r.avatar) ? r.avatar : null,
+  avatar: normalizeAvatar(r.avatar),
   level: r.level,
   exp: r.exp,
   roastLevel: Math.min(2, Math.max(0, r.roast_level)) as RoastLevel,

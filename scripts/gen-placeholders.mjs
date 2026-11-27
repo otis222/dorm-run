@@ -131,9 +131,20 @@ const BODY = {
   },
 };
 
-for (const [base, b] of Object.entries(BODY)) {
+/** 每種體型的關節位置（身體、衣服共用，確保衣服貼合） */
+function bodyGeom(b) {
   const lx = 512 - b.legGap - b.legW / 2;
   const rx = 512 + b.legGap + b.legW / 2;
+  const sx = 386 - b.armOut * 0.45;
+  const sxr = 638 + b.armOut * 0.45;
+  const hx = 300 - b.armOut;
+  const hxr = 724 + b.armOut;
+  return { lx, rx, sx, sxr, hx, hxr };
+}
+
+// 身體圖層：只有皮膚＋內搭（白色背心、短褲）＋鞋子；手臂畫在衣服圖層裡（袖子長短跟衣服走）
+for (const [base, b] of Object.entries(BODY)) {
+  const { lx, rx } = bodyGeom(b);
   const legs = capsule(
     [
       [lx, 1160, lx, 1418],
@@ -146,51 +157,163 @@ for (const [base, b] of Object.entries(BODY)) {
     sticker(E(lx - 6, 1450, 66, 30) + E(rx + 6, 1450, 66, 30), WHITE) +
     line(`M ${lx - 50} 1446 L ${lx + 30} 1446`, 10, PEACH) +
     line(`M ${rx - 30} 1446 L ${rx + 50} 1446`, 10, PEACH);
-  const shorts =
-    sticker(R(b.shorts[0], 1040, b.shorts[1] - b.shorts[0], 170, 56), SHORTS) +
-    line('M 512 1150 L 512 1206', 8);
-  const sx = 386 - b.armOut * 0.45;
-  const sxr = 638 + b.armOut * 0.45;
-  const hx = 300 - b.armOut;
-  const hxr = 724 + b.armOut;
-  const arms =
-    capsule(
+  const inner =
+    sticker(R(b.shorts[0] + 10, 1050, b.shorts[1] - b.shorts[0] - 20, 140, 50), '#EDE4DE') +
+    sticker(P(b.torso), WHITE);
+  const neck =
+    sticker(R(468, 600, 88, 110, 30), SKIN) + line('M 476 694 Q 512 716 548 694', 6, SKIN_SHADE);
+  add('avatar', `body_${base}`, AW, AH, legs + shoes + inner + neck);
+}
+
+// 衣服圖層：5 套 × 3 種體型（衣服＋手臂＋袖子；長褲會蓋住腿）
+const OUTFITS = {
+  // 1 運動 T 恤＋短褲（預設）
+  1: { top: SHIRT, sleeve: 'short', bottom: SHORTS, legs: 'shorts', deco: 'star' },
+  // 2 帽 T＋運動褲
+  2: { top: ROSE, sleeve: 'long', bottom: '#8E9BB5', legs: 'long', deco: 'hoodie' },
+  // 3 宿舍睡衣
+  3: { top: '#BDE7D6', sleeve: 'long', bottom: MINT, legs: 'long', deco: 'pajama' },
+  // 4 吊帶褲
+  4: { top: WHITE, sleeve: 'short', bottom: '#7FA7D6', legs: 'shorts', deco: 'overalls' },
+  // 5 針織背心＋裙子
+  5: { top: WHITE, sleeve: 'puff', bottom: ROSE, legs: 'skirt', deco: 'vest' },
+};
+
+for (const [n, o] of Object.entries(OUTFITS)) {
+  for (const [base, b] of Object.entries(BODY)) {
+    const { lx, rx, sx, sxr, hx, hxr } = bodyGeom(b);
+    const [s0, s1] = b.shorts;
+    let svgBody = '';
+
+    // 下身
+    if (o.legs === 'long') {
+      svgBody += capsule(
+        [
+          [lx, 1130, lx, 1400],
+          [rx, 1130, rx, 1400],
+        ],
+        b.legW + 14,
+        o.bottom,
+      );
+      svgBody += sticker(R(s0, 1040, s1 - s0, 150, 56), o.bottom);
+      svgBody += line(`M 512 1120 L 512 1186`, 8);
+      if (o.deco === 'pajama') {
+        for (const [x, y] of [
+          [lx, 1250],
+          [rx, 1300],
+          [lx, 1360],
+          [rx, 1200],
+        ])
+          svgBody += C(x, y, 10, `fill="${WHITE}" opacity="0.85"`);
+      }
+    } else if (o.legs === 'skirt') {
+      svgBody += sticker(
+        P(`M ${s0 + 20} 1040 L ${s1 - 20} 1040 L ${s1 + 26} 1236 L ${s0 - 26} 1236 Z`),
+        o.bottom,
+      );
+      for (const t of [0.25, 0.5, 0.75]) {
+        const x0 = s0 + 20 + (s1 - s0 - 40) * t;
+        const x1 = s0 - 26 + (s1 - s0 + 52) * t;
+        svgBody += line(`M ${x0} 1060 L ${x1} 1228`, 6, '#D07C8B');
+      }
+    } else {
+      svgBody +=
+        sticker(R(s0, 1040, s1 - s0, 170, 56), o.bottom) + line('M 512 1150 L 512 1206', 8);
+    }
+
+    // 上身
+    svgBody += sticker(P(b.torso), o.top);
+    if (o.deco === 'star') {
+      svgBody += sticker(P(star(580, 860, 34)), BUTTER, 6);
+      svgBody += line(
+        `M ${430 - b.armOut * 0.2} 1000 Q 512 ${1030 + b.armOut * 0.3} ${594 + b.armOut * 0.2} 1000`,
+        7,
+        '#8EC3E0',
+      );
+    } else if (o.deco === 'hoodie') {
+      svgBody += sticker(R(430 - b.armOut * 0.2, 930, 164 + b.armOut * 0.4, 96, 30), '#F3C3CB', 7);
+      svgBody += line('M 492 700 L 486 800', 6) + line('M 532 700 L 538 800', 6);
+      svgBody += C(486, 806, 8, `fill="${WHITE}"`) + C(538, 806, 8, `fill="${WHITE}"`);
+    } else if (o.deco === 'pajama') {
+      svgBody += sticker(
+        P('M 452 676 L 512 740 L 474 760 Z') + P('M 572 676 L 512 740 L 550 760 Z'),
+        WHITE,
+        6,
+      );
+      for (const y of [800, 880, 960]) svgBody += sticker(C(512, y, 12), WHITE, 5);
+    } else if (o.deco === 'overalls') {
+      const bw = 190 + b.armOut * 0.6;
+      svgBody += sticker(R(512 - bw / 2, 830, bw, 230, 28), o.bottom);
+      svgBody += sticker(
+        R(512 - bw / 2 + 8, 690, 34, 160, 12) + R(512 + bw / 2 - 42, 690, 34, 160, 12),
+        o.bottom,
+        7,
+      );
+      svgBody += sticker(C(512 - bw / 2 + 25, 850, 12) + C(512 + bw / 2 - 25, 850, 12), GOLD, 5);
+      svgBody += sticker(R(470, 880, 84, 60, 14), '#9BBBE0', 6);
+    } else if (o.deco === 'vest') {
+      svgBody += sticker(
+        P('M 452 680 L 512 760 L 572 680 L 600 700 L 512 800 L 424 700 Z'),
+        WHITE,
+        6,
+      );
+      const vw = 120 + b.armOut * 0.5;
+      svgBody += sticker(
+        P(
+          `M ${512 - vw} 720 L 470 720 L 512 840 L 554 720 L ${512 + vw} 720 C ${512 + vw + 30} 860 ${512 + vw + 30} 980 ${512 + vw} 1080 L ${512 - vw} 1080 C ${512 - vw - 30} 980 ${512 - vw - 30} 860 ${512 - vw} 720 Z`,
+        ),
+        BUTTER,
+      );
+      for (const y of [900, 960, 1020])
+        svgBody += line(`M ${512 - vw + 30} ${y} L ${512 + vw - 30} ${y}`, 5, '#E9BE5E');
+    }
+
+    // 手臂：長袖整條是衣服顏色，短袖只有肩膀一截
+    const armColor = o.sleeve === 'long' ? o.top : SKIN;
+    svgBody += capsule(
       [
         [sx, 740, hx, 978],
         [sxr, 740, hxr, 978],
       ],
-      54,
-      SKIN,
-    ) + sticker(C(hx - 2, 996, 38) + C(hxr + 2, 996, 38), SKIN);
-  const torso =
-    sticker(P(b.torso), SHIRT) +
-    line(
-      `M ${430 - b.armOut * 0.2} 1000 Q 512 ${1030 + b.armOut * 0.3} ${594 + b.armOut * 0.2} 1000`,
-      7,
-      '#8EC3E0',
+      o.sleeve === 'long' ? 62 : 54,
+      armColor,
     );
-  const sleeves = sticker(
-    E(sx + 4, 760, 52, 44, `transform="rotate(-28 ${sx + 4} 760)"`) +
-      E(sxr - 4, 760, 52, 44, `transform="rotate(28 ${sxr - 4} 760)"`),
-    SHIRT,
-  );
-  const neck =
-    sticker(R(468, 600, 88, 110, 30), SKIN) + line('M 476 694 Q 512 716 548 694', 6, SKIN_SHADE);
-  const badge = sticker(P(star(580, 860, 34)), BUTTER, 6);
-  add(
-    'avatar',
-    `body_${base}`,
-    AW,
-    AH,
-    legs + shoes + shorts + torso + arms + sleeves + neck + badge,
-  );
+    if (o.sleeve === 'long') {
+      svgBody += capsule(
+        [
+          [hx + 6, 950, hx + 2, 966],
+          [hxr - 6, 950, hxr - 2, 966],
+        ],
+        66,
+        '#FFFFFF',
+        7,
+      );
+    }
+    svgBody += sticker(C(hx - 2, 996, 38) + C(hxr + 2, 996, 38), SKIN);
+    if (o.sleeve === 'short' || o.sleeve === 'puff') {
+      const ry = o.sleeve === 'puff' ? 50 : 44;
+      svgBody += sticker(
+        E(sx + 4, 760, 52, ry, `transform="rotate(-28 ${sx + 4} 760)"`) +
+          E(sxr - 4, 760, 52, ry, `transform="rotate(28 ${sxr - 4} 760)"`),
+        o.top,
+      );
+    }
+    if (o.deco === 'hoodie') {
+      // 帽子（在脖子後面露出一圈）
+      svgBody = sticker(E(512, 690, 118, 54), '#D88D9B') + svgBody;
+    }
+    add('avatar', `outfit_${n}_${base}`, AW, AH, svgBody);
+  }
 }
 
-// --- 臉型（同膚色、不同臉形） ---
+// --- 臉型（同膚色、不同臉形）：圓臉、鵝蛋臉、方圓臉 ---
 const FACE = {
   face_1: E(512, 385, 252, 248),
   face_2: P(
     'M 512 132 C 690 132 768 248 768 382 C 768 536 650 640 512 640 C 374 640 256 536 256 382 C 256 248 334 132 512 132 Z',
+  ),
+  face_3: P(
+    'M 512 140 C 696 140 770 214 770 366 C 770 520 696 628 512 628 C 328 628 254 520 254 366 C 254 214 328 140 512 140 Z',
   ),
 };
 for (const [name, shape] of Object.entries(FACE)) {
@@ -240,6 +363,23 @@ const eyeDraw = {
 };
 for (const [name, draw] of Object.entries(eyeDraw))
   add('avatar', name, AW, AH, EYES_X.map(draw).join(''));
+
+// 閉眼（眨眼用）：先用膚色蓋住任何一種眼睛，再畫閉眼的弧線與睫毛
+add(
+  'avatar',
+  'eyes_closed',
+  AW,
+  AH,
+  EYES_X.map(
+    (x) =>
+      E(x, EYE_Y, 48, 54, `fill="${SKIN}"`) +
+      line(`M ${x - 32} ${EYE_Y + 2} Q ${x} ${EYE_Y + 26} ${x + 32} ${EYE_Y + 2}`, 11) +
+      line(
+        `M ${x + (x < 512 ? -30 : 30)} ${EYE_Y + 4} L ${x + (x < 512 ? -44 : 44)} ${EYE_Y - 8}`,
+        7,
+      ),
+  ).join(''),
+);
 
 const BROW_Y = 345;
 const browDraw = {

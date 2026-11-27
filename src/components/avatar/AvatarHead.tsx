@@ -43,6 +43,7 @@ export function AvatarHead({
         complexion={complexion}
         width={CANVAS_W * k}
         style={{ position: 'absolute', left: -HEAD_X * k, top: -HEAD_Y * k }}
+        alive={false}
         accessibilityLabel=""
       />
     </View>

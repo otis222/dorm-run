@@ -1,3 +1,4 @@
+import { normalizeAvatar } from '@/domain/avatar';
 import { isValidHandle } from '@/domain/onboarding';
 import type { GameState, Profile, Session } from '@/domain/types';
 
@@ -74,7 +75,9 @@ export function createDemoRepos(): Repos {
     profile: {
       async getMe() {
         const s = await loadDemoState();
-        return s.session ? s.me : null;
+        if (!s.session || !s.me) return null;
+        // 舊版本存的頭像沒有 outfit → 補預設
+        return { ...s.me, avatar: normalizeAvatar(s.me.avatar) };
       },
       async upsertMe(input) {
         await tick();

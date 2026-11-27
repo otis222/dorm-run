@@ -1,4 +1,12 @@
-import { AVATAR_OPTIONS, hairIndex, isAvatarConfig, randomAvatar, withPart } from './avatar';
+import {
+  AVATAR_OPTIONS,
+  hairIndex,
+  isAvatarConfig,
+  normalizeAvatar,
+  outfitLayer,
+  randomAvatar,
+  withPart,
+} from './avatar';
 import { DEFAULT_AVATAR } from './types';
 
 describe('avatar catalog', () => {
@@ -14,6 +22,7 @@ describe('avatar catalog', () => {
       expect(AVATAR_OPTIONS.eyes).toContain(a.eyes);
       expect(AVATAR_OPTIONS.hair).toContain(a.hair);
       expect(AVATAR_OPTIONS.hairColor).toContain(a.hairColor);
+      expect(AVATAR_OPTIONS.outfit).toContain(a.outfit);
       expect(a.platform).toBe('platform_gold');
       expect(a.acc).toBeNull();
     }
@@ -35,5 +44,24 @@ describe('avatar catalog', () => {
     expect(isAvatarConfig(DEFAULT_AVATAR)).toBe(true);
     expect(isAvatarConfig({})).toBe(false);
     expect(isAvatarConfig(null)).toBe(false);
+  });
+});
+
+describe('outfits (M3：可以換衣服)', () => {
+  it('outfit layers are per body type', () => {
+    expect(outfitLayer('outfit_2', 'round')).toBe('outfit_2_round');
+    expect(AVATAR_OPTIONS.outfit).toHaveLength(5);
+    expect(AVATAR_OPTIONS.face).toHaveLength(3);
+  });
+
+  it('old saved avatars without outfit get the default one', () => {
+    const { outfit: _drop, ...old } = DEFAULT_AVATAR;
+    expect(normalizeAvatar(old)).toEqual(DEFAULT_AVATAR);
+    expect(normalizeAvatar({ ...DEFAULT_AVATAR, outfit: 'outfit_4' })?.outfit).toBe('outfit_4');
+    expect(normalizeAvatar({})).toBeNull();
+  });
+
+  it('withPart sets the outfit', () => {
+    expect(withPart(DEFAULT_AVATAR, 'outfit', 'outfit_3').outfit).toBe('outfit_3');
   });
 });

@@ -6,13 +6,16 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
   withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 
 import type { Complexion } from '@/domain/avatar';
-import { hairIndex } from '@/domain/avatar';
+import { hairIndex, outfitLayer } from '@/domain/avatar';
 import type { BodyBase } from '@/domain/rules';
 import type { AvatarConfig } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
@@ -28,11 +31,25 @@ const PLATFORM_TOP = 1290;
 const TOTAL_H = PLATFORM_TOP + PLATFORM_H; // 1610
 /** 縮放錨點：腳底（1480 / 1536） */
 const FEET_ORIGIN = '50% 96.35%';
+/** 頭髮擺動的支點：頭的中心（512, 380） */
+const HEAD_ORIGIN = '50% 24.7%';
 
 const PUFF_MAX = 3;
 const PUFF_SPRING = { damping: 8, stiffness: 120 };
 
 export type AvatarViewer = 'self' | 'friend';
+
+/** 表情（覆蓋眼睛／嘴巴）：小精靈反應、完成任務時用 */
+export type AvatarExpression = 'neutral' | 'happy' | 'surprised' | 'sleepy';
+
+const EXPRESSION_LAYERS: Record<
+  Exclude<AvatarExpression, 'neutral'>,
+  { eyes?: string; mouth?: string }
+> = {
+  happy: { eyes: 'eyes_3', mouth: 'mouth_smile' },
+  surprised: { mouth: 'mouth_o' },
+  sleepy: { eyes: 'eyes_closed', mouth: 'mouth_1' },
+};
 
 export type AvatarProps = {
   config: AvatarConfig;
@@ -46,6 +63,9 @@ export type AvatarProps = {
   width: number;
   viewer?: AvatarViewer;
   showPlatform?: boolean;
+  expression?: AvatarExpression;
+  /** 眨眼、呼吸、頭髮擺動（預設開；清單裡的小縮圖關掉省電） */
+  alive?: boolean;
   /**
    * S02 開場用：0＝圓滾滾沒精神 → 1＝標準有活力，由滑桿的 shared value 驅動（UI thread）。
    * 有給時會忽略 bodyBase／puff／complexion／pimples。
@@ -73,6 +93,31 @@ function Layer({ name, tint }: { name: string; tint?: string }) {
   );
 }
 
+/** 3–6 秒眨一次眼（參考 Keshin2D 的「活著」感）；偶爾連眨兩下 */
+function useBlink(enabled: boolean) {
+  const blink = useSharedValue(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      timer = setTimeout(
+        () => {
+          const close = withSequence(
+            withTiming(1, { duration: 50 }),
+            withDelay(90, withTiming(0, { duration: 70 })),
+          );
+          blink.set(Math.random() < 0.2 ? withSequence(close, withDelay(120, close)) : close);
+          schedule();
+        },
+        3000 + Math.random() * 3000,
+      );
+    };
+    schedule();
+    return () => clearTimeout(timer);
+  }, [enabled, blink]);
+  return useAnimatedStyle(() => ({ opacity: blink.get() }));
+}
+
 export function Avatar({
   config,
   bodyBase,
@@ -82,6 +127,8 @@ export function Avatar({
   width,
   viewer = 'self',
   showPlatform = false,
+  expression = 'neutral',
+  alive = true,
   transition,
   accessibilityLabel,
   style,
@@ -90,7 +137,9 @@ export function Avatar({
   const height = (showPlatform ? TOTAL_H : CANVAS_H) * scale;
   const base: BodyBase = viewer === 'friend' ? 'normal' : bodyBase;
   const reduceMotion = useReducedMotion();
+  const animate = alive && !reduceMotion;
   const hair = hairIndex(config.hair);
+  const face = expression === 'neutral' ? {} : EXPRESSION_LAYERS[expression];
 
   // 膨脹：spring 帶 overshoot（docs/04 §5）；減少動態時改直接淡入
   const puffSV = useSharedValue(puff);
@@ -102,6 +151,41 @@ export function Avatar({
         : withSpring(target, PUFF_SPRING),
     );
   }, [puff, reduceMotion, puffSV]);
+
+  // 呼吸（身體很輕地上下起伏）與頭髮擺動
+  const breath = useSharedValue(0);
+  const sway = useSharedValue(0);
+  useEffect(() => {
+    if (!animate) {
+      breath.set(0);
+      sway.set(0);
+      return;
+    }
+    breath.set(
+      withRepeat(
+        withSequence(withTiming(1, { duration: 1800 }), withTiming(0, { duration: 1800 })),
+        -1,
+      ),
+    );
+    sway.set(
+      withRepeat(
+        withSequence(withTiming(1, { duration: 1400 }), withTiming(-1, { duration: 1400 })),
+        -1,
+        true,
+      ),
+    );
+  }, [animate, breath, sway]);
+
+  const breathStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleY: 1 + 0.012 * breath.get() }],
+  }));
+  const hairBackStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${sway.get() * 1.2}deg` }],
+  }));
+  const hairFrontStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${sway.get() * 0.8}deg` }],
+  }));
+  const blinkStyle = useBlink(animate && expression === 'neutral');
 
   const bodyStyle = useAnimatedStyle(() => {
     const p = transition ? PUFF_MAX * (1 - transition.get()) : puffSV.get();
@@ -143,22 +227,29 @@ export function Avatar({
         </View>
       ) : null}
 
-      <View style={[styles.abs, { top: 0, width, height: CANVAS_H * scale }]}>
-        <Layer name={`hair_back_${hair}_fill`} tint={config.hairColor} />
-        <Layer name={`hair_back_${hair}_line`} />
+      <Animated.View
+        style={[styles.abs, styles.feet, { top: 0, width, height: CANVAS_H * scale }, breathStyle]}
+      >
+        <Animated.View style={[StyleSheet.absoluteFill, styles.head, hairBackStyle]}>
+          <Layer name={`hair_back_${hair}_fill`} tint={config.hairColor} />
+          <Layer name={`hair_back_${hair}_line`} />
+        </Animated.View>
 
         {transition ? (
           <>
             <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle, fromRound]}>
               <Layer name="body_round" />
+              <Layer name={outfitLayer(config.outfit, 'round')} />
             </Animated.View>
             <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle, toNormal]}>
               <Layer name="body_normal" />
+              <Layer name={outfitLayer(config.outfit, 'normal')} />
             </Animated.View>
           </>
         ) : (
           <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle]}>
             <Layer name={`body_${base}`} />
+            <Layer name={outfitLayer(config.outfit, base)} />
           </Animated.View>
         )}
 
@@ -166,9 +257,12 @@ export function Avatar({
         <Animated.View style={[StyleSheet.absoluteFill, cheeksStyle]}>
           <Layer name="cheeks_puff" />
         </Animated.View>
-        <Layer name={config.eyes} />
+        <Layer name={face.eyes ?? config.eyes} />
+        <Animated.View style={[StyleSheet.absoluteFill, blinkStyle]}>
+          <Layer name="eyes_closed" />
+        </Animated.View>
         <Layer name={config.brows} />
-        <Layer name={config.mouth} />
+        <Layer name={face.mouth ?? config.mouth} />
         <Layer name="blush" />
 
         {transition ? (
@@ -189,10 +283,12 @@ export function Avatar({
           </>
         )}
 
-        <Layer name={`hair_front_${hair}_fill`} tint={config.hairColor} />
-        <Layer name={`hair_front_${hair}_line`} />
-        {config.acc ? <Layer name={config.acc} /> : null}
-      </View>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.head, hairFrontStyle]}>
+          <Layer name={`hair_front_${hair}_fill`} tint={config.hairColor} />
+          <Layer name={`hair_front_${hair}_line`} />
+          {config.acc ? <Layer name={config.acc} /> : null}
+        </Animated.View>
+      </Animated.View>
     </View>
   );
 }
@@ -200,4 +296,5 @@ export function Avatar({
 const styles = StyleSheet.create({
   abs: { position: 'absolute', left: 0 },
   feet: { transformOrigin: FEET_ORIGIN },
+  head: { transformOrigin: HEAD_ORIGIN },
 });

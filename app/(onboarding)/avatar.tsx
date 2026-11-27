@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, AvatarHead, Sprite } from '@/components/avatar';
 import { Button, Icon, Sheet, StepHeader, Text, type IconName } from '@/components/ui';
 import { AVATAR_OPTIONS, randomAvatar, withPart, type AvatarPart } from '@/domain/avatar';
+import type { BodyBase } from '@/domain/rules';
 import { DEFAULT_AVATAR, type AvatarConfig } from '@/domain/types';
 import { useMyBodyBase } from '@/features/body/hooks';
 import { useMyProfileQuery } from '@/features/session/hooks';
@@ -14,7 +15,16 @@ import { t } from '@/i18n/zh-TW';
 import { useOnboardingStore } from '@/stores/onboarding';
 import { colors, layout, lip, minTouch, radius, space, stroke } from '@/theme/tokens';
 
-const PARTS: AvatarPart[] = ['face', 'eyes', 'brows', 'mouth', 'hair', 'hairColor', 'acc'];
+const PARTS: AvatarPart[] = [
+  'face',
+  'eyes',
+  'brows',
+  'mouth',
+  'hair',
+  'hairColor',
+  'outfit',
+  'acc',
+];
 const PART_ICON: Record<AvatarPart, IconName> = {
   face: 'face-man-shimmer-outline',
   eyes: 'eye-outline',
@@ -22,6 +32,7 @@ const PART_ICON: Record<AvatarPart, IconName> = {
   mouth: 'emoticon-happy-outline',
   hair: 'content-cut',
   hairColor: 'palette-outline',
+  outfit: 'tshirt-crew-outline',
   acc: 'crown-outline',
 };
 
@@ -99,7 +110,7 @@ export default function AvatarScreen() {
         title={open ? t.avatar.parts[open] : ''}
         onClose={() => setOpen(null)}
       >
-        {open ? <PartOptions part={open} config={config} onPick={update} /> : null}
+        {open ? <PartOptions part={open} config={config} base={base} onPick={update} /> : null}
       </Sheet>
     </SafeAreaView>
   );
@@ -108,10 +119,12 @@ export default function AvatarScreen() {
 function PartOptions({
   part,
   config,
+  base,
   onPick,
 }: {
   part: AvatarPart;
   config: AvatarConfig;
+  base: BodyBase;
   onPick: (next: AvatarConfig) => void;
 }) {
   if (part === 'hairColor') {
@@ -151,6 +164,40 @@ function PartOptions({
           </Text>
         </View>
       </View>
+    );
+  }
+
+  if (part === 'outfit') {
+    return (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.outfitRow}
+      >
+        {AVATAR_OPTIONS.outfit.map((value, i) => {
+          const next = withPart(config, 'outfit', value);
+          const label = t.avatar.outfits[i] ?? t.avatar.optionLabel(t.avatar.parts.outfit, i + 1);
+          return (
+            <OptionCell
+              key={value}
+              label={label}
+              selected={config.outfit === value}
+              onPress={() => onPick(next)}
+            >
+              <Avatar
+                config={next}
+                bodyBase={base}
+                width={84}
+                alive={false}
+                accessibilityLabel={label}
+              />
+              <Text variant="caption" align="center" numberOfLines={1} style={styles.outfitName}>
+                {label}
+              </Text>
+            </OptionCell>
+          );
+        })}
+      </ScrollView>
     );
   }
 
@@ -238,6 +285,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   lockRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  outfitRow: { gap: space.md, paddingBottom: space.sm },
+  outfitName: { width: 84 },
   bottom: { gap: space.md, paddingBottom: space.lg },
   optionScroll: { maxHeight: 320 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingBottom: space.sm },
