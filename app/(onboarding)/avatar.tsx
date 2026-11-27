@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 're
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, AvatarHead, Sprite } from '@/components/avatar';
-import { PrimaryButton, Sheet, Text } from '@/components/ui';
+import { Button, Sheet, Text } from '@/components/ui';
 import { AVATAR_OPTIONS, randomAvatar, withPart, type AvatarPart } from '@/domain/avatar';
 import { DEFAULT_AVATAR, type AvatarConfig } from '@/domain/types';
 import { useMyBodyBase } from '@/features/body/hooks';
@@ -77,13 +77,13 @@ export default function AvatarScreen() {
       </View>
 
       <View style={styles.bottom}>
-        <PrimaryButton
+        <Button
           kind="secondary"
           label={`🎲 ${t.avatar.random}`}
           accessibilityHint={t.avatar.randomLabel}
           onPress={() => update(randomAvatar(config))}
         />
-        <PrimaryButton
+        <Button
           label={t.avatar.finish}
           onPress={() => {
             setDraft(config);

@@ -1,4 +1,6 @@
+import { Huninn_400Regular } from '@expo-google-fonts/huninn/400Regular';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
 import { Stack, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -7,13 +9,13 @@ import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { PrimaryButton, Screen, Text } from '@/components/ui';
+import { Button, Screen, Text } from '@/components/ui';
 import type { EntryRoute, OnboardingStart } from '@/domain/onboarding';
 import { useEntryRoute } from '@/features/session/hooks';
 import { t } from '@/i18n/zh-TW';
 import { env, isSupabaseConfigured } from '@/lib/env';
 import { queryClient } from '@/lib/queryClient';
-import { colors } from '@/theme/tokens';
+import { colors, fonts } from '@/theme/tokens';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -25,12 +27,16 @@ function entryHref(route: EntryRoute, start: OnboardingStart): Href {
 }
 
 export default function RootLayout() {
+  // 粉圓字體約 4.5 MB；載入前保留啟動畫面，載入失敗就退回系統字體（不擋使用）
+  const [fontsLoaded, fontError] = useFonts({ [fonts.rounded]: Huninn_400Regular });
+  const ready = fontsLoaded || fontError !== null;
+
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <StatusBar style="dark" />
-          {env.demoMode || isSupabaseConfigured ? <AuthGate /> : <ConfigMissing />}
+          {!ready ? null : env.demoMode || isSupabaseConfigured ? <AuthGate /> : <ConfigMissing />}
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -75,7 +81,7 @@ function LoadError({ message }: { message: string }) {
         {t.common.errorTitle}
       </Text>
       <Text color="textMuted">{message}</Text>
-      <PrimaryButton label={t.common.retry} onPress={() => void queryClient.resetQueries()} />
+      <Button label={t.common.retry} onPress={() => void queryClient.resetQueries()} />
     </Screen>
   );
 }

@@ -20,6 +20,7 @@ export const zhTW = {
     close: '關閉',
     skip: '略過',
     back: '上一步',
+    stepOf: (step: number, total: number) => `第 ${step} 步，共 ${total} 步`,
     demoBadge: 'Demo 模式',
     errorTitle: '連線出了點狀況',
     genericError: '出了點小狀況，再試一次看看',

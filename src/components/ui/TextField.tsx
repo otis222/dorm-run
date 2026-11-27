@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import { useState, type Ref } from 'react';
 import {
   StyleSheet,
   TextInput,
@@ -7,8 +7,9 @@ import {
   type TextInputProps,
 } from 'react-native';
 
-import { colors, maxFontScale, minTouch, radius, space, typography } from '@/theme/tokens';
+import { colors, maxFontScale, minTouch, radius, space, stroke, typography } from '@/theme/tokens';
 
+import { Icon } from './Icon';
 import { Text } from './Text';
 
 type TextFieldProps = Omit<TextInputProps, 'style' | 'ref'> & {
@@ -16,14 +17,15 @@ type TextFieldProps = Omit<TextInputProps, 'style' | 'ref'> & {
   label: string;
   /** 欄位下方的提示（灰字） */
   hint?: string;
-  /** 錯誤訊息（用 warm 圖示＋文字，不用紅色） */
+  /** 錯誤訊息（用暖橘圖示＋文字，不用紅色） */
   error?: string | null;
 };
 
-export function TextField({ label, hint, error, ref, ...rest }: TextFieldProps) {
+export function TextField({ label, hint, error, ref, onFocus, onBlur, ...rest }: TextFieldProps) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={styles.wrap}>
-      <Text variant="subhead" color="textMuted" tight>
+      <Text variant="subhead" tight>
         {label}
       </Text>
       <TextInput
@@ -32,13 +34,24 @@ export function TextField({ label, hint, error, ref, ...rest }: TextFieldProps) 
         accessibilityHint={error ?? hint}
         placeholderTextColor={colors.textMuted}
         maxFontSizeMultiplier={maxFontScale}
-        style={[styles.input, error ? styles.inputError : null]}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
+        style={[styles.input, focused && styles.inputFocused, error ? styles.inputError : null]}
         {...rest}
       />
       {error ? (
-        <Text variant="footnote" accessibilityLiveRegion="polite">
-          {`⚠︎ ${error}`}
-        </Text>
+        <View style={styles.msgRow} accessibilityLiveRegion="polite">
+          <Icon name="alert-circle-outline" size={16} color={colors.primaryText} />
+          <Text variant="footnote" style={styles.msgText}>
+            {error}
+          </Text>
+        </View>
       ) : hint ? (
         <Text variant="footnote" color="textMuted">
           {hint}
@@ -52,14 +65,17 @@ const styles = StyleSheet.create({
   wrap: { gap: space.xs },
   input: {
     ...typography.body,
-    minHeight: minTouch + 4,
+    minHeight: minTouch + 6,
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
-    borderWidth: 1,
+    borderWidth: stroke,
     borderColor: colors.border,
     color: colors.text,
   },
-  inputError: { borderColor: colors.warm, borderWidth: 2 },
+  inputFocused: { borderColor: colors.ink },
+  inputError: { borderColor: colors.warm, backgroundColor: colors.butterSoft },
+  msgRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  msgText: { flex: 1 },
 });

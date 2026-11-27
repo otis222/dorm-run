@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Sprite } from '@/components/avatar';
-import { Card, PrimaryButton, Screen, Text } from '@/components/ui';
+import { Card, Button, Screen, Text } from '@/components/ui';
 import { useSaveBody } from '@/features/body/hooks';
 import { authErrorMessage } from '@/features/session/errors';
 import {
@@ -178,7 +178,7 @@ function ResultCard() {
           <Text>{authErrorMessage(save.error)}</Text>
         </Card>
       ) : null}
-      <PrimaryButton label={t.result.next} disabled={save.isPending} onPress={next} />
+      <Button label={t.result.next} disabled={save.isPending} onPress={next} />
     </Screen>
   );
 }

@@ -49,7 +49,8 @@
           "motionPermission": "用手機計步器計算還債任務的進度"
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true,

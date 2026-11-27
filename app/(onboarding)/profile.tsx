@@ -2,7 +2,7 @@ import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native';
 
-import { Card, PrimaryButton, Screen, Text, TextField } from '@/components/ui';
+import { Card, Button, Screen, Text, TextField } from '@/components/ui';
 import { isValidHandle, isValidNickname, suggestHandle } from '@/domain/onboarding';
 import { authErrorMessage } from '@/features/session/errors';
 import {
@@ -98,8 +98,8 @@ function ProfileForm({
             <Text>{authErrorMessage(create.error)}</Text>
           </Card>
         ) : null}
-        <PrimaryButton label={t.profileSetup.submit} disabled={create.isPending} onPress={submit} />
-        <PrimaryButton
+        <Button label={t.profileSetup.submit} disabled={create.isPending} onPress={submit} />
+        <Button
           kind="secondary"
           label={t.me.signOut}
           disabled={signOut.isPending}

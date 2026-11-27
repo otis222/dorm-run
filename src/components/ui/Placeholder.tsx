@@ -16,7 +16,7 @@ export function Placeholder({ title, description, children }: PlaceholderProps) 
       <Text variant="largeTitle" accessibilityRole="header">
         {title}
       </Text>
-      <Card tone="surfaceAlt">
+      <Card tone="alt">
         <Text variant="body" color="textMuted">
           {description}
         </Text>

@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { colors, minTouch, radius, shadow, space } from '@/theme/tokens';
+import { colors, lip, minTouch, radius, space, stroke } from '@/theme/tokens';
 
 import { Text } from './Text';
 
@@ -14,7 +14,7 @@ type SegmentedProps<T extends string> = {
   accessibilityLabel?: string;
 };
 
-/** iOS 風格分段控制（可見範圍、好友頁頂部） */
+/** 分段控制（可見範圍、好友頁頂部、登入／註冊）：選中的那格是小立體按鈕 */
 export function Segmented<T extends string>({
   options,
   value,
@@ -38,7 +38,7 @@ export function Segmented<T extends string>({
             }}
             style={[styles.item, selected && styles.selected]}
           >
-            <Text variant="subhead" tight align="center" style={selected ? styles.bold : undefined}>
+            <Text variant="callout" tight align="center" color={selected ? 'text' : 'textMuted'}>
               {opt.label}
             </Text>
           </Pressable>
@@ -52,18 +52,25 @@ const styles = StyleSheet.create({
   wrap: {
     flexDirection: 'row',
     backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
+    borderWidth: stroke,
+    borderColor: colors.line,
     padding: space.xs,
     gap: space.xs,
   },
   item: {
     flex: 1,
-    minHeight: minTouch - space.sm,
-    borderRadius: radius.sm,
+    minHeight: minTouch - 2,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.sm,
+    borderWidth: stroke,
+    borderColor: 'transparent',
   },
-  selected: { backgroundColor: colors.surface, ...shadow.card },
-  bold: { fontWeight: '600' },
+  selected: {
+    backgroundColor: colors.surface,
+    borderColor: colors.ink,
+    borderBottomWidth: stroke + lip - 1,
+  },
 });

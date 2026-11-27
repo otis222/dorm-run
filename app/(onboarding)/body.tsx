@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 
 import { AppleGauge } from '@/components/avatar';
-import { Card, Chip, PrimaryButton, Screen, Text, TextField } from '@/components/ui';
+import { Card, Chip, Button, Screen, Text, TextField } from '@/components/ui';
 import { ValueSlider } from '@/components/ValueSlider';
 import { appleStage, bmi, HEIGHT_RANGE, WEIGHT_RANGE } from '@/domain/rules';
 import type { ActivityLevel, Sex } from '@/domain/types';
@@ -187,7 +187,7 @@ export default function BodyScreen() {
           </Card>
         ) : null}
 
-        <PrimaryButton label={t.body.start} onPress={() => router.push('/result')} />
+        <Button label={t.body.start} onPress={() => router.push('/result')} />
       </Screen>
 
       <NumberEditor
@@ -286,8 +286,8 @@ function NumberEditor({
             returnKeyType="done"
             onSubmitEditing={save}
           />
-          <PrimaryButton label={t.common.done} onPress={save} />
-          <PrimaryButton kind="secondary" label={t.common.cancel} onPress={onClose} />
+          <Button label={t.common.done} onPress={save} />
+          <Button kind="secondary" label={t.common.cancel} onPress={onClose} />
         </Card>
       </KeyboardAvoidingView>
     </Modal>

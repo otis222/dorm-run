@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 
 import { Sprite } from '@/components/avatar';
-import { Card, PrimaryButton, Screen, Segmented, Text, TextField } from '@/components/ui';
+import { Card, Button, Screen, Segmented, Text, TextField } from '@/components/ui';
 import { isValidEmail, isValidNickname, MIN_PASSWORD_LENGTH } from '@/domain/onboarding';
 import { authErrorMessage } from '@/features/session/errors';
 import { useDemoSignIn, useSignIn, useSignUp } from '@/features/session/hooks';
@@ -136,13 +136,13 @@ export default function SignInScreen() {
           </Card>
         ) : null}
 
-        <PrimaryButton
+        <Button
           label={mode === 'signUp' ? t.auth.submitSignUp : t.auth.submitSignIn}
           disabled={busy}
           onPress={submit}
         />
         {env.demoMode ? (
-          <PrimaryButton
+          <Button
             kind="secondary"
             label={t.auth.demoSignIn}
             disabled={busy}

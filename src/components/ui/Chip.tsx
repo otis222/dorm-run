@@ -1,8 +1,18 @@
 import * as Haptics from 'expo-haptics';
 import { Pressable, StyleSheet } from 'react-native';
 
-import { colors, minTouch, radius, space, type ColorName } from '@/theme/tokens';
+import {
+  colors,
+  lip,
+  minTouch,
+  radius,
+  space,
+  stroke,
+  toneColors,
+  type Tone,
+} from '@/theme/tokens';
 
+import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
 type ChipProps = {
@@ -10,11 +20,21 @@ type ChipProps = {
   selected?: boolean;
   onPress?: () => void;
   /** 選取時的底色 */
-  tone?: Extract<ColorName, 'butter' | 'sky' | 'mint' | 'rose' | 'warm'>;
+  tone?: Exclude<Tone, 'surface' | 'alt'>;
+  icon?: IconName;
   disabled?: boolean;
 };
 
-export function Chip({ label, selected = false, onPress, tone = 'sky', disabled }: ChipProps) {
+/** 可選的小膠囊（期限、運動項目、性別…）；選取時有 ✓、深棕描邊，不只靠顏色 */
+export function Chip({
+  label,
+  selected = false,
+  onPress,
+  tone = 'sky',
+  icon,
+  disabled,
+}: ChipProps) {
+  const t = toneColors[tone];
   return (
     <Pressable
       accessibilityRole="button"
@@ -28,12 +48,19 @@ export function Chip({ label, selected = false, onPress, tone = 'sky', disabled 
       }}
       style={[
         styles.chip,
-        selected ? { backgroundColor: colors[tone], borderColor: colors.text } : null,
+        selected
+          ? { backgroundColor: t.bg, borderColor: colors.ink, borderBottomColor: colors.ink }
+          : null,
         disabled && styles.disabled,
       ]}
     >
+      {selected ? (
+        <Icon name="check-bold" size={16} />
+      ) : icon ? (
+        <Icon name={icon} size={16} />
+      ) : null}
       <Text variant="subhead" tight>
-        {selected ? `✓ ${label}` : label}
+        {label}
       </Text>
     </Pressable>
   );
@@ -45,10 +72,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
-    borderWidth: 1,
+    borderWidth: stroke,
+    borderBottomWidth: stroke + lip - 1,
     borderColor: colors.border,
+    borderBottomColor: colors.border,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: space.xs,
   },
   disabled: { opacity: 0.5 },
 });

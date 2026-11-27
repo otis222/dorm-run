@@ -1,4 +1,4 @@
-import { Chip, Placeholder, PrimaryButton, Screen, Text } from '@/components/ui';
+import { Chip, Placeholder, Button, Screen, Text } from '@/components/ui';
 import { useDemoReset, useSignOut } from '@/features/session/hooks';
 import { t } from '@/i18n/zh-TW';
 import { env } from '@/lib/env';
@@ -15,14 +15,14 @@ export default function MeScreen() {
         <Text variant="footnote" color="textMuted">
           {env.demoMode ? t.me.modeDemo : t.me.modeSupabase}
         </Text>
-        <PrimaryButton
+        <Button
           kind="secondary"
           label={t.me.signOut}
           disabled={signOut.isPending}
           onPress={() => signOut.mutate()}
         />
         {env.demoMode ? (
-          <PrimaryButton
+          <Button
             kind="secondary"
             label={t.me.resetDemo}
             disabled={reset.isPending}

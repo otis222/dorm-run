@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { Card, PrimaryButton, Screen, Text } from '@/components/ui';
+import { Card, Button, Screen, Text } from '@/components/ui';
 import { DEFAULT_AVATAR } from '@/domain/types';
 import { authErrorMessage } from '@/features/session/errors';
 import { useCommitAvatar, useMyProfileQuery } from '@/features/session/hooks';
@@ -73,12 +73,12 @@ export default function PermissionsScreen() {
         </Card>
       ) : null}
 
-      <PrimaryButton
+      <Button
         label={requesting ? t.permissions.requesting : t.permissions.allow}
         disabled={busy}
         onPress={() => void allow()}
       />
-      <PrimaryButton
+      <Button
         kind="secondary"
         label={t.permissions.later}
         disabled={busy}
