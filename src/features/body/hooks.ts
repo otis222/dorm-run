@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { repos } from '@/data/repos';
-import { bodyBase, bmi, type BodyBase } from '@/domain/rules';
+import {
+  age,
+  bodyBase,
+  bmi,
+  dailyBudgetDisplay,
+  effectiveGoalMode,
+  type BodyBase,
+  type GoalMode,
+} from '@/domain/rules';
 import type { BodyInput } from '@/domain/types';
 import { qk } from '@/lib/queryClient';
 
@@ -19,6 +27,29 @@ export function useMyBodyBase(): BodyBase {
   const weight = useLatestWeight();
   if (!body.data || !weight.data) return 'normal';
   return bodyBase(bmi(body.data.heightCm, weight.data.weightKg));
+}
+
+/**
+ * 每日建議熱量（顯示用，四捨五入到 10）與這個人目前的模式：一律用 rules 計算；
+ * 能量模式（BMI < 18.5 或未滿 18）由 rules 判斷，不看畫面上的設定。資料還沒齊 → null。
+ */
+export function useDailyBudget(): { budget: number; goalMode: GoalMode } | null {
+  const body = useMyBody().data;
+  const weight = useLatestWeight().data;
+  if (!body || !weight) return null;
+  const ageYears = age(body.birthYear, new Date().getFullYear());
+  const goalMode = effectiveGoalMode(body.goalMode, bmi(body.heightCm, weight.weightKg), ageYears);
+  return {
+    goalMode,
+    budget: dailyBudgetDisplay({
+      sex: body.sex,
+      ageYears,
+      heightCm: body.heightCm,
+      weightKg: weight.weightKg,
+      activityLevel: body.activityLevel,
+      goalMode,
+    }),
+  };
 }
 
 /** S04：寫入身體資料＋第一筆體重（只有本人讀得到） */

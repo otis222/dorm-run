@@ -8,6 +8,7 @@ import { useDemoReset, useSignOut } from '@/features/session/hooks';
 import { t } from '@/i18n/zh-TW';
 import { addDemoSteps } from '@/lib/activity';
 import { env } from '@/lib/env';
+import { DEMO_SAMPLE_IDS } from '@/data/repos/demo/mealSamples';
 import { useDevSettings } from '@/stores/dev';
 import { colors, space } from '@/theme/tokens';
 
@@ -19,7 +20,13 @@ export default function MeScreen() {
   const signOut = useSignOut();
   const reset = useDemoReset();
   const addDebt = useDevAddDebt();
-  const { timeScale, realPedometer, setTimeScale, setRealPedometer } = useDevSettings();
+  const { timeScale, realPedometer, mealSample, setTimeScale, setRealPedometer, setMealSample } =
+    useDevSettings();
+  // 拍照時假 AI 回傳哪一種：點一下換下一個
+  const nextSample = () => {
+    const i = DEMO_SAMPLE_IDS.findIndex((id) => id === mealSample);
+    setMealSample(DEMO_SAMPLE_IDS[(i + 1) % DEMO_SAMPLE_IDS.length] ?? 'bento');
+  };
   const me = profile.data;
 
   return (
@@ -85,6 +92,12 @@ export default function MeScreen() {
               selected={realPedometer}
               tone="mint"
               onPress={() => setRealPedometer(!realPedometer)}
+            />
+            <Chip
+              label={t.me.devMealSample(t.mealSamples[mealSample] ?? mealSample)}
+              icon="food-outline"
+              tone="butter"
+              onPress={nextSample}
             />
           </View>
         </Card>

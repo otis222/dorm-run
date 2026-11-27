@@ -57,3 +57,11 @@ export async function addTodaySteps(delta: number): Promise<void> {
     source: sourceOf(getActivityProvider().id),
   });
 }
+
+/** 一段日子的步數（S15 週摘要）；台北日曆日 YYYY-MM-DD，含頭尾 */
+export function useStepsRange(fromDay: string, toDay: string) {
+  return useQuery({
+    queryKey: qk.stepsRange(fromDay, toDay),
+    queryFn: () => repos.activity.getRange(fromDay, toDay),
+  });
+}

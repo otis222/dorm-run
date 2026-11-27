@@ -42,6 +42,11 @@ export const colors = {
   butterSoft: '#FFF4D6',
   roseSoft: '#FBE9EC',
   peachSoft: '#FDE7DC',
+
+  // 相機（S08 全螢幕取景）
+  cameraBg: '#1E1715',
+  cameraScrim: 'rgba(30,23,21,0.55)',
+  onCamera: '#FFFFFF',
 } as const;
 
 export type ColorName = keyof typeof colors;

@@ -60,6 +60,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: layout.pagePadding,
     paddingTop: space.sm,
     gap: space.md,
+    // 內容很長（例：食物清單）時由裡面的 ScrollView 捲動
+    maxHeight: '88%',
   },
   grabber: {
     alignSelf: 'center',

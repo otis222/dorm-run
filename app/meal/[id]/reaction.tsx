@@ -1,0 +1,175 @@
+import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Avatar, Sprite } from '@/components/avatar';
+import { Card, Pill, ProgressBar, Text } from '@/components/ui';
+import { dayRange } from '@/domain/calendar';
+import { complexion as complexionOf, puffLevel, taipeiDate } from '@/domain/rules';
+import { useDailyBudget, useMyBodyBase } from '@/features/body/hooks';
+import { useGameState, useMyProfile, useNow } from '@/features/game/hooks';
+import { lastMealResult, useMeal, useMealsRange } from '@/features/meals/hooks';
+import { t } from '@/i18n/zh-TW';
+import { colors, motion, radius, space } from '@/theme/tokens';
+
+/**
+ * S10 小精靈反應：表情＋台詞、今日攝取（中性色，超過轉暖橘）、「+N 還債點」貼紙飛向角色 → 角色膨脹。
+ * 點任意處：有債 → S11 選還債方式；沒債 → 回主頁。能量模式不出現債與膨脹。
+ */
+export default function MealReactionScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const meal = useMeal(id).data;
+  const game = useGameState().data;
+  const me = useMyProfile().data;
+  const base = useMyBodyBase();
+  const budget = useDailyBudget();
+  const today = dayRange(taipeiDate(useNow(60_000)));
+  const todayMeals = useMealsRange(today.from, today.to).data ?? [];
+  const { width } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
+
+  // 剛分析完（這次開 App 期間）才播動畫；從 S15 再點進來就只顯示結果
+  const result = lastMealResult(id);
+  const energy = meal?.spriteReaction === 'energy' || budget?.goalMode === 'energy';
+  // 這一餐算進總債的點數（分析後改過品項也以最新為準）
+  const added = energy || !result ? 0 : Math.max(0, meal?.debtPoints ?? 0);
+  const debtNow = game?.debtPoints ?? 0;
+  const [puff, setPuff] = useState(() =>
+    added > 0 ? puffLevel(Math.max(0, debtNow - added)) : (game?.puffLevel ?? 0),
+  );
+
+  // 貼紙：彈出 → 飛向角色 → 消失；落地時角色膨脹（Avatar 自己用 spring 帶 overshoot）
+  const sticker = useSharedValue(0);
+  useEffect(() => {
+    if (added <= 0) return;
+    sticker.set(
+      reduceMotion
+        ? withTiming(1, { duration: motion.transition })
+        : withSequence(
+            withSpring(1, { damping: 10, stiffness: 160 }),
+            withDelay(350, withTiming(2, { duration: 450 })),
+          ),
+    );
+    const timer = setTimeout(() => setPuff(puffLevel(debtNow)), reduceMotion ? 0 : 1000);
+    return () => clearTimeout(timer);
+  }, [added, debtNow, reduceMotion, sticker]);
+
+  const stickerStyle = useAnimatedStyle(() => {
+    const v = sticker.get();
+    const fly = Math.max(0, v - 1);
+    return {
+      opacity: v <= 1 ? Math.min(1, v * 1.5) : 1 - fly,
+      transform: [{ translateY: fly * 140 }, { scale: v <= 1 ? 0.6 + 0.4 * v : 1 - 0.5 * fly }],
+    };
+  });
+
+  const eaten = todayMeals
+    .filter((m) => m.status === 'ready' || m.status === 'manual')
+    .reduce((sum, m) => sum + (m.kcal ?? 0), 0);
+  const over = budget ? eaten > budget.budget : false;
+  const look = complexionOf(game?.healthScore ?? 70, debtNow);
+  const reaction = meal?.spriteReaction ?? 'ok';
+  const leave = () => {
+    if (!energy && debtNow > 0 && (meal?.debtPoints ?? 0) > 0) {
+      router.replace(`/repay?mealId=${id}` as Href);
+    } else {
+      router.replace('/' as Href);
+    }
+  };
+
+  return (
+    <Pressable
+      style={styles.root}
+      onPress={leave}
+      accessibilityRole="button"
+      accessibilityLabel={t.reaction.a11yContinue}
+      accessibilityHint={t.reaction.tapToContinue}
+    >
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <Sprite
+          size={130}
+          mood={reaction}
+          line={t.reaction.lines[reaction] ?? t.reaction.lines.ok}
+        />
+
+        <View style={styles.stage}>
+          {me?.avatar ? (
+            <Avatar
+              config={me.avatar}
+              bodyBase={base}
+              puff={energy ? 0 : puff}
+              complexion={look.complexion}
+              pimples={look.pimples}
+              expression={added > 0 ? 'surprised' : 'happy'}
+              width={Math.min(190, width * 0.45)}
+              showPlatform
+            />
+          ) : null}
+          {added > 0 ? (
+            <Animated.View style={[styles.sticker, stickerStyle]} pointerEvents="none">
+              <Pill label={t.reaction.debtSticker(added)} tone="warm" strong size="md" />
+            </Animated.View>
+          ) : null}
+        </View>
+
+        <View style={styles.info}>
+          {budget ? (
+            <Card tone={over ? 'butter' : 'surface'}>
+              <ProgressBar
+                tone="intake"
+                value={budget.budget > 0 ? eaten / budget.budget : 0}
+                label={t.reaction.todayIntake(eaten, budget.budget)}
+              />
+              {over && !energy ? <Text variant="footnote">{t.reaction.overALittle}</Text> : null}
+              {energy ? (
+                <Text variant="footnote" color="textMuted">
+                  {t.reaction.energyNote}
+                </Text>
+              ) : null}
+            </Card>
+          ) : null}
+          <View style={styles.pills}>
+            {!energy && meal && meal.debtPoints === 0 ? (
+              <Pill label={t.reaction.noDebt} tone="mint" />
+            ) : null}
+            {result && result.expGained > 0 ? (
+              <Pill
+                label={t.reaction.exp(result.expGained)}
+                tone="butter"
+                icon="star-four-points"
+              />
+            ) : null}
+          </View>
+          <Text variant="footnote" color="textMuted" align="center">
+            {t.reaction.tapToContinue}
+          </Text>
+        </View>
+      </SafeAreaView>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  safe: {
+    flex: 1,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: space.xl,
+    gap: space.lg,
+  },
+  stage: { alignItems: 'center', justifyContent: 'flex-end', flex: 1 },
+  sticker: { position: 'absolute', top: 0, alignSelf: 'center', borderRadius: radius.pill },
+  info: { alignSelf: 'stretch', gap: space.md },
+  pills: { flexDirection: 'row', justifyContent: 'center', gap: space.sm, flexWrap: 'wrap' },
+});

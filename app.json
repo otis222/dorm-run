@@ -44,6 +44,13 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "讓你拍下每一餐，3 秒完成記錄",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-sensors",
         {
           "motionPermission": "用手機計步器計算還債任務的進度"
