@@ -2379,7 +2379,7 @@ function apple({ bite = false, shine = false, scale = 1 }) {
     sticker(P('M 404 170 C 440 120 520 110 556 140 C 520 190 450 196 404 170 Z'), MINT) +
     line('M 420 166 C 460 150 500 142 540 142', 5, '#5DB592');
   const halo = shine
-    ? `<circle cx="384" cy="430" r="350" fill="none" stroke="${MINT}" stroke-width="22" opacity="0.8"/>` +
+    ? `<circle cx="384" cy="410" r="335" fill="none" stroke="${MINT}" stroke-width="22" opacity="0.8"/>` +
       sticker(
         P(sparkle(110, 170, 34)) + P(sparkle(660, 160, 26)) + P(sparkle(680, 640, 22)),
         WHITE,

@@ -5,10 +5,10 @@
 ## 現況
 - 目前里程碑：**M3（程式完成，等手機驗收＋/safety-review）**；M0–M2 也還沒手機驗收、M1–M3 都還沒跑 safety-review
 - 視覺：**v2「貼紙＋立體按鈕」**（jf open 粉圓字體、深棕描邊、底部色帶；占位素材改用 SVG 重畫）
-- 角色：**3D 公仔換裝**（2026-11-28 人類定案：全照 3D 概念圖，3.5 頭身；上衣、下裝、鞋子分開搭配＋水果頭套＋配件）。App 端與占位圖完成（圖層名稱照 `src/domain/avatarCatalog.json`）；AI 重畫流程與文件交給 Gemini 做任務 B（`art-work/handoff/tasks/`），之後再用 GPT 畫約 190 張正式圖層
+- 角色：**3D 公仔換裝**（2026-11-28 人類定案：全照 3D 概念圖，3.5 頭身；上衣、下裝、鞋子分開搭配＋水果頭套＋配件）。App、占位圖、AI 重畫流程、文件都改好了（圖層名稱照 `src/domain/avatarCatalog.json`）；正式美術等人類照 `art-work/handoff/figure3d/JOBS.md` 用 GPT 畫 190 張
 - Expo SDK：**58**（expo 58.0.26、React Native 0.88.1、expo-router 58）。技術負責人用 Android；iPhone 組員需確認 App Store 的 Expo Go 已是 SDK 58
 - Demo 模式：可用（開場 S01–S06 → 主頁 → 拍照占位的「假裝吃了雞排」或「我的 → 製造 4 點債」→ S11 選任務 → S12 走路／跟練／樓梯／飲食替代 → 完成消風＋EXP；可倒數加速、＋1,000 步）
-- 最後更新：2026-11-28（M3 T3.0 角色改成 3D 公仔換裝：資料 v2、疊圖、S05 分頁、占位圖）
+- 最後更新：2026-11-29（M3 T3.0 3D 公仔：AI 重畫流程改版、去背修正、匯出 190 張工作包、文件更新）
 
 ## 待人類決定
 - [ ] App 正式名稱與 Logo（暫名「圍觀跑操場」）
@@ -20,8 +20,7 @@
 ## 人類待辦
 - [ ] 執行 `/safety-review`（M1、M2、M3 都還沒跑：體重、BMI、目標、債、任務、通知文案、AI 提示詞與餐點建議）
 - [x] 角色方向：試過 B 手遊立繪、storybook 繪本風後，改成 **3D 公仔換裝**（人類給的兩張拆件表：`art-work/handoff/figure3d/concept_*.jpg`）
-- [ ] 交給 Gemini（Antigravity）做 **任務 B**：`art-work/handoff/tasks/B_美術流程與文件.md`（AI 重畫流程改成新角色、去背修正、匯出約 190 張工作包、更新 docs/01、docs/04、ROADMAP）→ 做完把回報貼給 Claude 檢查、commit
-- [ ] 任務 B 之後：照 `art-work/handoff/figure3d/JOBS.md` 用 GPT 畫約 190 張（圖存 2:3）→ `npm run art -- import --style figure3d` → 看預覽、在 App 試過 → `npm run art -- apply --style figure3d`
+- [ ] 用 GPT 畫 3D 公仔圖層（190 張）：照 `art-work/handoff/figure3d/JOBS.md` 一張一張畫、存進 `outputs/`（圖存 2:3；每張附兩張拆件表＋拆件小圖＋構圖參考，規則見 docs/06）→ `npm run art -- import --style figure3d` → 看預覽、在 App 試過 → `npm run art -- apply --style figure3d`。建議先畫角色本體（臉、上衣、下裝、鞋子、五官、頭髮），頭套、配件、台座、小精靈、蘋果之後再補
 - [ ] 有 Supabase 後：`npx supabase db push`（0003 brand 欄位）、`npx supabase secrets set GEMINI_API_KEY=… VISION_PROVIDER=gemini`、`npx supabase functions deploy analyze-meal`
 - [ ] M0＋M1＋M2 手機驗收：照下方「M1 手機測試步驟」「M2 手機測試步驟」在 Android（Expo Go）跑一次；有 iPhone 的組員也跑一次（iPhone 要實走 200 步看進度），結果寫進「手機測試結果」
 - [ ] 有 Supabase 專案後：`npx supabase functions deploy game`（M2 的伺服器端還沒部署、沒實測）
@@ -40,7 +39,7 @@
 | M0 骨架 | 🟨 待手機驗收 | | 程式與自動測試完成；web 預覽與 Android bundle 已驗證 |
 | M1 開場＋角色 | 🟨 待手機驗收＋safety-review | | S01–S06 完成；web 預覽（手機尺寸）跑通 Demo 全流程；Supabase 模式未實測 |
 | M2 主頁＋任務＋步數 | 🟨 待手機驗收＋safety-review | | 介面 v2＋S07、S11、S12、跟練、計步、game 函式；Demo 驗收流程在 web 跑通；Edge Function 未部署 |
-| M3 拍照 AI＋紀錄 | 🟨 待手機驗收＋safety-review | | S08–S10、S15、analyze-meal、Demo 假 AI、AI 重畫腳本；Demo 流程在 web 跑通；角色改 3D 公仔換裝（App＋占位圖完成，美術流程待 Gemini 任務 B）；Edge Function 未部署 |
+| M3 拍照 AI＋紀錄 | 🟨 待手機驗收＋safety-review | | S08–S10、S15、analyze-meal、Demo 假 AI、AI 重畫腳本；Demo 流程在 web 跑通；角色改 3D 公仔換裝（App、占位圖、AI 重畫流程完成，190 張工作包待畫）；Edge Function 未部署 |
 | M4 社交 | ⬜ | | |
 | M5 動友＋雷達＋證明 | ⬜ | | |
 | M6 打磨＋Demo＋建置 | ⬜ | | |
@@ -48,7 +47,8 @@
 
 ## 完成紀錄（新的在上）
 <!-- 範例：- 2026-12-01 T0.1 建立專案（SDK 58、NativeTabs）commit abc1234 -->
-- 2026-11-28 T3.0 刪掉 35 張不再使用的舊占位圖（outfit_*、acc_*、brows_*、blush、eyes_1–4、mouth_1–4，人類同意）與 manifest 紀錄
+- 2026-11-29 T3.0 AI 重畫流程改成 3D 公仔 v2（Gemini 照任務 B 寫、Claude 檢查）：catalog 從 avatarCatalog.json 產生 190 張工作（上衣／下裝／身上配件先畫一般體型再當設計參考）、畫風參考改成兩張拆件表＋102 張附對應拆件小圖、綠色部件指定洋紅底；去背 `keyOut`：原圖解析度處理、只對背景附近去背（綠葉、墨綠衣服不再變灰）、邊緣用最近的畫內顏色重估（去掉顆粒暗點）；健康蘋果占位圖外圈縮進畫布；docs/01 S05、docs/04 §1／§7、ROADMAP、docs/06 更新，概念圖存 `docs/art/concept_*.jpg`；匯出 `art-work/handoff/figure3d/`（190 張）；dry 驗證 190 張全過（最低 IoU 0.926、五官最大偏移 10.5 px）
+- 2026-11-28 T3.0 刪掉 35 張不再使用的舊占位圖（outfit_*、acc_*、brows_*、blush、eyes_1–4、mouth_1–4，人類同意）與 manifest 紀錄 commit 2d6c428
 - 2026-11-28 T3.0 角色改成 3D 公仔換裝（v2）：`src/domain/avatarCatalog.json` 當 App／占位圖／AI 重畫三方的圖層合約（14 上衣、14 下裝、8 鞋子、12 水果頭套、8 配件、7 表情、19 髮型、3 臉型、縮圖裁切範圍）；AvatarConfig v2（top／bottom／shoes／hood／extra／expression）＋舊資料自動轉換（整套衣服→上衣＋下裝＋鞋子）、本機草稿 migrate；疊圖改成身體→鞋→下裝→上衣→身上配件→臉→表情→眼鏡→前髮→頭套→頭上配件（戴頭套藏後髮）、只有睜眼表情會眨眼；S05 改成 9 個分頁＋部件縮圖；占位圖產生器改 3.5 頭身、膝蓋以下三種體型共用、手臂畫在上衣（Gemini 照任務 A 寫，產生器會檢查 catalog 完整與裁切範圍）；web 預覽走過開場→S05 戴草莓頭套→主頁 commit 32101b7
 - 2026-11-28 T3.0 畫風改成 storybook 繪本風：收回流程的五官保留 AI 畫的大小和位置（照構圖參考的取景縮回，改檢查中心偏移 ≤ 20 px），邊框是哪個螢幕色就用哪個去背（修好綠衣服用洋紅底時腿間、手臂旁的殘留）；`catalog.mjs` 加 `STYLE_SETS`（storybook：點點眼描述、臉自帶腮紅 → `blush` 換透明、1 號衣服綠米色＋指定洋紅底）；apply 略過 assets 沒有的資料夾；重新匯出 storybook 工作包（70 張），收回 Codex 畫的 7 張，結果跟 Codex 手動組的一樣；dry 驗證 A、storybook 各 70 張全過（最低 IoU 0.906、五官最大偏移 10.4 px）；B 的 45 張用新流程收回，只有五官大小不同（肉眼看不出）；樣張存 `docs/art/style_storybook.png`
 - 2026-11-28 T3.0 占位圖改成二次元畫法：臉頰圓下巴微尖＋小鼻子、大眼睛（漸層虹膜、雙高光、粗上眼線、睫毛）、腮紅斜線、角色與台座細線＋賽璐璐陰影；1 號髮型重畫成尖髮束＋呆毛，全部髮型加光圈、髮尾陰影、瀏海影子；眉毛改畫在前髮上面（App、預覽表、docs/04）；畫風選 B（樣張存 `docs/art/style_B.png`）；匯出 B 圖層工作包，頭部圖層的構圖參考放大畫 commit fc778d4
@@ -149,7 +149,7 @@
 - 角色、小精靈、蘋果、台座、跟練卡都是 v2 占位圖（SVG 繪製），等美術交件同名覆蓋
 - 角色改 4 頭身後頭變小：主頁角色寬 180pt 時臉寬約 57pt（原本約 89pt）；圓形頭像大小不變。手機上太小再調主頁角色寬度
 - 19 種髮型的占位圖共用 6 種模板（很多看起來一樣）；GPT 照拆件表重畫時才會分開
-- `scripts/art/` 的工作清單還是舊角色（整套衣服、眉毛、頭飾）：任務 B 做完前不要跑 `npm run art -- export／apply`
+- storybook、B 的工作包與收回結果留在 `art-work/`，但 `scripts/art` 的工作清單已經是 v2，不能再用它們 import／apply
 - 膨脹臉頰 `cheeks_puff` 是兩個有外框的圓（沿用舊設計），臉頰上會看到圓弧線；可以之後請 AI 重畫成只有外側輪廓
 - S02 的「拖拖看」滑桿在 web 預覽用滑鼠拖不動（手勢在 web 的限制；手機要實測）
 
@@ -164,7 +164,7 @@
 
 ## 下一步
 - 人類：`/safety-review`（M1＋M2）；手機驗收 M0–M2；有 Supabase 後部署 `game` 函式並啟用 Cron
-- 人類：交 Gemini 任務 B → 貼回報給 Claude 檢查、commit → 用 GPT 畫約 190 張圖層；M3 手機驗收；safety-review（M1–M3）
+- 人類：用 GPT 照 `art-work/handoff/figure3d/JOBS.md` 畫 190 張 → import → 看預覽、在 App 試 → apply；M3 手機驗收；safety-review（M1–M3）
 - M4：`/milestone M4`（社交）
 
 ## 決策紀錄
@@ -198,3 +198,4 @@
 - 2026-11-28（M3）：角色比例從約 2.5 頭身 Q 版改成**二次元 4 頭身**（人類決定，選 4 不選 3.5）。畫布 1024×1536、腳底 (512,1480)、台座不變；頭部圖層原稿保留大頭座標、產生時以頭頂為準整組縮放（`HEADS` 一個常數），頭像裁切區＝原頭部區域跟著縮
 - 2026-11-28（M3）：角色畫風從 B 改成 **storybook 繪本風**（人類看過 Codex 照參考圖畫的試作，選「自動修正後收回」的版本）；B 已收回的 45 張留在 `art-work/handoff/B/`、`art-work/out/B/`，不刪。收回流程改成五官保留 AI 畫的大小和位置、邊框是哪個螢幕色就用哪個去背（兩種畫風都適用）。storybook：1 號衣服用 Codex 畫的綠米色運動服（仍是「運動 T 恤＋短褲」），2–5 號照 docs/04 原設計（人類參考圖裡的運動外套、polo 衫沒採用）；臉自帶腮紅，App 的二次元斜線腮紅換成透明圖；眉毛仍畫在前髮上面
 - 2026-11-28（M3）：角色改成 **3D 公仔換裝**（人類：全照 3D 概念圖）。3.5 頭身；上衣、下裝、鞋子分開搭配（上衣、下裝、身上配件每種體型一張，鞋子共用、膝蓋以下三種體型一樣）；水果頭套 12＋配件 8 取代舊的 8 個成就頭飾（先全部開放，M5 再決定哪些靠成就解鎖）；不分男女（兩張拆件表的髮型、衣服都在同一個選單）；眉毛併進表情；臉型維持 3 種。圖層名稱以 `avatarCatalog.json` 為準。分工：架構與 App 由 Claude 做，占位圖產生器（任務 A）與美術流程、文件（任務 B）交給 Gemini（人類要省 token）
+- 2026-11-29（M3）：figure3d 的畫風參考直接用兩張拆件表（不另畫樣張），每個部件附拆件小圖當設計參考；去背改成只處理背景附近＋邊緣重估（3D 沒有外框、綠色多，舊的整張壓溢色會把綠色變灰）；有綠色的部件用洋紅底、粉紫色頭套用綠底

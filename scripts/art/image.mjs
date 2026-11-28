@@ -204,6 +204,151 @@ export function chromaKey(img, keyName, { lo = 0.22, hi = 0.55 } = {}) {
   return out;
 }
 
+/** 二值遮罩（0/1）往外膨脹 r 像素（可分離的方形膨脹） */
+function dilateBits(mask, w, h, r) {
+  const row = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let last = -1e9;
+    for (let x = 0; x < w; x++) {
+      if (mask[y * w + x]) last = x;
+      if (x - last <= r) row[y * w + x] = 1;
+    }
+    last = 1e9;
+    for (let x = w - 1; x >= 0; x--) {
+      if (mask[y * w + x]) last = x;
+      if (last - x <= r) row[y * w + x] = 1;
+    }
+  }
+  const out = new Uint8Array(w * h);
+  for (let x = 0; x < w; x++) {
+    let last = -1e9;
+    for (let y = 0; y < h; y++) {
+      if (row[y * w + x]) last = y;
+      if (y - last <= r) out[y * w + x] = 1;
+    }
+    last = 1e9;
+    for (let y = h - 1; y >= 0; y--) {
+      if (row[y * w + x]) last = y;
+      if (last - y <= r) out[y * w + x] = 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * 螢幕色去背（改良版，保護畫的內部顏色＋邊緣重估）：
+ *  1. 先找出「確定是背景」的像素，往內擴 band px 形成邊緣帶；畫裡面的像素直接保留原色（綠葉、綠條紋不會變灰）。
+ *  2. 邊緣帶用螢幕色去背（透明度、扣色、壓溢色）。
+ *  3. 邊緣帶中半透明／非純背景的像素，視為「最近畫內像素 F」與背景色 K 的混合，投影重算透明度並把顏色換回 F
+ *     （殘差 ≤ tol 才換），去掉顆粒狀暗點與白邊，不傷外框線。
+ */
+export function keyOut(
+  img,
+  keyName,
+  bgColor = null,
+  { lo = 0.22, hi = 0.55, band = 3, reach = 6, tol = 60 } = {},
+) {
+  const k = KEYS[keyName];
+  const K = bgColor ?? k;
+  const { w, h, data: d } = img;
+  const N = w * h;
+  const bg = new Uint8Array(N);
+  const bgThr = lo + 0.02 * (hi - lo);
+  for (let p = 0; p < N; p++) {
+    const i = p * 4;
+    if (d[i + 3] < 16 || cheb(d, i, k) / 255 < bgThr) bg[p] = 1;
+  }
+  const near = dilateBits(bg, w, h, band);
+  const out = blank(w, h);
+  const o = out.data;
+
+  // 第一步：保護內部，只對邊緣帶做去背與壓溢色
+  for (let p = 0; p < N; p++) {
+    const i = p * 4;
+    if (!near[p]) {
+      o[i] = d[i];
+      o[i + 1] = d[i + 1];
+      o[i + 2] = d[i + 2];
+      o[i + 3] = d[i + 3];
+      continue;
+    }
+    const dist = cheb(d, i, k) / 255;
+    const a = Math.min(1, Math.max(0, (dist - lo) / (hi - lo)));
+    const alpha = a * (d[i + 3] / 255);
+    if (alpha < 0.02) continue;
+    let r = d[i];
+    let g = d[i + 1];
+    let b = d[i + 2];
+    if (a < 1) {
+      r = (r - (1 - a) * k[0]) / a;
+      g = (g - (1 - a) * k[1]) / a;
+      b = (b - (1 - a) * k[2]) / a;
+    }
+    if (keyName === 'green') {
+      g = Math.min(g, Math.max(r, b));
+    } else {
+      const m = Math.min(r, b);
+      if (m > g) {
+        r -= m - g;
+        b -= m - g;
+      }
+    }
+    o[i] = clamp8(r);
+    o[i + 1] = clamp8(g);
+    o[i + 2] = clamp8(b);
+    o[i + 3] = clamp8(alpha * 255);
+  }
+
+  // 第二步：邊緣重估（把殘留的背景混合像素還原成最近的畫內顏色）
+  for (let p = 0; p < N; p++) {
+    const i = p * 4;
+    if (!near[p] || bg[p] || o[i + 3] === 0) continue;
+    const x = p % w;
+    const y = (p - x) / w;
+    let best = -1;
+    let bd = 1e9;
+    for (let dy = -reach; dy <= reach; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= h) continue;
+      for (let dx = -reach; dx <= reach; dx++) {
+        const xx = x + dx;
+        if (xx < 0 || xx >= w) continue;
+        const q = yy * w + xx;
+        if (near[q] || d[q * 4 + 3] < 250) continue;
+        const dd = dx * dx + dy * dy;
+        if (dd < bd) {
+          bd = dd;
+          best = q;
+        }
+      }
+    }
+    if (best < 0) continue;
+    const f0 = d[best * 4];
+    const f1 = d[best * 4 + 1];
+    const f2 = d[best * 4 + 2];
+    const fk0 = f0 - K[0];
+    const fk1 = f1 - K[1];
+    const fk2 = f2 - K[2];
+    const den = fk0 * fk0 + fk1 * fk1 + fk2 * fk2;
+    if (den < 900) continue;
+    const ck0 = d[i] - K[0];
+    const ck1 = d[i + 1] - K[1];
+    const ck2 = d[i + 2] - K[2];
+    const a = Math.min(1, Math.max(0, (ck0 * fk0 + ck1 * fk1 + ck2 * fk2) / den));
+    const res = Math.max(
+      Math.abs(d[i] - (K[0] + a * fk0)),
+      Math.abs(d[i + 1] - (K[1] + a * fk1)),
+      Math.abs(d[i + 2] - (K[2] + a * fk2)),
+    );
+    if (res > tol) continue;
+    o[i] = f0;
+    o[i + 1] = f1;
+    o[i + 2] = f2;
+    o[i + 3] = clamp8(a * 255 * (d[i + 3] / 255));
+  }
+  return out;
+}
+
 /** 去掉雜點：面積太小的連通塊（8 連通）清掉；全透明像素的顏色歸零（PNG 壓得比較小） */
 export function removeSpecks(img, { minArea = 48, minFrac = 0.002 } = {}) {
   const { w, h, data } = img;

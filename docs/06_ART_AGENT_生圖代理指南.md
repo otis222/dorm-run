@@ -37,9 +37,9 @@
 
 ## 4. 第二階段：圖層重畫（人類選好代號之後）
 
-1. 跑 `npm run art -- export --style <代號>`（約 70 張）。想分批就加 `--group avatar`、`--group sprite,platform,apple`，或 `--only "outfit_|face_"`。
+1. 跑 `npm run art -- export --style <代號>`（v2 `figure3d` 約 190 張）。想分批就加 `--group avatar`、`--group sprite,platform,apple`，或 `--only "top_|face_"`。
 2. 讀 `art-work/handoff/<代號>/jobs.json`，**照 `order` 由小到大**一張一張做：
-   - **附圖**：`attach` 陣列，依序附加（第一張一定是 `style.png`；有些會有 `outputs/<前一張>.png` 當設計參考；最後一張是 `guides/<名稱>.png` 構圖參考）。
+   - **附圖**：`attach` 陣列，依序附加（最前面是畫風參考——可以是單張 `style.png`，或是多張拆件表如 `figure3d` 的 `concept_girl.jpg`、`concept_boy.jpg`；接著可能有已畫好的 `outputs/<前一張>.png` 及／或 `refs/` 內的拆件小圖當設計參考；最後一張是 `guides/<名稱>.png` 構圖參考）。
    - **提示詞**：`prompt` 整段。
    - **長寬比**：`aspect`（工具做不到就用最接近的）。
    - **存成**：`output`（例：`outputs/outfit_2_chubby.png`）。
@@ -56,7 +56,8 @@
 
 ```
 art-work/handoff/<代號>/
-  style.png        人類選的畫風樣張（每一張都要附）
+  style.png 或多張畫風參考圖（例：concept_girl.jpg、concept_boy.jpg，每一張都要附）
+  refs/            可選：各部件的設計參考小圖（低解析度裁切，僅看設計）
   guides/          每張圖層的構圖參考：灰階／占位色的部位，畫在螢幕色背景上
   jobs.json        工作清單（機器讀這個）
   JOBS.md          同一份清單（人看這個；聊天介面手動用）

@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import {
+  AVATAR_CATALOG,
   DEFAULT_GROUPS,
   GROUPS,
   PREVIEW_AVATARS,
@@ -35,6 +36,7 @@ import {
   blankLayers,
   buildJobs,
   layerTask,
+  styleRefsFor,
   styleTask,
 } from './catalog.mjs';
 import * as im from './image.mjs';
@@ -121,27 +123,39 @@ function sourceFor(outDir) {
   };
 }
 
-/** 疊出一個完整角色（順序同 src/components/avatar/Avatar.tsx） */
+/** 疊出一個完整角色（v2 順序同 src/components/avatar/Avatar.tsx） */
 function avatarPng(cfg, get, background) {
   const base = cfg.base ?? 'normal';
   const hair = cfg.hair.replace('hair_', '');
+  const expr =
+    AVATAR_CATALOG.expressions[cfg.expression] ??
+    AVATAR_CATALOG.expressions[AVATAR_CATALOG.default.expression];
+  const extraSlot = cfg.extra ? AVATAR_CATALOG.extras[cfg.extra] : null;
   const layers = [];
   const push = (name, tint) => {
+    if (!name) return;
     const buf = get(name);
     if (buf) layers.push({ buf, tint });
   };
-  push(`hair_back_${hair}_fill`, cfg.hairColor);
-  push(`hair_back_${hair}_line`);
-  push(get(`${cfg.outfit}_${base}`) ? `${cfg.outfit}_${base}` : `body_${base}`);
+  // 戴頭套時藏起後髮
+  if (!cfg.hood) {
+    push(`hair_back_${hair}_fill`, cfg.hairColor);
+    push(`hair_back_${hair}_line`);
+  }
+  push(`body_${base}`);
+  push(cfg.shoes);
+  push(`${cfg.bottom}_${base}`);
+  push(`${cfg.top}_${base}`);
+  if (extraSlot === 'body' && cfg.extra) push(`${cfg.extra}_${base}`);
   push(cfg.face);
   if (cfg.puff) push('cheeks_puff');
-  push(cfg.eyes);
-  push(cfg.mouth);
-  push('blush');
+  push(expr.eyes);
+  push(expr.mouth);
+  if (extraSlot === 'face' && cfg.extra) push(cfg.extra);
   push(`hair_front_${hair}_fill`, cfg.hairColor);
   push(`hair_front_${hair}_line`);
-  push(cfg.brows); // 眉毛在前髮上面（二次元慣例）
-  if (cfg.acc) push(cfg.acc);
+  if (cfg.hood) push(cfg.hood);
+  if (extraSlot === 'head' && cfg.extra && !cfg.hood) push(cfg.extra);
   return im.compose(1024, 1536, layers, { background });
 }
 
@@ -193,8 +207,11 @@ function jobPieces(job) {
     : [{ buf: refBuf(job.name) }];
 }
 
-/** 頭部圖層（臉、五官、頭髮、頭飾）：4 頭身的頭只佔畫布上方一小塊 */
-const isHeadJob = (job) => job.group === 'avatar' && !job.name.startsWith('outfit_');
+/** 頭部圖層（臉、五官、膨脹臉頰、頭髮、頭套、頭／臉配件）：只佔畫布上方一塊，放大畫才有細節 */
+const isHeadName = (name) =>
+  /^(face_|eyes_|mouth_|cheeks_puff|hair_|hood_)/.test(name) ||
+  (name.startsWith('extra_') && !/_(normal|chubby|round)$/.test(name));
+const isHeadJob = (job) => job.group === 'avatar' && isHeadName(job.name);
 let headZoomBox = null;
 
 /**
@@ -207,7 +224,7 @@ function headZoom() {
   const H = 1536;
   let [x0, y0, x1, y1] = [W, H, 0, 0];
   for (const a of INDEX) {
-    if (a.dir !== 'avatar' || /^(outfit_|body_|platform_)/.test(a.name)) continue;
+    if (a.dir !== 'avatar' || !isHeadName(a.name)) continue;
     const buf = refBuf(a.name);
     const b = buf && im.bbox(im.decode(buf), 16);
     if (!b) continue;
@@ -278,11 +295,14 @@ function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget, nati
   let workH = job.h;
   let canvas;
   if (native) {
+    // 外部 AI 原圖解析度處理：長邊上限 2048、不低於工作尺寸（避免先縮再放變糊）
     const size = im.sizeOf(raw);
-    const long = Math.max(job.w, job.h);
+    const minLong = Math.max(job.w, job.h);
+    const rawLong = size ? Math.max(size.w, size.h) : minLong;
+    const targetLong = Math.min(2048, Math.max(minLong, rawLong));
     const ar = size ? size.w / size.h : job.w / job.h;
-    workW = Math.round(ar >= 1 ? long : long * ar);
-    workH = Math.round(ar >= 1 ? long / ar : long);
+    workW = Math.round(ar >= 1 ? targetLong : targetLong * ar);
+    workH = Math.round(ar >= 1 ? targetLong / ar : targetLong);
     canvas = im.compose(workW, workH, [{ buf: raw }]);
   } else {
     canvas = im.compose(job.w, job.h, [
@@ -298,12 +318,12 @@ function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget, nati
   let background = 'transparent';
   let floodBg = null;
   if (!im.hasTransparentBorder(img)) {
-    const bg = native ? im.borderColor(img) : null;
+    const bg = im.borderColor(img);
     // 邊框是哪個螢幕色就用哪個去背：模型常自己換（衣服是綠的就改用洋紅底）。
     // 淹水只從邊框往內，被手腳圍住的底色淹不到，所以只留給白底這種一般底色。
-    const used = bg ? im.keyNear(bg) : keyName;
+    const used = native ? (bg ? im.keyNear(bg) : keyName) : (im.keyNear(bg) ?? keyName);
     if (used) {
-      img = im.chromaKey(img, used);
+      img = im.keyOut(img, used, bg);
       background = used === keyName ? used : `${used}（工作包指定 ${keyName}）`;
     } else {
       floodBg = bg;
@@ -383,10 +403,25 @@ function appendLog(entry) {
   fs.appendFileSync(path.join(WORK, 'log.jsonl'), JSON.stringify(entry) + '\n');
 }
 
-function styleImage(style) {
+/** 畫風參考圖（單張樣張或多張拆件表）：回傳 [{ name, src, note, buf }] */
+function styleReferences(style) {
+  const custom = styleRefsFor(style);
+  if (custom) {
+    return custom.map((r) => {
+      const src = path.resolve(r.src);
+      if (fs.existsSync(src)) return { ...r, src, buf: fs.readFileSync(src) };
+      if (DRY) return { ...r, src, buf: avatarPng(SAMPLE_AVATAR, refBuf, '#FFFFFF') };
+      return die(`找不到畫風參考圖 ${rel(src)}`);
+    });
+  }
   const file = path.join(WORK, 'style', `${style}.png`);
-  if (fs.existsSync(file)) return fs.readFileSync(file);
-  if (DRY) return avatarPng(SAMPLE_AVATAR, refBuf, '#FFFFFF');
+  const note = 'STYLE REFERENCE: a finished character drawn in the target art style.';
+  if (fs.existsSync(file))
+    return [{ name: 'style.png', src: file, note, buf: fs.readFileSync(file) }];
+  if (DRY)
+    return [
+      { name: 'style.png', src: file, note, buf: avatarPng(SAMPLE_AVATAR, refBuf, '#FFFFFF') },
+    ];
   return die(`找不到畫風樣張 ${path.relative(process.cwd(), file)}：先跑 npm run art -- style`);
 }
 
@@ -407,7 +442,7 @@ async function layersCmd() {
   const style = args.style ? String(args.style) : DRY ? 'A' : die('請加 --style（例：--style A）');
   const provider = pickProvider(args.provider, DRY);
   const model = await pickModel(provider, args.model);
-  const styleBuf = styleImage(style);
+  const styleRefs = styleReferences(style);
   const out = path.join(WORK, 'out', style);
   const jobs = selectJobs(style);
   const concurrency = Number(args.concurrency ?? 2);
@@ -441,17 +476,25 @@ async function layersCmd() {
       const guide = guideFor(job, keyName, frame);
       writePng(path.join(out, 'inputs', `${job.name}.png`), guide);
 
-      const parts = [
-        { text: 'Image 1 — STYLE REFERENCE: a finished character drawn in the target art style.' },
-        { buf: styleBuf },
-      ];
-      let n = 2;
+      const parts = [];
+      let n = 1;
+      for (const ref of styleRefs) {
+        parts.push({ text: `Image ${n++} — ${ref.note}` });
+        parts.push({ buf: ref.buf });
+      }
       for (const dep of job.deps) {
         await running.get(dep)?.catch(() => null);
         const depFile = path.join(out, 'raw', `${dep}.png`);
         if (job.designNote && fs.existsSync(depFile)) {
           parts.push({ text: `Image ${n++} — DESIGN REFERENCE: ${job.designNote}` });
           parts.push({ buf: fs.readFileSync(depFile) });
+        }
+      }
+      if (job.designRef) {
+        const cropFile = path.resolve(job.designRef);
+        if (fs.existsSync(cropFile)) {
+          parts.push({ text: `Image ${n++} — DESIGN REFERENCE: ${job.designRefNote}` });
+          parts.push({ buf: fs.readFileSync(cropFile) });
         }
       }
       parts.push({
@@ -561,9 +604,13 @@ function makePreview(style) {
   const get = sourceFor(out);
   const avatars = PREVIEW_AVATARS.map((cfg) => avatarPng(cfg, get, '#FFF8F0'));
   const labels = PREVIEW_AVATARS.map((c) =>
-    [c.outfit.replace('outfit_', '衣'), c.base ?? '', c.hair.replace('hair_', '髮')]
-      .join(' ')
-      .trim(),
+    [
+      c.top.replace('top_', ''),
+      c.base ?? '',
+      c.hood ? c.hood.replace('hood_', '套:') : c.hair.replace('hair_', '髮'),
+    ]
+      .filter(Boolean)
+      .join(' '),
   );
   writePng(
     path.join(out, 'preview.png'),
@@ -783,28 +830,43 @@ function exportLayers() {
   const style = args.style
     ? String(args.style)
     : die('請加 --style（例：--style A）；畫風樣張用 --stage style');
-  const styleFile = path.join(WORK, 'style', `${style}.png`);
-  if (!fs.existsSync(styleFile)) {
-    die(
-      `找不到畫風樣張 ${rel(styleFile)}：先做畫風樣張（export --stage style → import --stage style）`,
-    );
-  }
+  const styleRefs = styleReferences(style);
   const dir = path.join(HANDOFF, style);
   fs.mkdirSync(path.join(dir, 'outputs'), { recursive: true });
-  fs.copyFileSync(styleFile, path.join(dir, 'style.png'));
+  for (const ref of styleRefs) {
+    const dest = path.join(dir, ref.name);
+    if (path.resolve(ref.src) !== path.resolve(dest)) {
+      fs.copyFileSync(ref.src, dest);
+    }
+  }
+  const copiedCrops = new Map();
+  const copyCrop = (srcRel) => {
+    if (copiedCrops.has(srcRel)) return copiedCrops.get(srcRel);
+    const srcAbs = path.resolve(srcRel);
+    if (!fs.existsSync(srcAbs)) return null;
+    // 轉成工作包內相對路徑 refs/<套件>/<子類>-<檔名>
+    const clean = srcRel.replace(/^art-work\/out\//, '').replaceAll('\\', '/');
+    const relPath = `refs/${clean}`;
+    const dest = path.join(dir, relPath);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(srcAbs, dest);
+    copiedCrops.set(srcRel, relPath);
+    return relPath;
+  };
   const entries = selectJobs(style).map((job, i) => {
     const keyName = keyFor(job);
     const frame = frameFor(job.w, job.h, 'gemini');
     writePng(path.join(dir, 'guides', `${job.name}.png`), guideFor(job, keyName, frame));
-    const attach = [
-      {
-        file: 'style.png',
-        text: 'STYLE REFERENCE: a finished character drawn in the target art style.',
-      },
-    ];
+    const attach = styleRefs.map((ref) => ({ file: ref.name, text: ref.note }));
     if (job.designNote) {
       for (const dep of job.deps) {
         attach.push({ file: `outputs/${dep}.png`, text: `DESIGN REFERENCE: ${job.designNote}` });
+      }
+    }
+    if (job.designRef) {
+      const cropRel = copyCrop(job.designRef);
+      if (cropRel) {
+        attach.push({ file: cropRel, text: `DESIGN REFERENCE: ${job.designRefNote}` });
       }
     }
     attach.push({
@@ -835,12 +897,13 @@ function exportLayers() {
     rules: HANDOFF_RULES,
     jobs: entries,
   });
+  const refList = styleRefs.map((r) => `\`${r.name}\``).join('、');
   fs.writeFileSync(
     path.join(dir, 'JOBS.md'),
     jobsMarkdown(
       `圖層重畫：畫風 ${style}（${entries.length} 張）`,
       [
-        `畫風參考：\`style.png\`（人類挑的樣張 ${style}）。每張的構圖參考在 \`guides/\`。`,
+        `畫風參考：${refList}。每張的構圖參考在 \`guides/\`${copiedCrops.size ? '，設計參考小圖在 `refs/`' : ''}。`,
         `畫完（或畫一部分）就可以跑 \`npm run art -- import --style ${style}\`：自動去背、對位、拆頭髮，產生預覽並列出要重畫的。`,
         '不要跑 apply：人類看過預覽、在 App 試過才套用。',
       ],
