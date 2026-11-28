@@ -7,7 +7,7 @@ import { colors } from '@/theme/tokens';
 import { avatarLayout } from './assetMap';
 import { Avatar, CANVAS_W } from './Avatar';
 
-/** 頭部區域（4 頭身約 (320,72)–(704,456)，docs/04 §7.1；跟著頭身比例，由占位圖產生器寫在 assetMap.ts） */
+/** 頭部區域（docs/04 §7.1）：跟著頭身比例，由占位圖產生器寫在 assetMap.ts；戴頭套時頂端的葉子可能被圓形裁掉 */
 const { x: HEAD_X, y: HEAD_Y, size: HEAD_SIZE } = avatarLayout.headBox;
 
 type AvatarHeadProps = {

@@ -25,18 +25,26 @@ export type Session = {
   email: string | null;
 };
 
-/** profiles.avatar：只存外觀選擇，不存體型與狀態（docs/04 §7.2） */
+/**
+ * profiles.avatar（v2：3D 公仔換裝）：只存外觀選擇，不存體型與狀態（docs/04 §7.2）。
+ * 選項名稱見 domain/avatarCatalog.json；v1（整套衣服）讀進來時由 normalizeAvatar 轉換。
+ */
 export type AvatarConfig = {
-  v: 1;
+  v: 2;
   face: string;
-  eyes: string;
-  brows: string;
-  mouth: string;
+  /** 表情＝眼睛＋嘴巴的組合（expr_smile…） */
+  expression: string;
   hair: string;
   hairColor: string;
-  /** 衣服（outfit_1…；每套有 normal／chubby／round 三種體型的圖） */
-  outfit: string;
-  acc: string | null;
+  /** 上衣、下裝：每件有 normal／chubby／round 三種體型的圖 */
+  top: string;
+  bottom: string;
+  /** 鞋子（含襪子）：三種體型共用 */
+  shoes: string;
+  /** 水果頭套（可關）：戴著時藏起後髮與頭上的配件 */
+  hood: string | null;
+  /** 其他配件（可關）：眼鏡、耳機、頭帶、帽子、護腕、手錶、毛巾、水壺 */
+  extra: string | null;
   platform: string;
 };
 
@@ -91,16 +99,18 @@ export type GameState = {
   updatedAt: string;
 };
 
+/** 預設外觀（跟 avatarCatalog.json 的 default 一致，avatar.test.ts 有檢查） */
 export const DEFAULT_AVATAR: AvatarConfig = {
-  v: 1,
+  v: 2,
   face: 'face_1',
-  eyes: 'eyes_1',
-  brows: 'brows_1',
-  mouth: 'mouth_1',
+  expression: 'expr_smile',
   hair: 'hair_1',
   hairColor: '#6B4A3A',
-  outfit: 'outfit_1',
-  acc: null,
+  top: 'top_raglan',
+  bottom: 'bottom_trim_shorts',
+  shoes: 'shoes_classic',
+  hood: null,
+  extra: null,
   platform: 'platform_basic',
 };
 

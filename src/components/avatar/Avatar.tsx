@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { useEffect } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
@@ -15,20 +14,30 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import type { Complexion } from '@/domain/avatar';
-import { hairIndex, outfitLayer } from '@/domain/avatar';
+import {
+  BLINK_EYES,
+  buildLayer,
+  expressionLayers,
+  extraLayer,
+  extraSlot,
+  hairIndex,
+} from '@/domain/avatar';
 import type { BodyBase } from '@/domain/rules';
 import type { AvatarConfig } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
 import { motion } from '@/theme/tokens';
 
-import { avatarAssets, avatarLayout, type AvatarAssetName } from './assetMap';
+import { avatarLayout } from './assetMap';
+import { AvatarLayer as Layer, CANVAS_H, CANVAS_W } from './layers';
 
-/** 畫布 1024×1536，腳底中心 (512,1480)；台座 1024×320 中心約在 y=190 */
-export const CANVAS_W = 1024;
-export const CANVAS_H = 1536;
+export { CANVAS_H, CANVAS_W } from './layers';
+
+/** 台座 1024×320 中心約在 y=190 */
 const PLATFORM_H = 320;
 const PLATFORM_TOP = 1290;
 const TOTAL_H = PLATFORM_TOP + PLATFORM_H; // 1610
+/** 含台座時的高寬比（排版時用來算角色能放多寬） */
+export const AVATAR_STAGE_ASPECT = TOTAL_H / CANVAS_W;
 /** 縮放錨點：腳底（1480 / 1536） */
 const FEET_ORIGIN = '50% 96.35%';
 /** 頭髮擺動的支點：頭的中心（跟著頭身比例，由占位圖產生器寫在 assetMap.ts） */
@@ -39,16 +48,16 @@ const PUFF_SPRING = { damping: 8, stiffness: 120 };
 
 export type AvatarViewer = 'self' | 'friend';
 
-/** 表情（覆蓋眼睛／嘴巴）：小精靈反應、完成任務時用 */
+/** 狀態表情（暫時蓋掉使用者選的表情）：小精靈反應、完成任務時用 */
 export type AvatarExpression = 'neutral' | 'happy' | 'surprised' | 'sleepy';
 
 const EXPRESSION_LAYERS: Record<
   Exclude<AvatarExpression, 'neutral'>,
-  { eyes?: string; mouth?: string }
+  { eyes: string; mouth: string }
 > = {
-  happy: { eyes: 'eyes_3', mouth: 'mouth_smile' },
-  surprised: { mouth: 'mouth_o' },
-  sleepy: { eyes: 'eyes_closed', mouth: 'mouth_1' },
+  happy: { eyes: 'eyes_happy', mouth: 'mouth_laugh' },
+  surprised: { eyes: 'eyes_dot', mouth: 'mouth_o' },
+  sleepy: { eyes: 'eyes_closed', mouth: 'mouth_smile' },
 };
 
 export type AvatarProps = {
@@ -75,28 +84,22 @@ export type AvatarProps = {
   style?: ViewStyle;
 };
 
-function asset(name: string): number | null {
-  return name in avatarAssets ? avatarAssets[name as AvatarAssetName] : null;
-}
-
-function Layer({ name, tint }: { name: string; tint?: string }) {
-  const source = asset(name);
-  if (source === null) return null; // 缺素材時不畫，不閃退
+/**
+ * 脖子以下（docs/04 §7.1）：身體 → 鞋子 → 下裝 → 上衣 → 身上配件。
+ * 上衣圖層連手臂一起畫（手臂才會在身體前面）；上衣、下裝、身上配件每種體型一張，鞋子共用。
+ */
+function BodyStack({ config, base }: { config: AvatarConfig; base: BodyBase }) {
+  const extra =
+    config.extra && extraSlot(config.extra) === 'body' ? extraLayer(config.extra, base) : null;
   return (
-    <Image
-      source={source}
-      style={StyleSheet.absoluteFill}
-      contentFit="contain"
-      tintColor={tint}
-      accessible={false}
-    />
+    <>
+      <Layer name={`body_${base}`} />
+      <Layer name={config.shoes} />
+      <Layer name={buildLayer(config.bottom, base)} />
+      <Layer name={buildLayer(config.top, base)} />
+      {extra ? <Layer name={extra} /> : null}
+    </>
   );
-}
-
-/** 穿好衣服的身體（脖子以下）；衣服圖層缺檔時退回 body_*（docs/04 §7.1） */
-function bodyLayer(outfit: string, base: BodyBase): string {
-  const name = outfitLayer(outfit, base);
-  return name in avatarAssets ? name : `body_${base}`;
 }
 
 /**
@@ -156,7 +159,13 @@ export function Avatar({
   const reduceMotion = useReducedMotion();
   const animate = alive && !reduceMotion;
   const hair = hairIndex(config.hair);
-  const face = expression === 'neutral' ? {} : EXPRESSION_LAYERS[expression];
+  const look = expressionLayers(config.expression);
+  const state = expression === 'neutral' ? null : EXPRESSION_LAYERS[expression];
+  const eyes = state?.eyes ?? look.eyes;
+  const mouth = state?.mouth ?? look.mouth;
+  // 只有眼睛張開的表情會眨眼（大笑、瞇眼笑、眨眼、星星眼不眨）
+  const canBlink = state === null && look.blink;
+  const slot = config.extra ? extraSlot(config.extra) : null;
 
   // 膨脹：spring 帶 overshoot（docs/04 §5）；減少動態時改直接淡入
   const puffSV = useSharedValue(puff);
@@ -199,14 +208,11 @@ export function Avatar({
   const hairBackStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${sway.get() * 1.2}deg` }],
   }));
+  // 前髮、頭套、頭上配件一起晃（頭套蓋在前髮上，才不會露出髮尾）
   const hairFrontStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${sway.get() * 0.8}deg` }],
   }));
-  // 頭飾跟著前髮一起晃（眉毛夾在中間，所以分開一層）
-  const accStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${sway.get() * 0.8}deg` }],
-  }));
-  const blink = useBlink(animate && expression === 'neutral');
+  const blink = useBlink(animate && canBlink);
 
   const bodyStyle = useAnimatedStyle(() => {
     const p = transition ? PUFF_MAX * (1 - transition.get()) : puffSV.get();
@@ -251,23 +257,26 @@ export function Avatar({
       <Animated.View
         style={[styles.abs, styles.feet, { top: 0, width, height: CANVAS_H * scale }, breathStyle]}
       >
-        <Animated.View style={[StyleSheet.absoluteFill, styles.head, hairBackStyle]}>
-          <Layer name={`hair_back_${hair}_fill`} tint={config.hairColor} />
-          <Layer name={`hair_back_${hair}_line`} />
-        </Animated.View>
+        {/* 戴頭套時後髮收進頭套裡 */}
+        {config.hood ? null : (
+          <Animated.View style={[StyleSheet.absoluteFill, styles.head, hairBackStyle]}>
+            <Layer name={`hair_back_${hair}_fill`} tint={config.hairColor} />
+            <Layer name={`hair_back_${hair}_line`} />
+          </Animated.View>
+        )}
 
         {transition ? (
           <>
             <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle, fromRound]}>
-              <Layer name={bodyLayer(config.outfit, 'round')} />
+              <BodyStack config={config} base="round" />
             </Animated.View>
             <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle, toNormal]}>
-              <Layer name={bodyLayer(config.outfit, 'normal')} />
+              <BodyStack config={config} base="normal" />
             </Animated.View>
           </>
         ) : (
           <Animated.View style={[StyleSheet.absoluteFill, styles.feet, bodyStyle]}>
-            <Layer name={bodyLayer(config.outfit, base)} />
+            <BodyStack config={config} base={base} />
           </Animated.View>
         )}
 
@@ -276,13 +285,14 @@ export function Avatar({
           <Layer name="cheeks_puff" />
         </Animated.View>
         <Animated.View style={[StyleSheet.absoluteFill, blink.open]}>
-          <Layer name={face.eyes ?? config.eyes} />
+          <Layer name={eyes} />
         </Animated.View>
-        <Animated.View style={[StyleSheet.absoluteFill, blink.closed]}>
-          <Layer name="eyes_closed" />
-        </Animated.View>
-        <Layer name={face.mouth ?? config.mouth} />
-        <Layer name="blush" />
+        {canBlink ? (
+          <Animated.View style={[StyleSheet.absoluteFill, blink.closed]}>
+            <Layer name={BLINK_EYES} />
+          </Animated.View>
+        ) : null}
+        <Layer name={mouth} />
 
         {transition ? (
           <>
@@ -302,17 +312,16 @@ export function Avatar({
           </>
         )}
 
+        {/* 眼鏡在臉上、瀏海下面 */}
+        {slot === 'face' && config.extra ? <Layer name={config.extra} /> : null}
+
         <Animated.View style={[StyleSheet.absoluteFill, styles.head, hairFrontStyle]}>
           <Layer name={`hair_front_${hair}_fill`} tint={config.hairColor} />
           <Layer name={`hair_front_${hair}_line`} />
+          {/* 水果頭套蓋在前髮上（開口露出臉和瀏海）；戴頭套時不畫頭上的配件 */}
+          {config.hood ? <Layer name={config.hood} /> : null}
+          {slot === 'head' && config.extra && !config.hood ? <Layer name={config.extra} /> : null}
         </Animated.View>
-        {/* 眉毛畫在前髮上面（二次元慣例：眉毛透過瀏海看得到）；頭飾再蓋在最上面 */}
-        <Layer name={config.brows} />
-        {config.acc ? (
-          <Animated.View style={[StyleSheet.absoluteFill, styles.head, accStyle]}>
-            <Layer name={config.acc} />
-          </Animated.View>
-        ) : null}
       </Animated.View>
     </View>
   );

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { normalizeAvatar } from '@/domain/avatar';
 import { HEIGHT_RANGE, WEIGHT_RANGE } from '@/domain/rules';
 import type { ActivityLevel, AvatarConfig, Sex } from '@/domain/types';
 
@@ -60,6 +61,12 @@ export const useOnboardingStore = create<OnboardingState>()(
     {
       name: 'dorm-run/onboarding/v1',
       storage: createJSONStorage(() => AsyncStorage),
+      // v2：角色改成 3D 公仔換裝，舊的捏臉草稿（整套衣服）轉成新格式
+      version: 2,
+      migrate: (persisted) => {
+        const s = (persisted ?? {}) as Partial<OnboardingState>;
+        return { ...s, avatarDraft: normalizeAvatar(s.avatarDraft) } as OnboardingState;
+      },
       // creatingProfile 只在這次執行有意義，不存
       partialize: ({ pendingNickname, body, avatarDraft }) => ({
         pendingNickname,

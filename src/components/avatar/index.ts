@@ -1,4 +1,11 @@
 export { AppleGauge } from './AppleGauge';
-export { Avatar, type AvatarExpression, type AvatarProps, type AvatarViewer } from './Avatar';
+export {
+  AVATAR_STAGE_ASPECT,
+  Avatar,
+  type AvatarExpression,
+  type AvatarProps,
+  type AvatarViewer,
+} from './Avatar';
 export { AvatarHead } from './AvatarHead';
+export { LayerCrop, type CanvasBox, type LayerSpec } from './layers';
 export { Sprite, type SpriteMood } from './Sprite';
