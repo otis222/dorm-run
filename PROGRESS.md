@@ -22,7 +22,6 @@
 - [x] 角色方向：試過 B 手遊立繪、storybook 繪本風後，改成 **3D 公仔換裝**（人類給的兩張拆件表：`art-work/handoff/figure3d/concept_*.jpg`）
 - [ ] 交給 Gemini（Antigravity）做 **任務 B**：`art-work/handoff/tasks/B_美術流程與文件.md`（AI 重畫流程改成新角色、去背修正、匯出約 190 張工作包、更新 docs/01、docs/04、ROADMAP）→ 做完把回報貼給 Claude 檢查、commit
 - [ ] 任務 B 之後：照 `art-work/handoff/figure3d/JOBS.md` 用 GPT 畫約 190 張（圖存 2:3）→ `npm run art -- import --style figure3d` → 看預覽、在 App 試過 → `npm run art -- apply --style figure3d`
-- [ ] 決定要不要刪 `assets/avatar/` 裡 35 張不再使用的舊占位圖（outfit_*、acc_*、brows_*、blush、eyes_1–4、mouth_1–4；沒被引用，不會打包進 App）
 - [ ] 有 Supabase 後：`npx supabase db push`（0003 brand 欄位）、`npx supabase secrets set GEMINI_API_KEY=… VISION_PROVIDER=gemini`、`npx supabase functions deploy analyze-meal`
 - [ ] M0＋M1＋M2 手機驗收：照下方「M1 手機測試步驟」「M2 手機測試步驟」在 Android（Expo Go）跑一次；有 iPhone 的組員也跑一次（iPhone 要實走 200 步看進度），結果寫進「手機測試結果」
 - [ ] 有 Supabase 專案後：`npx supabase functions deploy game`（M2 的伺服器端還沒部署、沒實測）
@@ -49,7 +48,8 @@
 
 ## 完成紀錄（新的在上）
 <!-- 範例：- 2026-12-01 T0.1 建立專案（SDK 58、NativeTabs）commit abc1234 -->
-- 2026-11-28 T3.0 角色改成 3D 公仔換裝（v2）：`src/domain/avatarCatalog.json` 當 App／占位圖／AI 重畫三方的圖層合約（14 上衣、14 下裝、8 鞋子、12 水果頭套、8 配件、7 表情、19 髮型、3 臉型、縮圖裁切範圍）；AvatarConfig v2（top／bottom／shoes／hood／extra／expression）＋舊資料自動轉換（整套衣服→上衣＋下裝＋鞋子）、本機草稿 migrate；疊圖改成身體→鞋→下裝→上衣→身上配件→臉→表情→眼鏡→前髮→頭套→頭上配件（戴頭套藏後髮）、只有睜眼表情會眨眼；S05 改成 9 個分頁＋部件縮圖；占位圖產生器改 3.5 頭身、膝蓋以下三種體型共用、手臂畫在上衣（Gemini 照任務 A 寫，產生器會檢查 catalog 完整與裁切範圍）；web 預覽走過開場→S05 戴草莓頭套→主頁
+- 2026-11-28 T3.0 刪掉 35 張不再使用的舊占位圖（outfit_*、acc_*、brows_*、blush、eyes_1–4、mouth_1–4，人類同意）與 manifest 紀錄
+- 2026-11-28 T3.0 角色改成 3D 公仔換裝（v2）：`src/domain/avatarCatalog.json` 當 App／占位圖／AI 重畫三方的圖層合約（14 上衣、14 下裝、8 鞋子、12 水果頭套、8 配件、7 表情、19 髮型、3 臉型、縮圖裁切範圍）；AvatarConfig v2（top／bottom／shoes／hood／extra／expression）＋舊資料自動轉換（整套衣服→上衣＋下裝＋鞋子）、本機草稿 migrate；疊圖改成身體→鞋→下裝→上衣→身上配件→臉→表情→眼鏡→前髮→頭套→頭上配件（戴頭套藏後髮）、只有睜眼表情會眨眼；S05 改成 9 個分頁＋部件縮圖；占位圖產生器改 3.5 頭身、膝蓋以下三種體型共用、手臂畫在上衣（Gemini 照任務 A 寫，產生器會檢查 catalog 完整與裁切範圍）；web 預覽走過開場→S05 戴草莓頭套→主頁 commit 32101b7
 - 2026-11-28 T3.0 畫風改成 storybook 繪本風：收回流程的五官保留 AI 畫的大小和位置（照構圖參考的取景縮回，改檢查中心偏移 ≤ 20 px），邊框是哪個螢幕色就用哪個去背（修好綠衣服用洋紅底時腿間、手臂旁的殘留）；`catalog.mjs` 加 `STYLE_SETS`（storybook：點點眼描述、臉自帶腮紅 → `blush` 換透明、1 號衣服綠米色＋指定洋紅底）；apply 略過 assets 沒有的資料夾；重新匯出 storybook 工作包（70 張），收回 Codex 畫的 7 張，結果跟 Codex 手動組的一樣；dry 驗證 A、storybook 各 70 張全過（最低 IoU 0.906、五官最大偏移 10.4 px）；B 的 45 張用新流程收回，只有五官大小不同（肉眼看不出）；樣張存 `docs/art/style_storybook.png`
 - 2026-11-28 T3.0 占位圖改成二次元畫法：臉頰圓下巴微尖＋小鼻子、大眼睛（漸層虹膜、雙高光、粗上眼線、睫毛）、腮紅斜線、角色與台座細線＋賽璐璐陰影；1 號髮型重畫成尖髮束＋呆毛，全部髮型加光圈、髮尾陰影、瀏海影子；眉毛改畫在前髮上面（App、預覽表、docs/04）；畫風選 B（樣張存 `docs/art/style_B.png`）；匯出 B 圖層工作包，頭部圖層的構圖參考放大畫 commit fc778d4
 - 2026-11-28 T3.0 角色改成二次元 4 頭身 commit 7a9822f：頭部圖層整組縮放、身體＋衣服 5×3 重畫（腿變長、褲頭不超出上衣）、口哨移到新胸口；圓形頭像裁切與頭髮擺動支點改讀 `assetMap.ts` 的 `avatarLayout`；樣張提示詞拿掉 chibi、重新匯出樣張工作包；dry 驗證 70 張全過（最低 IoU 0.88，五官變小、細線較吃虧，dry 門檻改 0.85）；web 預覽看過主頁、S02 漸變、S05 衣服／髮型、「我的」頭像
