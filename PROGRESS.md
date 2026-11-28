@@ -5,10 +5,10 @@
 ## 現況
 - 目前里程碑：**M3（程式完成，等手機驗收＋/safety-review）**；M0–M2 也還沒手機驗收、M1–M3 都還沒跑 safety-review
 - 視覺：**v2「貼紙＋立體按鈕」**（jf open 粉圓字體、深棕描邊、底部色帶；占位素材改用 SVG 重畫）
-- 角色：**二次元 4 頭身**；**畫風選 B 手遊立繪**（樣張 `docs/art/style_B.png`）。占位圖已換成二次元畫法；正式圖層等人類照 `art-work/handoff/B/JOBS.md` 用 ChatGPT 畫（70 張）
+- 角色：**4 頭身**；**畫風改成 storybook 繪本風**（2026-11-28 從 B 改選，樣張 `docs/art/style_storybook.png`）。已收回 Codex 畫的 7 張（臉 1、眼睛 2、眉毛 1、嘴巴 1、1 號前後髮、1 號衣服），剩 63 張等人類照 `art-work/handoff/storybook/JOBS.md` 用 ChatGPT 畫；還沒 apply，App 仍是二次元占位圖
 - Expo SDK：**58**（expo 58.0.26、React Native 0.88.1、expo-router 58）。技術負責人用 Android；iPhone 組員需確認 App Store 的 Expo Go 已是 SDK 58
 - Demo 模式：可用（開場 S01–S06 → 主頁 → 拍照占位的「假裝吃了雞排」或「我的 → 製造 4 點債」→ S11 選任務 → S12 走路／跟練／樓梯／飲食替代 → 完成消風＋EXP；可倒數加速、＋1,000 步）
-- 最後更新：2026-11-28（M3 T3.0 二次元占位圖、選定畫風 B、匯出 B 圖層工作包）
+- 最後更新：2026-11-28（M3 T3.0 畫風改成 storybook；收回流程保留五官大小、自動判斷螢幕色）
 
 ## 待人類決定
 - [ ] App 正式名稱與 Logo（暫名「圍觀跑操場」）
@@ -19,11 +19,12 @@
 
 ## 人類待辦
 - [ ] 執行 `/safety-review`（M1、M2、M3 都還沒跑：體重、BMI、目標、債、任務、通知文案、AI 提示詞與餐點建議）
-- [x] 畫風樣張：GPT 畫了 A／B／C，選 **B 手遊立繪**（2026-11-28）
-- [ ] 圖層重畫（畫風 B，共 70 張）：照 `art-work/handoff/B/JOBS.md` 在 ChatGPT 一張一張畫、存進 `outputs/`（規則見 `docs/06_ART_AGENT_生圖代理指南.md`）
-  - 前 45 張是角色本體（臉、衣服、五官、膨脹臉頰、頭髮），可以先畫這批；頭飾、台座、小精靈、蘋果之後再補
-  - 畫一部分就能收回：`npm run art -- import --style B` → 看預覽、列出要重畫的 → 在 App 試過 → `npm run art -- apply --style B`
-  - 有 Gemini／OpenAI 金鑰（存在專案外的 `%USERPROFILE%\.dorm-run\`，不要貼在對話）也可以 `npm run art -- layers --style B` 自動畫（約 US$3–10）
+- [x] 畫風樣張：GPT 畫了 A／B／C，先選 B 手遊立繪；後來改選 **storybook 繪本風**（Codex 照人類的參考圖畫，2026-11-28）
+- [ ] 圖層重畫（畫風 storybook，共 70 張，已收回 7 張）：照 `art-work/handoff/storybook/JOBS.md` 在 ChatGPT 一張一張畫、存進 `outputs/`（規則見 `docs/06_ART_AGENT_生圖代理指南.md`）
+  - 先畫角色本體（臉 2–3、衣服、其他五官、膨脹臉頰、髮型 2–6）；頭飾、台座、小精靈、蘋果之後再補
+  - 圖要存成 2:3（1024×1536），五官大小才準
+  - 畫一部分就能收回：`npm run art -- import --style storybook` → 看預覽、列出要重畫的 → 在 App 試過 → `npm run art -- apply --style storybook`
+  - 有 Gemini／OpenAI 金鑰（存在專案外的 `%USERPROFILE%\.dorm-run\`，不要貼在對話）也可以 `npm run art -- layers --style storybook` 自動畫（約 US$3–10）
 - [ ] 有 Supabase 後：`npx supabase db push`（0003 brand 欄位）、`npx supabase secrets set GEMINI_API_KEY=… VISION_PROVIDER=gemini`、`npx supabase functions deploy analyze-meal`
 - [ ] M0＋M1＋M2 手機驗收：照下方「M1 手機測試步驟」「M2 手機測試步驟」在 Android（Expo Go）跑一次；有 iPhone 的組員也跑一次（iPhone 要實走 200 步看進度），結果寫進「手機測試結果」
 - [ ] 有 Supabase 專案後：`npx supabase functions deploy game`（M2 的伺服器端還沒部署、沒實測）
@@ -42,7 +43,7 @@
 | M0 骨架 | 🟨 待手機驗收 | | 程式與自動測試完成；web 預覽與 Android bundle 已驗證 |
 | M1 開場＋角色 | 🟨 待手機驗收＋safety-review | | S01–S06 完成；web 預覽（手機尺寸）跑通 Demo 全流程；Supabase 模式未實測 |
 | M2 主頁＋任務＋步數 | 🟨 待手機驗收＋safety-review | | 介面 v2＋S07、S11、S12、跟練、計步、game 函式；Demo 驗收流程在 web 跑通；Edge Function 未部署 |
-| M3 拍照 AI＋紀錄 | 🟨 待手機驗收＋safety-review | | S08–S10、S15、analyze-meal、Demo 假 AI、AI 重畫腳本；Demo 流程在 web 跑通；畫風選 B，等人類畫圖層；Edge Function 未部署 |
+| M3 拍照 AI＋紀錄 | 🟨 待手機驗收＋safety-review | | S08–S10、S15、analyze-meal、Demo 假 AI、AI 重畫腳本；Demo 流程在 web 跑通；畫風改 storybook，等人類畫圖層（7/70）；Edge Function 未部署 |
 | M4 社交 | ⬜ | | |
 | M5 動友＋雷達＋證明 | ⬜ | | |
 | M6 打磨＋Demo＋建置 | ⬜ | | |
@@ -50,7 +51,8 @@
 
 ## 完成紀錄（新的在上）
 <!-- 範例：- 2026-12-01 T0.1 建立專案（SDK 58、NativeTabs）commit abc1234 -->
-- 2026-11-28 T3.0 占位圖改成二次元畫法：臉頰圓下巴微尖＋小鼻子、大眼睛（漸層虹膜、雙高光、粗上眼線、睫毛）、腮紅斜線、角色與台座細線＋賽璐璐陰影；1 號髮型重畫成尖髮束＋呆毛，全部髮型加光圈、髮尾陰影、瀏海影子；眉毛改畫在前髮上面（App、預覽表、docs/04）；畫風選 B（樣張存 `docs/art/style_B.png`）；匯出 B 圖層工作包，頭部圖層的構圖參考放大畫
+- 2026-11-28 T3.0 畫風改成 storybook 繪本風：收回流程的五官保留 AI 畫的大小和位置（照構圖參考的取景縮回，改檢查中心偏移 ≤ 20 px），邊框是哪個螢幕色就用哪個去背（修好綠衣服用洋紅底時腿間、手臂旁的殘留）；`catalog.mjs` 加 `STYLE_SETS`（storybook：點點眼描述、臉自帶腮紅 → `blush` 換透明、1 號衣服綠米色＋指定洋紅底）；apply 略過 assets 沒有的資料夾；重新匯出 storybook 工作包（70 張），收回 Codex 畫的 7 張，結果跟 Codex 手動組的一樣；dry 驗證 A、storybook 各 70 張全過（最低 IoU 0.906、五官最大偏移 10.4 px）；B 的 45 張用新流程收回，只有五官大小不同（肉眼看不出）；樣張存 `docs/art/style_storybook.png`
+- 2026-11-28 T3.0 占位圖改成二次元畫法：臉頰圓下巴微尖＋小鼻子、大眼睛（漸層虹膜、雙高光、粗上眼線、睫毛）、腮紅斜線、角色與台座細線＋賽璐璐陰影；1 號髮型重畫成尖髮束＋呆毛，全部髮型加光圈、髮尾陰影、瀏海影子；眉毛改畫在前髮上面（App、預覽表、docs/04）；畫風選 B（樣張存 `docs/art/style_B.png`）；匯出 B 圖層工作包，頭部圖層的構圖參考放大畫 commit fc778d4
 - 2026-11-28 T3.0 角色改成二次元 4 頭身 commit 7a9822f：頭部圖層整組縮放、身體＋衣服 5×3 重畫（腿變長、褲頭不超出上衣）、口哨移到新胸口；圓形頭像裁切與頭髮擺動支點改讀 `assetMap.ts` 的 `avatarLayout`；樣張提示詞拿掉 chibi、重新匯出樣張工作包；dry 驗證 70 張全過（最低 IoU 0.88，五官變小、細線較吃虧，dry 門檻改 0.85）；web 預覽看過主頁、S02 漸變、S05 衣服／髮型、「我的」頭像
 - 2026-11-28 T3.0 補充：畫風樣張改成二次元（A 日系動畫賽璐璐、B 手遊立繪、C VTuber／Live2D 風）、占位圖換成二次元大眼 commit 554c4ab
 - 2026-11-27 T3.0 補充：外部 AI 工作包（export／import，白底也能去背、任意長寬比）＋docs/06 生圖代理指南；修正占位圖廚師帽超出畫布、髮箍多一條線
@@ -137,7 +139,7 @@
 - **Android 要看**：相機權限、相簿選圖、返回鍵；**iPhone 要看**：相機／相簿權限文字、EXIF 時間（相簿補拍）
 
 ## 已知問題
-- M3：分享到動態（S09 可見範圍）等 M4；AI 畫風要等金鑰（目前仍是占位圖）；web 預覽沒有相機（走無權限畫面）
+- M3：分享到動態（S09 可見範圍）等 M4；AI 畫風 storybook 只收回 7／70 張、還沒 apply（App 仍是占位圖）；web 預覽沒有相機（走無權限畫面）
 - M3：web 預覽的 Sheet 在隱藏視窗動畫會卡住（只影響預覽）
 - web 預覽：計時器會被瀏覽器節流、圖片載入較慢（只影響預覽，手機上不會）
 - 收件匣鈴鐺、「找朋友一起」、雙人 ×1.5 在 M4 才接；拍照（S08–S10）在 M3
@@ -147,7 +149,10 @@
 - 每日步數 EXP：伺服器以 exp_ledger 當天有沒有 daily_steps 判斷「每日一次」
 - 角色、小精靈、蘋果、台座、跟練卡都是 v2 占位圖（SVG 繪製），等美術交件同名覆蓋
 - 角色改 4 頭身後頭變小：主頁角色寬 180pt 時臉寬約 57pt（原本約 89pt）；圓形頭像大小不變。手機上太小再調主頁角色寬度
-- 占位圖的髮型 2–6 只加了光圈和陰影，形狀還是舊的（AI 照畫風 B 重畫時會改成二次元髮束）
+- 占位圖的髮型 2–6 只加了光圈和陰影，形狀還是舊的（AI 照 storybook 重畫時會改成繪本風）
+- storybook 的眉毛沿用「畫在前髮上面」，瀏海上會看到兩條細眉（Codex 組的版本也一樣）；想藏到瀏海下面要改 `Avatar.tsx` 和預覽表的圖層順序
+- 外部 AI 交回的圖不是 2:3 時，五官會退回外框對位（被撐成占位圖大小），import 會標「長寬比跟構圖參考不同」→ 重畫成 1024×1536
+- `art-work/out/storybook/` 裡的 `parts/`、`icons/` 是 Codex 自己放的試作（apply 會略過）；介面圖示要換手繪風得整套 8 個一起畫
 - `npm run art -- layers`（API 自動畫）會沿用之前畫過的暫存圖；占位圖改過之後要加 `--force`，不然會拿舊比例的圖對位
 - 粉圓字體整包約 4.5 MB：Expo Go 第一次開較慢；M6 打包前要做子集化（只留常用字）
 - Supabase 模式尚未實測（等人類建專案、填 `.env`）；`0002_cron.sql` 本機略過，推上 Supabase 前要先啟用 Cron
@@ -157,7 +162,7 @@
 
 ## 下一步
 - 人類：`/safety-review`（M1＋M2）；手機驗收 M0–M2；有 Supabase 後部署 `game` 函式並啟用 Cron
-- 人類：照 `art-work/handoff/B/JOBS.md` 在 ChatGPT 畫畫風 B 的圖層（先畫前 45 張角色本體）→ `npm run art -- import --style B`；M3 手機驗收；safety-review（M1–M3）
+- 人類：照 `art-work/handoff/storybook/JOBS.md` 在 ChatGPT 畫 storybook 剩下的 63 張（先畫角色本體）→ `npm run art -- import --style storybook`；M3 手機驗收；safety-review（M1–M3）
 - M4：`/milestone M4`（社交）
 
 ## 決策紀錄
@@ -189,3 +194,4 @@
 - 2026-11-27（M3）：T3.2＋T3.6、T3.1＋T3.3–T3.5 各合併成一個 commit（每個 commit 都能單獨通過檢查）
 - 2026-11-28（M3）：角色畫風選 **B 手遊立繪**（人類從 GPT 畫的 A／B／C 樣張挑）；占位圖也改成二次元畫法，讓 AI 重畫的構圖參考更接近樣張；眉毛畫在前髮上面（二次元慣例）；4 頭身的頭太小，頭部圖層的構圖參考放大畫，收回時照外框縮回原位
 - 2026-11-28（M3）：角色比例從約 2.5 頭身 Q 版改成**二次元 4 頭身**（人類決定，選 4 不選 3.5）。畫布 1024×1536、腳底 (512,1480)、台座不變；頭部圖層原稿保留大頭座標、產生時以頭頂為準整組縮放（`HEADS` 一個常數），頭像裁切區＝原頭部區域跟著縮
+- 2026-11-28（M3）：角色畫風從 B 改成 **storybook 繪本風**（人類看過 Codex 照參考圖畫的試作，選「自動修正後收回」的版本）；B 已收回的 45 張留在 `art-work/handoff/B/`、`art-work/out/B/`，不刪。收回流程改成五官保留 AI 畫的大小和位置、邊框是哪個螢幕色就用哪個去背（兩種畫風都適用）。storybook：1 號衣服用 Codex 畫的綠米色運動服（仍是「運動 T 恤＋短褲」），2–5 號照 docs/04 原設計（人類參考圖裡的運動外套、polo 衫沒採用）；臉自帶腮紅，App 的二次元斜線腮紅換成透明圖；眉毛仍畫在前髮上面

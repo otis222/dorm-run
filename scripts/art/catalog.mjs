@@ -138,14 +138,56 @@ const MOVE = {
 const HAIR_PAINT =
   'Paint the hair neutral light gray (#BDBDBD) with slightly darker gray cel shading, dark-brown (#3A2E2B) outlines and a few soft white highlights. Use no other hue — the app recolors the hair.';
 
+/** 頭髮、五官、頭飾可以改成畫風本來的造型（refine） */
+const REFINE_HINT =
+  'natural anime forms in the target style (e.g. hair clumps and strands, anime eye shapes)';
+
+/**
+ * 畫風專屬的描述（沒列的畫風用上面的預設＝二次元）。
+ * storybook（繪本風，2026-11-28 人類從 B 改選）：
+ *  - 點點眼：五官保留 AI 畫的大小（keepSize），描述也改成點點眼，4 種眼睛才畫得一致
+ *  - 臉自帶圓腮紅 → App 另外疊的二次元斜線腮紅（blush）換成透明圖
+ *  - 1 號衣服照已畫好的綠米色運動服（仍是「運動 T 恤＋短褲」）；衣服是綠的 → 用洋紅底
+ *  - 2–5 號衣服照原本設計（docs/04 §7.1）
+ */
+const STYLE_SETS = {
+  storybook: {
+    face: (shape) =>
+      `the bare head only: ${shape} with ears, a tiny rounded pink nose and a soft round pink blush on each cheek, skin in the same soft flat coloring as the style reference`,
+    faceExclude: 'no eyes, no eyebrows, no mouth, no hair, no neck, no body',
+    eyes: {
+      eyes_1:
+        'small round dark-brown dot eyes, each with a soft sparkle (one bigger and one tiny white highlight)',
+      eyes_2: 'small dark-brown oval dot eyes, each with one tiny white highlight',
+      eyes_3:
+        'happy closed eyes: two small upside-down U arcs (^ ^) drawn as soft dark-brown lines',
+      eyes_4: 'small dark-brown oval dot eyes with two tiny eyelashes at each outer corner',
+      eyes_closed:
+        'gently closed eyes for blinking: two short, soft, downward-curved dark-brown lines',
+    },
+    outfit: {
+      1: 'a cream raglan T-shirt with olive-green sleeves and neckband and a small green shield emblem on the chest, olive-green athletic shorts with cream side trim, white socks with two green stripes, cream sneakers',
+    },
+    outfitKey: { 1: 'magenta' },
+    refineHint:
+      'natural forms of the target picture-book style (e.g. soft rounded hair shapes, small dot eyes)',
+    blank: ['blush'],
+  },
+};
+
+/** 這個畫風用不到的占位圖層（收回時換成透明圖，套用時一起覆蓋） */
+export const blankLayers = (style) => STYLE_SETS[style]?.blank ?? [];
+
 /**
  * 不交給 AI 的圖層（保留占位圖）：body_*（衣服圖層缺檔時的備用身體，平常看不到）、
- * blush、overlay_*（半透明特效，AI 重畫對不準又沒加分）。
+ * blush、overlay_*（半透明特效，AI 重畫對不準又沒加分）；畫風用不到的換成透明圖（blankLayers）。
  *
  * 依素材清單（gen-placeholders --out 的 index.json）產生工作清單，順序就是生成順序：
  * 先畫的會被後面的拿去當設計參考（同一套衣服三種體型、前後髮、小精靈各表情）。
+ * style：畫風代號，有 STYLE_SETS 的就用它的描述。
  */
-export function buildJobs(index) {
+export function buildJobs(index, style) {
+  const set = STYLE_SETS[style] ?? {};
   const byName = new Map(index.map((a) => [a.name, a]));
   const jobs = [];
   const add = (name, group, spec) => {
@@ -160,16 +202,20 @@ export function buildJobs(index) {
       kind: 'layer',
       deps: [],
       harmonize: false,
-      // 頭髮、五官、頭飾、小精靈可以改成道地的二次元造型（範圍大致不變）；臉型、衣服要貼合身體，形狀不改
+      // 頭髮、五官、頭飾、小精靈可以改成畫風本來的造型（範圍大致不變）；臉型、衣服要貼合身體，形狀不改
       refine: REFINE.test(name),
+      refineHint: set.refineHint ?? REFINE_HINT,
       ...spec,
     });
   };
 
   for (const [name, shape] of Object.entries(FACE)) {
     add(name, 'avatar', {
-      desc: `the bare head only: ${shape} with ears and a tiny anime nose, skin with soft cel shading`,
-      exclude: 'no eyes, no eyebrows, no mouth, no blush, no hair, no neck, no body',
+      desc: set.face
+        ? set.face(shape)
+        : `the bare head only: ${shape} with ears and a tiny anime nose, skin with soft cel shading`,
+      exclude:
+        set.faceExclude ?? 'no eyes, no eyebrows, no mouth, no blush, no hair, no neck, no body',
       skinSource: name === 'face_1',
       harmonize: name !== 'face_1',
       ...(name !== 'face_1' && {
@@ -183,9 +229,10 @@ export function buildJobs(index) {
   for (const base of ['normal', 'chubby', 'round']) {
     for (const n of [1, 2, 3, 4, 5]) {
       add(`outfit_${n}_${base}`, 'avatar', {
-        desc: `the whole body below the head (${BUILD[base]}): neck, ${OUTFIT[n]}, arms and hands, legs and shoes`,
+        desc: `the whole body below the head (${BUILD[base]}): neck, ${set.outfit?.[n] ?? OUTFIT[n]}, arms and hands, legs and shoes`,
         exclude: 'no head, no face, no hair — everything above the neck stays empty background',
         harmonize: true,
+        ...(set.outfitKey?.[n] && { key: set.outfitKey[n] }),
         ...(base !== 'normal' && {
           deps: [`outfit_${n}_normal`],
           designNote:
@@ -195,21 +242,24 @@ export function buildJobs(index) {
     }
   }
 
+  // 五官保留 AI 畫的大小和位置（keepSize）：畫風的五官可能比占位圖小（點點眼）或大，不撐成占位圖的外框
   const feature = (table, what) => {
     for (const [name, desc] of Object.entries(table)) {
       add(name, 'avatar', {
         desc: `${what}: ${desc}`,
         exclude: 'no face, no skin, no other facial features',
         extra: 'Keep both sides at the same height and spacing as in the layout guide.',
+        keepSize: true,
       });
     }
   };
-  feature(EYES, 'a pair of eyes only');
+  feature({ ...EYES, ...set.eyes }, 'a pair of eyes only');
   feature(BROWS, 'a pair of eyebrows only');
   for (const [name, desc] of Object.entries(MOUTH)) {
     add(name, 'avatar', {
       desc: `a mouth only: ${desc}`,
       exclude: 'no face, no skin, no other facial features',
+      keepSize: true,
     });
   }
 
@@ -288,9 +338,11 @@ export function layerTask(job, keyName, keyHex) {
     `Redraw ONLY this layer: ${job.desc}.`,
     'Rules:',
     '1. Match the style reference exactly: line color and weight, shading, color palette, level of detail.',
-    job.refine
-      ? '2. Keep the same position and overall size as the layout guide so it stacks with the other layers of the rig; you may refine the shape into natural anime forms in the target style (e.g. hair clumps and strands, anime eye shapes) but stay within roughly the same area. Do not crop, zoom, rotate or move it.'
-      : '2. Keep exactly the same position, size, silhouette and proportions as the layout guide so it stacks perfectly with the other layers of the rig. Do not crop, zoom, rotate or move it.',
+    job.keepSize
+      ? '2. Center it exactly where the layout guide has it (same position, same spacing between left and right) so it stacks with the other layers of the rig. Its size and shape follow the style reference — it may be smaller or bigger than the placeholder. Do not crop, zoom or rotate the picture.'
+      : job.refine
+        ? `2. Keep the same position and overall size as the layout guide so it stacks with the other layers of the rig; you may refine the shape into ${job.refineHint} but stay within roughly the same area. Do not crop, zoom, rotate or move it.`
+        : '2. Keep exactly the same position, size, silhouette and proportions as the layout guide so it stacks perfectly with the other layers of the rig. Do not crop, zoom, rotate or move it.',
     `3. Draw nothing else${job.exclude ? ` (${job.exclude})` : ''}.`,
     `4. Everything outside the drawing must be perfectly flat pure ${keyName} (${keyHex}) — no gradient, no shadow, no texture, no border, no ground. Never use ${keyName} or similar colors inside the drawing.`,
     '5. No text, no watermark, no signature.',

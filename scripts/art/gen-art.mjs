@@ -32,6 +32,7 @@ import {
   PREVIEW_AVATARS,
   SAMPLE_AVATAR,
   STYLES,
+  blankLayers,
   buildJobs,
   layerTask,
   styleTask,
@@ -267,7 +268,11 @@ function fitContain(buf, W, H, background) {
 // ---------------------------------------------------------------------------
 // 後製：正規化 → 去背 → 去雜點 → 對位 → 膚色 → 頭髮拆層
 // native：外部 AI 畫的圖（不知道長寬比、東西畫在哪、背景是不是螢幕色）→ 照原比例處理、自動判斷背景
+// 對位：五官（keepSize）保留 AI 畫的大小和位置；其他圖層照占位圖的外框對齊（要貼合身體、互相疊得起來）
 // ---------------------------------------------------------------------------
+/** 五官中心離占位圖超過這麼多（畫布 px；頭寬約 385 px 的 5%）就要重畫 */
+const MAX_SHIFT = 20;
+
 function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget, native = false }) {
   let workW = job.w;
   let workH = job.h;
@@ -294,24 +299,35 @@ function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget, nati
   let floodBg = null;
   if (!im.hasTransparentBorder(img)) {
     const bg = native ? im.borderColor(img) : null;
-    if (bg && im.colorDistance(bg, im.KEYS[keyName]) > 90) {
+    // 邊框是哪個螢幕色就用哪個去背：模型常自己換（衣服是綠的就改用洋紅底）。
+    // 淹水只從邊框往內，被手腳圍住的底色淹不到，所以只留給白底這種一般底色。
+    const used = bg ? im.keyNear(bg) : keyName;
+    if (used) {
+      img = im.chromaKey(img, used);
+      background = used === keyName ? used : `${used}（工作包指定 ${keyName}）`;
+    } else {
       floodBg = bg;
-      // 沒照指示用螢幕色（常見：白底）→ 從邊框淹水去背
       img = im.floodKey(img, bg);
       background = `flood rgb(${bg.join(',')})`;
-    } else {
-      img = im.chromaKey(img, keyName);
-      background = keyName;
     }
   }
   const { removed } = im.removeSpecks(img);
   const got = im.bbox(img, ALIGN_ALPHA);
   if (!got) throw new Error('去背後什麼都沒有（模型可能沒用螢幕色背景）');
-  const aligned = im.decode(im.placeBox(im.encode(img), workW, workH, got, job.w, job.h, refBox));
+  // 五官照構圖參考的取景（頭部放大的那一塊）直接縮回畫布：點點眼、小嘴巴這種跟占位圖大小不同的畫風
+  // 才不會被撐成占位圖的外框。圖的長寬比跟構圖參考不同（不知道 AI 怎麼縮放的）→ 退回外框對位。
+  const sameFrame = Math.abs(Math.log(workW / workH / (job.w / job.h))) < 0.02;
+  const keep = Boolean(job.keepSize) && sameFrame;
+  const view = isHeadJob(job) ? headZoom() : { x: 0, y: 0, w: job.w, h: job.h };
+  const dst = keep ? im.mapBox(got, workW, workH, view) : refBox;
+  const aligned = im.decode(im.placeBox(im.encode(img), workW, workH, got, job.w, job.h, dst));
   // 白底淹不到的「底色洞」：對位後用參考剪影清掉
   if (floodBg) im.clearBackgroundOutside(aligned, refImg, floodBg);
   const score = im.iou(aligned, refImg);
-  const distortion = Math.abs(Math.log(refBox.w / got.w / (refBox.h / got.h)));
+  const center = (b) => [b.x + b.w / 2, b.y + b.h / 2];
+  const [dx, dy] = center(dst).map((v, i) => v - center(refBox)[i]);
+  const shift = keep ? Math.hypot(dx, dy) : null;
+  const distortion = keep ? 0 : Math.abs(Math.log(refBox.w / got.w / (refBox.h / got.h)));
   if (job.harmonize && skinTarget) {
     const own = im.sampleColorAt(aligned, refImg, SKIN);
     if (own) im.shiftColor(aligned, own, skinTarget);
@@ -324,7 +340,31 @@ function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget, nati
   } else {
     files[job.name] = aligned;
   }
-  return { files, score, distortion, removed, background };
+  return { files, score, keep, shift, distortion, removed, background };
+}
+
+/** 收回結果要不要重畫；API 生成用嚴格一點的門檻 */
+function flagsFor(job, r, { iou, iouRefine, distortion }) {
+  const flags = [];
+  if (job.keepSize && !r.keep) flags.push('長寬比跟構圖參考不同（五官被撐成占位圖大小）');
+  if (r.keep) {
+    if (r.shift > MAX_SHIFT) flags.push(`位置偏了 ${Math.round(r.shift)} px`);
+  } else if (r.score < (job.refine ? iouRefine : iou)) {
+    flags.push('對位差（多畫了東西或形狀差太多）');
+  }
+  if (r.distortion > distortion) flags.push('比例跑掉');
+  return flags;
+}
+
+/** 對位品質：五官看中心偏移，其他看跟占位圖的重疊（IoU） */
+const measure = (r) => (r.keep ? `偏移 ${r.shift.toFixed(1)} px` : `IoU ${r.score.toFixed(3)}`);
+
+/** 這個畫風用不到的占位圖層換成透明圖（例：繪本風的臉自帶腮紅 → blush），預覽和套用才一致 */
+function writeBlanks(style, out) {
+  for (const name of blankLayers(style)) {
+    const a = INDEX.find((x) => x.name === name);
+    if (a) writePng(path.join(out, a.dir, `${name}.png`), im.encode(im.blank(a.w, a.h)));
+  }
 }
 
 async function runPool(items, n, fn) {
@@ -350,13 +390,18 @@ function styleImage(style) {
   return die(`找不到畫風樣張 ${path.relative(process.cwd(), file)}：先跑 npm run art -- style`);
 }
 
-function selectJobs() {
+function selectJobs(style) {
   const groups = args.group ? String(args.group).split(',') : DEFAULT_GROUPS;
   for (const g of groups)
     if (!GROUPS.includes(g)) die(`不認得的 --group ${g}（${GROUPS.join('／')}）`);
   const only = args.only ? new RegExp(String(args.only)) : null;
-  return buildJobs(INDEX).filter((j) => groups.includes(j.group) && (!only || only.test(j.name)));
+  return buildJobs(INDEX, style).filter(
+    (j) => groups.includes(j.group) && (!only || only.test(j.name)),
+  );
 }
+
+/** 去背用的螢幕色：畫風可以指定（例：綠色衣服要用洋紅底），不然挑離占位圖所有顏色最遠的 */
+const keyFor = (job) => job.key ?? im.pickKey(im.decode(im.compose(job.w, job.h, jobPieces(job))));
 
 async function layersCmd() {
   const style = args.style ? String(args.style) : DRY ? 'A' : die('請加 --style（例：--style A）');
@@ -364,7 +409,7 @@ async function layersCmd() {
   const model = await pickModel(provider, args.model);
   const styleBuf = styleImage(style);
   const out = path.join(WORK, 'out', style);
-  const jobs = selectJobs();
+  const jobs = selectJobs(style);
   const concurrency = Number(args.concurrency ?? 2);
   const metaFile = path.join(out, 'meta.json');
   const meta = readJson(metaFile, {});
@@ -386,9 +431,7 @@ async function layersCmd() {
     const infoFile = path.join(out, 'raw', `${job.name}.json`);
     let info = readJson(infoFile, null);
     const cached = !args.force && info && fs.existsSync(rawFile);
-    const keyName = cached
-      ? info.keyName
-      : im.pickKey(im.decode(im.compose(job.w, job.h, jobPieces(job))));
+    const keyName = cached ? info.keyName : keyFor(job);
     const { refImg, refBox } = refFor(job, keyName);
     let raw;
     if (cached) {
@@ -474,13 +517,9 @@ async function layersCmd() {
     const tag = `[${String(i + 1).padStart(2)}/${jobs.length}] ${job.name}`;
     try {
       const r = await p;
-      const flags = [];
-      if (r.score < (job.refine ? 0.65 : 0.85)) flags.push('對位差');
-      if (r.distortion > 0.15) flags.push('比例跑掉');
-      report.push({ name: job.name, score: r.score, flags });
-      console.log(
-        `${tag}  IoU ${r.score.toFixed(3)}${flags.length ? `  ⚠️ ${flags.join('、')}` : ''}`,
-      );
+      const flags = flagsFor(job, r, { iou: 0.85, iouRefine: 0.65, distortion: 0.15 });
+      report.push({ name: job.name, score: r.score, keep: r.keep, shift: r.shift, flags });
+      console.log(`${tag}  ${measure(r)}${flags.length ? `  ⚠️ ${flags.join('、')}` : ''}`);
     } catch (e) {
       report.push({ name: job.name, error: e.message });
       console.log(`${tag}  ✖ ${e.message}`);
@@ -490,6 +529,7 @@ async function layersCmd() {
   });
 
   writeJson(metaFile, { ...meta, style, provider, model, updatedAt: new Date().toISOString() });
+  writeBlanks(style, out);
   makePreview(style);
 
   const bad = report.filter((r) => r.error || r.flags?.length);
@@ -503,11 +543,16 @@ async function layersCmd() {
   }
   console.log(`預覽：${path.relative(process.cwd(), path.join(out, 'preview.png'))}`);
   if (DRY) {
-    // 門檻同正式圖層（0.85）：4 頭身的五官小，細線（嘴巴）縮小再放大後 IoU 本來就只有 0.88 左右
-    const scores = report.filter((r) => r.score != null).map((r) => r.score);
+    // 外框對位的圖層：門檻同正式圖層（0.85）。
+    // 五官保留「模型畫的」大小和位置，假模型故意加的縮小 6%＋偏移不會被修掉 → 改看中心偏移（≤ MAX_SHIFT）
+    const scores = report.filter((r) => r.score != null && !r.keep).map((r) => r.score);
+    const shifts = report.filter((r) => r.keep).map((r) => r.shift);
     const min = Math.min(...scores);
-    console.log(`dry 驗證：最低 IoU ${min.toFixed(3)}（≥ 0.85 代表去背＋對位流程正常）`);
-    if (min < 0.85 || bad.some((b) => b.error)) process.exitCode = 1;
+    const maxShift = shifts.length ? Math.max(...shifts) : 0;
+    console.log(
+      `dry 驗證：最低 IoU ${min.toFixed(3)}（≥ 0.85）、五官最大偏移 ${maxShift.toFixed(1)} px（≤ ${MAX_SHIFT}）→ 都達標代表去背＋對位流程正常`,
+    );
+    if (min < 0.85 || maxShift > MAX_SHIFT || bad.some((b) => b.error)) process.exitCode = 1;
   }
 }
 
@@ -636,6 +681,10 @@ function applyCmd() {
   for (const dir of fs.readdirSync(out)) {
     const src = path.join(out, dir);
     if (['raw', 'inputs'].includes(dir) || !fs.statSync(src).isDirectory()) continue;
+    if (!fs.existsSync(path.resolve('assets', dir))) {
+      console.log(`  略過 ${dir}/（assets 裡沒有這個資料夾，例如外部 AI 自己放的試作）`);
+      continue;
+    }
     for (const f of fs.readdirSync(src).filter((x) => x.endsWith('.png'))) {
       if (only && !only.test(f.slice(0, -4))) continue;
       const dest = path.resolve('assets', dir, f);
@@ -743,8 +792,8 @@ function exportLayers() {
   const dir = path.join(HANDOFF, style);
   fs.mkdirSync(path.join(dir, 'outputs'), { recursive: true });
   fs.copyFileSync(styleFile, path.join(dir, 'style.png'));
-  const entries = selectJobs().map((job, i) => {
-    const keyName = im.pickKey(im.decode(im.compose(job.w, job.h, jobPieces(job))));
+  const entries = selectJobs(style).map((job, i) => {
+    const keyName = keyFor(job);
     const frame = frameFor(job.w, job.h, 'gemini');
     writePng(path.join(dir, 'guides', `${job.name}.png`), guideFor(job, keyName, frame));
     const attach = [
@@ -853,7 +902,7 @@ function importLayers() {
   const out = path.join(WORK, 'out', style);
   const metaFile = path.join(out, 'meta.json');
   const meta = readJson(metaFile, {});
-  const byName = new Map(buildJobs(INDEX).map((j) => [j.name, j]));
+  const byName = new Map(buildJobs(INDEX, style).map((j) => [j.name, j]));
   const only = args.only ? new RegExp(String(args.only)) : null;
   // face_1 先做：它的膚色是其他圖層的基準
   const entries = handoff.jobs
@@ -887,12 +936,10 @@ function importLayers() {
         skinTarget = im.sampleColorAt(r.files[job.name], refImg, SKIN) ?? skinTarget;
         meta.skinTarget = skinTarget;
       }
-      const flags = [];
-      if (r.score < (job.refine ? 0.6 : 0.8)) flags.push('對位差（多畫了東西或形狀差太多）');
-      if (r.distortion > 0.2) flags.push('比例跑掉');
+      const flags = flagsFor(job, r, { iou: 0.8, iouRefine: 0.6, distortion: 0.2 });
       report.push({ name: e.name, score: r.score, flags });
       console.log(
-        `${tag}  IoU ${r.score.toFixed(3)}  背景：${r.background}${flags.length ? `  ⚠️ ${flags.join('、')}` : ''}`,
+        `${tag}  ${measure(r)}  背景：${r.background}${flags.length ? `  ⚠️ ${flags.join('、')}` : ''}`,
       );
     } catch (err) {
       report.push({ name: e.name, error: err.message });
@@ -901,6 +948,7 @@ function importLayers() {
   });
   if (!report.length) die(`outputs/ 裡還沒有圖：照 ${rel(path.join(dir, 'JOBS.md'))} 畫`);
   writeJson(metaFile, { ...meta, style, provider: 'handoff', updatedAt: new Date().toISOString() });
+  writeBlanks(style, out);
   makePreview(style);
   const bad = report.filter((r) => r.error || r.flags?.length);
   console.log(

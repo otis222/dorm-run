@@ -265,6 +265,13 @@ export function placeBox(buf, srcW, srcH, srcBox, W, H, dstBox, pad = 4) {
   return compose(W, H, [{ buf, srcW, srcH, crop: s, ...d }]);
 }
 
+/** 工作圖（srcW×srcH，畫的是畫布上 view 這一塊）裡的 box → 畫布座標（保留原本的大小比例） */
+export function mapBox(box, srcW, srcH, view) {
+  const sx = view.w / srcW;
+  const sy = view.h / srcH;
+  return { x: view.x + box.x * sx, y: view.y + box.y * sy, w: box.w * sx, h: box.h * sy };
+}
+
 /** 兩張同尺寸圖的不透明區域 IoU（對位品質） */
 export function iou(a, b, thr = 128) {
   let inter = 0;
@@ -381,6 +388,15 @@ export function addNoise(img, amount, seed = 1) {
 /** 兩個顏色的距離（Chebyshev，0–255） */
 export const colorDistance = (a, b) =>
   Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
+
+/**
+ * 這個底色是哪個螢幕色（綠／洋紅）；都不像 → null（白底之類的一般底色）。
+ * 模型常自己換螢幕色（例：衣服是綠的就改用洋紅底），收回時要照實際用的那個去背。
+ */
+export function keyNear(rgb, tol = 90) {
+  if (!rgb) return null;
+  return Object.keys(KEYS).find((k) => colorDistance(rgb, KEYS[k]) <= tol) ?? null;
+}
 
 /** 背景色：邊框（不透明）像素的中位數；邊框幾乎都透明 → null */
 export function borderColor(img) {
