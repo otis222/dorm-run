@@ -24,10 +24,11 @@ const MANIFEST = path.join(ROOT, 'placeholders.manifest.json');
 // 小工具：SVG 字串積木
 // ---------------------------------------------------------------------------
 const INK = '#3A2E2B';
-const OUT = 9; // 描邊粗細（1024 畫布；畫面上約 2px）
+let OUT = 9; // 描邊粗細（1024 畫布）：小精靈、蘋果、動作卡、餐點 9；角色與台座在下面改成 6（二次元細線）
 
 const SKIN = '#FFE1C8';
 const SKIN_SHADE = '#F6C9A9';
+const SKIN_CEL = '#F2B99A'; // 皮膚的賽璐璐陰影
 const BLUSH = '#F4A9A0';
 const SHIRT = '#A9D6EE';
 const SHORTS = '#F08A5D';
@@ -87,6 +88,23 @@ function capsule(segments, width, fill, w = OUT) {
   );
 }
 
+let shadeId = 0;
+/**
+ * 賽璐璐陰影：形狀減掉「往光源方向平移」的自己 → 背光側一條陰影帶（光從左上來）。
+ * dx、dy＝陰影帶寬；頭髮用半透明深色，App 換髮色後一樣看得到
+ */
+function shade(shapes, { dx = 22, dy = 10, color = INK, opacity = 0.13 } = {}) {
+  const id = `sh${shadeId++}`;
+  return (
+    `<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="-200" y="-200" width="2400" height="2400">` +
+    `<g fill="#fff" stroke="none">${shapes}</g>` +
+    `<g fill="#000" stroke="none" transform="translate(${-dx} ${-dy})">${shapes}</g></mask></defs>` +
+    `<g mask="url(#${id})" fill="${color}" opacity="${opacity}" stroke="none">${shapes}</g>`
+  );
+}
+/** 貼紙＋背光側陰影 */
+const shaded = (shapes, fill, opts) => sticker(shapes, fill) + shade(shapes, opts);
+
 /** 四角星（亮晶晶） */
 const sparkle = (cx, cy, s) =>
   `M ${cx} ${cy - s} Q ${cx} ${cy} ${cx + s} ${cy} Q ${cx} ${cy} ${cx} ${cy + s} Q ${cx} ${cy} ${cx - s} ${cy} Q ${cx} ${cy} ${cx} ${cy - s} Z`;
@@ -112,6 +130,7 @@ const AW = 1024;
 const AH = 1536;
 const assets = []; // { dir, name, w, h, body }
 const add = (dir, name, w, h, body) => assets.push({ dir, name, w, h, body });
+OUT = 6; // 二次元：細線（角色、台座）
 
 /** 頭身：改這個數字，頭部圖層會整組縮放、身體關節重新排；頭像裁切區跟著寫進 assetMap.ts */
 const HEADS = 4;
@@ -349,13 +368,13 @@ function shoes(b) {
 
 const NECK =
   sticker(R(482, CHIN_Y - 80, 60, J.shoulder - CHIN_Y + 110, 26), SKIN) +
-  line(`M 488 ${CHIN_Y + 4} Q 512 ${CHIN_Y + 18} 536 ${CHIN_Y + 4}`, 6, SKIN_SHADE);
+  P(`M 482 ${CHIN_Y - 6} Q 512 ${CHIN_Y + 34} 542 ${CHIN_Y - 6} Z`, `fill="${SKIN_CEL}"`); // 下巴的影子
 
 // 身體圖層：只有皮膚＋內搭（白色背心、短褲）＋鞋子；手臂畫在衣服圖層裡（袖子長短跟衣服走）
 const BODY_SVG = {};
 for (const [base, b] of Object.entries(BODY)) {
   BODY_SVG[base] =
-    sticker(legShapes(b), SKIN) +
+    shaded(legShapes(b), SKIN, { dx: 14, dy: 0, color: SKIN_CEL, opacity: 0.8 }) +
     shoes(b) +
     sticker(P(shortsPath(b, J.crotch + 40, 12)), '#EDE4DE') +
     sticker(P(torsoPath(b)), WHITE) +
@@ -388,8 +407,7 @@ for (const [n, o] of Object.entries(OUTFITS)) {
     // 下身
     if (o.legs === 'long') {
       bottom +=
-        sticker(P(pantsPath(b)), o.bottom) +
-        line(`M 512 ${J.crotch - 80} L 512 ${J.crotch - 4}`, 7);
+        shaded(P(pantsPath(b)), o.bottom) + line(`M 512 ${J.crotch - 80} L 512 ${J.crotch - 4}`, 7);
       if (o.deco === 'pajama') {
         for (const [x, y] of [
           [lc - 8, J.crotch + 90],
@@ -403,7 +421,7 @@ for (const [n, o] of Object.entries(OUTFITS)) {
       }
     } else if (o.legs === 'skirt') {
       const s = skirt(b);
-      bottom += sticker(P(s.d), o.bottom);
+      bottom += shaded(P(s.d), o.bottom);
       for (const t of [0.25, 0.5, 0.75]) {
         const x0 = 512 - s.tw + 2 * s.tw * t;
         const x1 = 512 - s.hw + 2 * s.hw * t;
@@ -414,12 +432,12 @@ for (const [n, o] of Object.entries(OUTFITS)) {
       const bib =
         o.deco === 'overalls' ? R(512 - bw / 2, J.chest - 6, bw, J.waist + 70 - J.chest, 22) : '';
       bottom +=
-        sticker(P(shortsPath(b, J.crotch + 84)) + bib, o.bottom) +
+        shaded(P(shortsPath(b, J.crotch + 84)) + bib, o.bottom) +
         line(`M 512 ${J.crotch - 70} L 512 ${J.crotch - 4}`, 7);
     }
 
     // 上身（吊帶褲整件蓋在 T 恤外面）
-    const top = sticker(P(torsoPath(b)), o.top);
+    const top = shaded(P(torsoPath(b)), o.top, { dx: 26, dy: 14 });
     svgBody += o.deco === 'overalls' ? top + bottom : bottom + top;
     if (o.deco === 'star') {
       svgBody += sticker(P(star(568, J.chest + 26, 28)), BUTTER, 6);
@@ -538,142 +556,223 @@ const addHead = (name, body) =>
 OUTLINE_K = 1 / HEAD_S;
 LINE_K = 1 / Math.sqrt(HEAD_S);
 
-// --- 臉型（同膚色、不同臉形）：圓臉、鵝蛋臉、方圓臉 ---
+// --- 臉型（二次元：臉頰圓、下巴微尖；同膚色）：圓臉、鵝蛋臉、方圓臉 ---
 const FACE = {
-  face_1: E(512, 385, 252, 248),
+  face_1: P(
+    'M 512 136 C 660 136 764 236 764 380 C 764 468 728 536 664 590 C 618 628 560 642 512 642 C 464 642 406 628 360 590 C 296 536 260 468 260 380 C 260 236 364 136 512 136 Z',
+  ),
   face_2: P(
-    'M 512 132 C 690 132 768 248 768 382 C 768 536 650 640 512 640 C 374 640 256 536 256 382 C 256 248 334 132 512 132 Z',
+    'M 512 132 C 654 132 758 232 758 382 C 758 470 712 544 640 600 C 588 638 548 650 512 652 C 476 650 436 638 384 600 C 312 544 266 470 266 382 C 266 232 370 132 512 132 Z',
   ),
   face_3: P(
-    'M 512 140 C 696 140 770 214 770 366 C 770 520 696 628 512 628 C 328 628 254 520 254 366 C 254 214 328 140 512 140 Z',
+    'M 512 138 C 668 138 770 228 770 372 C 770 470 746 546 682 596 C 630 632 568 640 512 640 C 456 640 394 632 342 596 C 278 546 254 470 254 372 C 254 228 356 138 512 138 Z',
   ),
 };
 for (const [name, shape] of Object.entries(FACE)) {
-  const ears = C(270, 412, 46) + C(754, 412, 46);
+  const ears = E(268, 428, 28, 40) + E(756, 428, 28, 40);
   addHead(
     name,
     sticker(ears + shape, SKIN) +
-      E(270, 414, 20, 26, `fill="${SKIN_SHADE}"`) +
-      E(754, 414, 20, 26, `fill="${SKIN_SHADE}"`),
+      shade(shape, { dx: 20, dy: 14, color: SKIN_CEL, opacity: 0.6 }) +
+      E(270, 432, 12, 22, `fill="${SKIN_SHADE}"`) +
+      E(754, 432, 12, 22, `fill="${SKIN_SHADE}"`) +
+      line('M 518 528 Q 515 540 507 546', 5, '#D99A80'), // 小鼻子
   );
 }
 
-// --- 膨脹臉頰：臉的輪廓往外鼓 ---
+// --- 膨脹臉頰：兩頰往外鼓（中間不蓋，鼻子才看得到） ---
 addHead(
   'cheeks_puff',
-  sticker(E(300, 500, 106, 92) + E(724, 500, 106, 92), SKIN) +
-    E(512, 470, 250, 150, `fill="${SKIN}"`) +
-    E(300, 508, 48, 26, `fill="${BLUSH}" opacity="0.6"`) +
-    E(724, 508, 48, 26, `fill="${BLUSH}" opacity="0.6"`),
+  sticker(E(300, 528, 98, 86) + E(724, 528, 98, 86), SKIN) +
+    E(334, 528, 72, 80, `fill="${SKIN}"`) +
+    E(690, 528, 72, 80, `fill="${SKIN}"`) +
+    E(318, 548, 46, 18, `fill="${BLUSH}" opacity="0.6"`) +
+    E(706, 548, 46, 18, `fill="${BLUSH}" opacity="0.6"`),
 );
 
-// --- 五官（二次元大眼：眼睛 y≈432、眉毛 y≈334、嘴巴 y≈540） ---
-const EYE_Y = 432;
-const EYES_X = [410, 614];
+// --- 五官（二次元大眼：眼睛 y≈452、眉毛 y≈364、嘴巴 y≈568） ---
+const EYE_Y = 460;
+const EYES_X = [402, 622];
+const EYE_K = 1.15; // 眼睛大小（相對原稿）
+let eyeId = 0;
 
-/** 二次元大眼：虹膜（上深下淺）＋瞳孔＋兩個高光＋粗的上眼線（外眼角上揚） */
-function animeEye(x, { rx, ry, iris, light, lashes = false, shine = false }) {
-  const o = x < 512 ? -1 : 1; // 外眼角的方向
-  const lid = `M ${x - o * (rx + 4)} ${EYE_Y - ry * 0.2} Q ${x - o * rx * 0.2} ${EYE_Y - ry - 26} ${x + o * (rx + 16)} ${EYE_Y - ry * 0.45}`;
-  const lash = lashes
-    ? line(
-        `M ${x + o * (rx + 12)} ${EYE_Y - ry * 0.5} L ${x + o * (rx + 34)} ${EYE_Y - ry * 0.8}`,
-        8,
-      ) +
-      line(
-        `M ${x + o * (rx + 6)} ${EYE_Y - ry * 0.14} L ${x + o * (rx + 30)} ${EYE_Y - ry * 0.3}`,
-        7,
-      )
-    : '';
+/** 二次元大眼：眼白＋漸層虹膜＋瞳孔＋上眼皮陰影＋兩個高光（兩眼同一側）＋粗上眼線（外眼角上翹）＋睫毛 */
+function animeEye(x, { iris, light, rim, rx = 36, ry = 50, lashes = 2, shine = false }) {
+  const o = x < 512 ? -1 : 1; // 外眼角方向
+  const k = EYE_K;
+  /** 相對眼睛中心的點（dx 往外眼角為正） */
+  const p = (dx, dy) => `${x + o * dx * k} ${EYE_Y + dy * k}`;
+  const id = `eye${eyeId++}`;
+  const ix = x + o * 3 * k;
+  const iy = EYE_Y + 8 * k;
+  // 眼睛輪廓（眼白）：上緣跟著上眼線、下緣圓弧
+  const shape = `M ${p(-46, -2)} Q ${p(-8, -66)} ${p(52, -22)} Q ${p(52, 40)} ${p(10, 58)} Q ${p(-36, 52)} ${p(-46, -2)} Z`;
+  const lid = `M ${p(-48, 2)} Q ${p(-10, -72)} ${p(54, -26)} L ${p(70, -42)} L ${p(60, -12)} Q ${p(-8, -56)} ${p(-44, -1)} Z`;
+  const lashPaths = [
+    `M ${p(50, -18)} L ${p(74, -22)} L ${p(56, -8)} Z`,
+    `M ${p(52, -4)} L ${p(70, 2)} L ${p(52, 8)} Z`,
+    `M ${p(30, -46)} L ${p(40, -64)} L ${p(42, -40)} Z`,
+  ].slice(0, lashes);
   return (
-    E(x, EYE_Y, rx, ry, `fill="${iris}" stroke="${INK}" stroke-width="${sw(5 * LINE_K)}"`) +
-    E(x, EYE_Y + ry * 0.4, rx * 0.7, ry * 0.4, `fill="${light}"`) +
-    E(x, EYE_Y + ry * 0.06, rx * 0.42, ry * 0.5, `fill="${INK}"`) +
-    C(x - o * rx * 0.32, EYE_Y - ry * 0.36, rx * 0.3, `fill="${WHITE}"`) +
-    C(x + o * rx * 0.34, EYE_Y + ry * 0.4, rx * 0.12, `fill="${WHITE}"`) +
-    (shine ? sticker(P(sparkle(x + o * rx * 0.2, EYE_Y + ry * 0.05, rx * 0.24)), WHITE, 3) : '') +
-    line(lid, 13) +
-    lash
+    `<defs><clipPath id="${id}c"><path d="${shape}"/></clipPath>` +
+    `<linearGradient id="${id}g" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="${rim}"/><stop offset="0.45" stop-color="${iris}"/><stop offset="1" stop-color="${light}"/></linearGradient></defs>` +
+    P(shape, `fill="${WHITE}"`) +
+    `<g clip-path="url(#${id}c)">` +
+    E(
+      ix,
+      iy,
+      rx * k,
+      ry * k,
+      `fill="url(#${id}g)" stroke="${rim}" stroke-width="${sw(4 * LINE_K)}"`,
+    ) +
+    E(ix, iy - 2 * k, rx * k * 0.4, ry * k * 0.48, `fill="${rim}"`) +
+    P(
+      `M ${x - 90} ${EYE_Y - 90} L ${x + 90} ${EYE_Y - 90} L ${x + 90} ${EYE_Y - 28 * k} Q ${x} ${EYE_Y - 5 * k} ${x - 90} ${EYE_Y - 28 * k} Z`,
+      `fill="${INK}" opacity="0.3"`,
+    ) +
+    E(ix - 13 * k, iy - 17 * k, rx * k * 0.36, ry * k * 0.3, `fill="${WHITE}"`) +
+    C(ix + 13 * k, iy + 25 * k, rx * k * 0.15, `fill="${WHITE}"`) +
+    (shine ? P(sparkle(ix + 12 * k, iy - 2 * k, 10 * k), `fill="${WHITE}"`) : '') +
+    `</g>` +
+    P(lid, `fill="${INK}"`) +
+    lashPaths.map((d) => P(d, `fill="${INK}"`)).join('') +
+    line(`M ${p(6, 58)} Q ${p(36, 54)} ${p(50, 30)}`, 4, '#7A5546') +
+    line(`M ${p(-24, -70)} Q ${p(14, -86)} ${p(50, -60)}`, 3, INK, 'opacity="0.5"')
   );
 }
 
 const eyeDraw = {
-  // 棕色圓眼
-  eyes_1: (x) => animeEye(x, { rx: 40, ry: 50, iris: '#6B4A3A', light: '#B8865F' }),
-  // 藍色亮晶晶大眼
-  eyes_2: (x) => animeEye(x, { rx: 46, ry: 58, iris: '#3F6AA6', light: '#8DB6E6', shine: true }),
+  // 棕色
+  eyes_1: (x) => animeEye(x, { iris: '#8A5A3C', light: '#D9A877', rim: '#4A2C20', rx: 34, ry: 48 }),
+  // 藍色亮晶晶
+  eyes_2: (x) =>
+    animeEye(x, {
+      iris: '#2E62B0',
+      light: '#94CBF5',
+      rim: '#1C3768',
+      rx: 37,
+      ry: 51,
+      shine: true,
+    }),
   // 笑瞇瞇（^ ^）
-  eyes_3: (x) => line(`M ${x - 46} ${EYE_Y + 14} Q ${x} ${EYE_Y - 38} ${x + 46} ${EYE_Y + 14}`, 14),
-  // 紫色、外眼角有睫毛
-  eyes_4: (x) => animeEye(x, { rx: 40, ry: 48, iris: '#7A5A8C', light: '#BFA2D2', lashes: true }),
+  eyes_3: (x) => {
+    const o = x < 512 ? -1 : 1;
+    return (
+      line(`M ${x - 54} ${EYE_Y + 16} Q ${x} ${EYE_Y - 46} ${x + 54} ${EYE_Y + 16}`, 11) +
+      P(
+        `M ${x + o * 40} ${EYE_Y + 2} L ${x + o * 62} ${EYE_Y - 6} L ${x + o * 46} ${EYE_Y + 12} Z`,
+        `fill="${INK}"`,
+      )
+    );
+  },
+  // 紫色、睫毛多
+  eyes_4: (x) =>
+    animeEye(x, {
+      iris: '#7550A8',
+      light: '#CDB2EE',
+      rim: '#3E2A5E',
+      rx: 34,
+      ry: 48,
+      lashes: 3,
+    }),
 };
 for (const [name, draw] of Object.entries(eyeDraw)) addHead(name, EYES_X.map(draw).join(''));
 
 // 閉眼（眨眼用）：只有閉眼弧線與睫毛；眨眼時 App 會把張開的眼睛淡出，不用膚色補丁
-// （AI 重畫後臉的膚色、陰影各不同，補丁一定對不上）
 addHead(
   'eyes_closed',
   EYES_X.map((x) => {
     const o = x < 512 ? -1 : 1;
     return (
-      line(`M ${x - 46} ${EYE_Y + 4} Q ${x} ${EYE_Y + 36} ${x + 46} ${EYE_Y + 4}`, 12) +
-      line(`M ${x + o * 44} ${EYE_Y + 6} L ${x + o * 60} ${EYE_Y - 8}`, 7)
+      line(
+        `M ${x - o * 52} ${EYE_Y + 6} Q ${x + o * 2} ${EYE_Y + 38} ${x + o * 60} ${EYE_Y + 8}`,
+        10,
+      ) +
+      P(
+        `M ${x + o * 46} ${EYE_Y + 6} L ${x + o * 68} ${EYE_Y + 2} L ${x + o * 52} ${EYE_Y + 16} Z`,
+        `fill="${INK}"`,
+      ) +
+      line(`M ${x + o * 26} ${EYE_Y + 22} L ${x + o * 30} ${EYE_Y + 36}`, 4) +
+      line(`M ${x + o * 6} ${EYE_Y + 26} L ${x + o * 6} ${EYE_Y + 40}`, 4)
     );
   }).join(''),
 );
 
-const BROW_Y = 334;
+// 眉毛：細、短，畫在前髮上面（二次元慣例：眉毛透過瀏海看得到）
+const BROW_Y = 346;
+const BROW = '#5A3D32';
 const browDraw = {
-  brows_1: (x) =>
-    line(`M ${x - 36} ${BROW_Y + 8} Q ${x} ${BROW_Y - 12} ${x + 36} ${BROW_Y + 8}`, 10),
-  brows_2: (x) => line(`M ${x - 34} ${BROW_Y + 2} L ${x + 34} ${BROW_Y - 2}`, 15),
-  brows_3: (x) =>
-    line(`M ${x - 38} ${BROW_Y - 2} Q ${x} ${BROW_Y - 26} ${x + 38} ${BROW_Y - 2}`, 8),
+  brows_1: (x, o) =>
+    line(
+      `M ${x - o * 30} ${BROW_Y + 6} Q ${x + o * 4} ${BROW_Y - 12} ${x + o * 36} ${BROW_Y + 2}`,
+      8,
+      BROW,
+    ),
+  brows_2: (x, o) => line(`M ${x - o * 30} ${BROW_Y} L ${x + o * 32} ${BROW_Y - 4}`, 10, BROW),
+  brows_3: (x, o) =>
+    line(
+      `M ${x - o * 34} ${BROW_Y + 4} Q ${x + o * 2} ${BROW_Y - 22} ${x + o * 36} ${BROW_Y - 2}`,
+      6,
+      BROW,
+    ),
 };
-for (const [name, draw] of Object.entries(browDraw)) addHead(name, EYES_X.map(draw).join(''));
+for (const [name, draw] of Object.entries(browDraw))
+  addHead(name, EYES_X.map((x) => draw(x, x < 512 ? -1 : 1)).join(''));
 
-const MY = 540;
+// 嘴巴：小
+const MY = 592;
+const MOUTH_IN = '#9C4A4A';
+const mouthFill = (w) =>
+  `fill="${MOUTH_IN}" stroke="${INK}" stroke-width="${sw(w * LINE_K)}" stroke-linejoin="round"`;
 const mouths = {
-  mouth_1: line(`M 482 ${MY - 6} Q 512 ${MY + 20} 542 ${MY - 6}`, 10),
+  // 線條比眼睛的細節粗一點：主頁角色只有 180pt 寬，太細在手機上看不到
+  mouth_1: line(`M 494 ${MY - 4} Q 512 ${MY + 10} 530 ${MY - 4}`, 8),
   mouth_2:
-    P(
-      `M 478 ${MY - 10} Q 512 ${MY + 46} 546 ${MY - 10} Z`,
-      `fill="${INK}" stroke="${INK}" stroke-width="${sw(6 * LINE_K)}" stroke-linejoin="round"`,
-    ) + E(512, MY + 18, 15, 9, `fill="${BLUSH}"`),
-  mouth_3: line(
-    `M 472 ${MY - 10} Q 487 ${MY + 14} 512 ${MY - 4} Q 537 ${MY + 14} 552 ${MY - 10}`,
-    9,
-  ),
-  mouth_4: line(`M 484 ${MY + 4} L 524 ${MY + 4} Q 540 ${MY + 2} 548 ${MY - 12}`, 9),
+    P(`M 488 ${MY - 8} Q 512 ${MY + 30} 536 ${MY - 8} Z`, mouthFill(5)) +
+    E(512, MY + 5, 9, 5, `fill="${BLUSH}"`),
+  mouth_3: line(`M 484 ${MY - 8} Q 498 ${MY + 8} 512 ${MY - 2} Q 526 ${MY + 8} 540 ${MY - 8}`, 8),
+  mouth_4: line(`M 494 ${MY + 2} L 520 ${MY + 2} Q 532 ${MY} 538 ${MY - 10}`, 8),
   mouth_smile:
-    P(
-      `M 462 ${MY - 16} Q 512 ${MY + 66} 562 ${MY - 16} Z`,
-      `fill="${INK}" stroke="${INK}" stroke-width="${sw(6 * LINE_K)}" stroke-linejoin="round"`,
-    ) + E(512, MY + 26, 22, 12, `fill="${BLUSH}"`),
-  mouth_o: E(512, MY + 6, 16, 20, `fill="${INK}"`) + E(512, MY + 14, 8, 6, `fill="${BLUSH}"`),
+    P(`M 478 ${MY - 12} Q 512 ${MY + 46} 546 ${MY - 12} Z`, mouthFill(5)) +
+    E(512, MY + 10, 12, 6, `fill="${BLUSH}"`),
+  mouth_o: E(512, MY + 4, 11, 14, mouthFill(4)),
 };
 for (const [name, body] of Object.entries(mouths)) addHead(name, body);
 
-// 腮紅、氣色：在大眼睛的下方
-const CHEEK_Y = 512;
+// 腮紅（二次元：粉色橢圓＋斜線）、氣色
+const CHEEK_Y = 556;
+const hatch = (cx) =>
+  [0, 1, 2]
+    .map((i) =>
+      line(
+        `M ${cx - 22 + i * 16} ${CHEEK_Y + 10} L ${cx - 12 + i * 16} ${CHEEK_Y - 10}`,
+        4,
+        '#E07F7F',
+        'opacity="0.8"',
+      ),
+    )
+    .join('');
 addHead(
   'blush',
-  E(352, CHEEK_Y, 40, 20, `fill="${BLUSH}" opacity="0.7"`) +
-    E(672, CHEEK_Y, 40, 20, `fill="${BLUSH}" opacity="0.7"`),
+  E(350, CHEEK_Y, 44, 18, `fill="${BLUSH}" opacity="0.55"`) +
+    E(674, CHEEK_Y, 44, 18, `fill="${BLUSH}" opacity="0.55"`) +
+    hatch(350) +
+    hatch(674),
 );
 addHead(
   'overlay_tired',
   EYES_X.map(
     (x) =>
       line(
-        `M ${x - 34} ${EYE_Y + 66} Q ${x} ${EYE_Y + 84} ${x + 34} ${EYE_Y + 66}`,
-        8,
+        `M ${x - 32} ${EYE_Y + 84} Q ${x} ${EYE_Y + 98} ${x + 32} ${EYE_Y + 84}`,
+        7,
         '#8C7BA8',
-        'opacity="0.75"',
+        'opacity="0.7"',
       ) +
       line(
-        `M ${x - 20} ${EYE_Y + 82} Q ${x} ${EYE_Y + 92} ${x + 20} ${EYE_Y + 82}`,
-        5,
+        `M ${x - 18} ${EYE_Y + 98} Q ${x} ${EYE_Y + 106} ${x + 18} ${EYE_Y + 98}`,
+        4,
         '#8C7BA8',
         'opacity="0.5"',
       ),
@@ -682,10 +781,10 @@ addHead(
 addHead(
   'overlay_pimples',
   [
-    [332, 540, 9],
-    [692, 548, 8],
-    [398, 596, 7],
-    [632, 590, 6],
+    [330, 566, 9],
+    [694, 572, 8],
+    [410, 598, 7],
+    [620, 594, 6],
   ]
     .map(
       ([x, y, r]) =>
@@ -703,20 +802,97 @@ addHead(
     BUTTER,
     4,
   ) +
-    E(352, CHEEK_Y - 6, 16, 9, `fill="${WHITE}" opacity="0.8"`) +
-    E(672, CHEEK_Y - 6, 16, 9, `fill="${WHITE}" opacity="0.8"`),
+    E(350, CHEEK_Y - 8, 16, 8, `fill="${WHITE}" opacity="0.8"`) +
+    E(674, CHEEK_Y - 8, 16, 8, `fill="${WHITE}" opacity="0.8"`),
 );
 
-// --- 頭髮：_fill 純白（App 用 tintColor 上色）＋ _line 外框、髮絲、光澤 ---
+/** 頭髮的光圈（天使環）：沿著頭頂的一條弧形亮帶，下緣鋸齒 */
+function hairBand(x0, x1, yTop, ySide, thick = 16, teeth = 16) {
+  const mid = (x0 + x1) / 2;
+  const half = (x1 - x0) / 2;
+  const rise = (ySide - yTop) * 0.75;
+  const up =
+    `M ${x0} ${ySide} C ${x0 + 40} ${ySide - rise} ${mid - half * 0.45} ${yTop} ${mid} ${yTop} ` +
+    `C ${mid + half * 0.45} ${yTop} ${x1 - 40} ${ySide - rise} ${x1} ${ySide}`;
+  const pts = [];
+  for (let i = teeth; i >= 0; i--) {
+    const x = x0 + ((x1 - x0) * i) / teeth;
+    const u = (x - mid) / half;
+    const y = yTop + (ySide - yTop) * u * u + thick + (i % 2 ? 12 : 0);
+    pts.push(`${x.toFixed(1)} ${y.toFixed(1)}`);
+  }
+  return `${up} L ${pts.join(' L ')} Z`;
+}
+
+/**
+ * 瀏海：一串「髮根（谷）↔ 髮尖」交錯的點（由左到右），每一束都用曲線收成尖角、往右撇。
+ * 回傳接在路徑後面的 C 指令（起點＝第一個點，要已經在路徑上）。
+ */
+function fringe(points) {
+  let d = '';
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    // 往髮尖：沿著左緣往下、快到尖端才收；往髮根：從尖端往右斜上、再沿著右緣上去（髮束才會寬）
+    const c1 = dy > 0 ? [x0 - dx * 0.05, y0 + dy * 0.55] : [x0 + dx * 0.55, y0 + dy * 0.12];
+    const c2 = dy > 0 ? [x1 - dx * 0.55, y1 - dy * 0.12] : [x1 + dx * 0.05, y1 - dy * 0.5];
+    d += ` C ${c1[0]} ${c1[1]} ${c2[0]} ${c2[1]} ${x1} ${y1}`;
+  }
+  return d;
+}
+
+/** 瀏海投在額頭的影子：瀏海往下移一點、扣掉瀏海本身，只留在臉的範圍裡 */
+function castShadow(shapes, dy = 18) {
+  const id = `cs${shadeId++}`;
+  return (
+    `<defs><clipPath id="${id}c"><ellipse cx="512" cy="390" rx="236" ry="240"/></clipPath>` +
+    `<mask id="${id}m" maskUnits="userSpaceOnUse" x="-200" y="-200" width="2400" height="2400">` +
+    `<g fill="#fff" transform="translate(0 ${dy})">${shapes}</g><g fill="#000">${shapes}</g></mask></defs>` +
+    `<g clip-path="url(#${id}c)"><g mask="url(#${id}m)" fill="${SKIN_CEL}" opacity="0.8">` +
+    `<g transform="translate(0 ${dy})">${shapes}</g></g></g>`
+  );
+}
+
+/** 頭頂（前髮、後髮共用同一條外輪廓，才不會有兩條線） */
+const CROWN_R2L = 'M 808 392 C 810 210 690 92 512 92 C 334 92 214 210 216 392';
+const CROWN_L2R = 'M 216 392 C 214 210 334 92 512 92 C 690 92 810 210 808 392';
+
+// --- 頭髮：_fill 純白（App 用 tintColor 上色）＋ _line 外框、髮絲、陰影、光圈 ---
 const HAIR = {
+  // 1 短鮑伯＋往右撇的尖瀏海、臉旁兩束、呆毛（二次元）
   1: {
     back: P(
-      'M 230 400 C 222 190 360 92 512 92 C 664 92 802 190 794 400 L 800 600 C 800 640 770 660 730 650 L 294 650 C 254 660 224 640 224 600 Z',
+      `${CROWN_L2R} C 807 470 814 540 828 604 L 796 588 L 782 628 L 754 594 L 730 632 L 706 592 L 318 592 L 294 632 L 270 594 L 242 628 L 228 588 L 196 604 C 210 540 217 470 216 392 Z`,
     ),
-    front: P(
-      'M 246 400 C 236 200 370 104 520 104 C 676 104 790 210 778 392 C 740 330 690 290 620 270 C 600 300 560 318 520 318 C 470 318 420 300 380 290 C 320 300 276 344 246 400 Z',
-    ),
-    strands: ['M 520 124 C 500 180 470 230 432 278', 'M 620 140 C 636 190 640 230 628 262'],
+    front:
+      P(
+        `${CROWN_R2L} L 212 470 Q 206 540 218 600 L 236 560 L 254 606 Q 276 520 292 440 Q 304 360 336 300` +
+          fringe([
+            [336, 300],
+            [374, 382],
+            [398, 300],
+            [452, 404],
+            [476, 296],
+            [528, 430],
+            [548, 292],
+            [600, 408],
+            [626, 298],
+            [676, 388],
+            [700, 306],
+            [712, 346],
+            [716, 318],
+          ]) +
+          ' Q 730 360 738 430 Q 752 520 772 606 L 790 560 L 808 600 Q 818 540 812 470 Z',
+      ) + P('M 520 98 C 506 50 548 24 580 40 C 554 48 538 72 540 98 Z'),
+    strands: [
+      'M 528 430 Q 518 384 506 350',
+      'M 452 404 Q 444 368 434 342',
+      'M 600 408 Q 592 372 580 346',
+      'M 374 382 Q 368 354 358 336',
+      'M 676 388 Q 670 358 660 338',
+    ],
   },
   2: {
     back: P(
@@ -796,14 +972,27 @@ const HAIR = {
     strands: ['M 400 170 C 420 150 440 150 456 168', 'M 560 150 C 580 132 604 134 616 152'],
   },
 };
+/** 光圈（天使環）的位置：每種髮型都在頭頂同一圈，只畫在前髮範圍裡 */
+const HAIR_BAND = hairBand(300, 724, 176, 250);
 for (const [k, h] of Object.entries(HAIR)) {
-  const highlight = line('M 372 176 C 410 146 460 134 504 136', 16, WHITE, 'opacity="0.45"');
+  const clip = `hc${shadeId++}`;
+  const band =
+    `<defs><clipPath id="${clip}">${h.front}</clipPath></defs>` +
+    `<g clip-path="url(#${clip})">${P(HAIR_BAND, `fill="${WHITE}" opacity="0.42"`)}</g>`;
   addHead(`hair_back_${k}_fill`, `<g fill="${WHITE}">${h.back}</g>`);
-  addHead(`hair_back_${k}_line`, ring(h.back) + (h.extra ?? ''));
+  // 後髮整片暗一點（在臉的後面，比前髮遠）
+  addHead(
+    `hair_back_${k}_line`,
+    `<g fill="${INK}" opacity="0.16">${h.back}</g>` + ring(h.back) + (h.extra ?? ''),
+  );
   addHead(`hair_front_${k}_fill`, `<g fill="${WHITE}">${h.front}</g>`);
   addHead(
     `hair_front_${k}_line`,
-    ring(h.front) + h.strands.map((d) => line(d, 7, INK, 'opacity="0.45"')).join('') + highlight,
+    shade(h.front, { dx: 4, dy: 24, opacity: 0.22 }) +
+      castShadow(h.front) +
+      ring(h.front) +
+      h.strands.map((d) => line(d, 4, INK, 'opacity="0.45"')).join('') +
+      band,
   );
 }
 
@@ -920,6 +1109,7 @@ add(
 );
 
 // ---------------------------------------------------------------------------
+OUT = 9;
 // 小精靈：戴運動頭帶的貓（512×512），10 種表情
 // ---------------------------------------------------------------------------
 const SPRITE_TINT = {

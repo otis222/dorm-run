@@ -202,6 +202,10 @@ export function Avatar({
   const hairFrontStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${sway.get() * 0.8}deg` }],
   }));
+  // 頭飾跟著前髮一起晃（眉毛夾在中間，所以分開一層）
+  const accStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${sway.get() * 0.8}deg` }],
+  }));
   const blink = useBlink(animate && expression === 'neutral');
 
   const bodyStyle = useAnimatedStyle(() => {
@@ -277,7 +281,6 @@ export function Avatar({
         <Animated.View style={[StyleSheet.absoluteFill, blink.closed]}>
           <Layer name="eyes_closed" />
         </Animated.View>
-        <Layer name={config.brows} />
         <Layer name={face.mouth ?? config.mouth} />
         <Layer name="blush" />
 
@@ -302,8 +305,14 @@ export function Avatar({
         <Animated.View style={[StyleSheet.absoluteFill, styles.head, hairFrontStyle]}>
           <Layer name={`hair_front_${hair}_fill`} tint={config.hairColor} />
           <Layer name={`hair_front_${hair}_line`} />
-          {config.acc ? <Layer name={config.acc} /> : null}
         </Animated.View>
+        {/* 眉毛畫在前髮上面（二次元慣例：眉毛透過瀏海看得到）；頭飾再蓋在最上面 */}
+        <Layer name={config.brows} />
+        {config.acc ? (
+          <Animated.View style={[StyleSheet.absoluteFill, styles.head, accStyle]}>
+            <Layer name={config.acc} />
+          </Animated.View>
+        ) : null}
       </Animated.View>
     </View>
   );

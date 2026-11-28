@@ -8,6 +8,7 @@
 ## 1. 視覺方向
 
 - 關鍵字：**暖、圓、可愛、宿舍日常、二次元 4 頭身角色**。主視覺是使用者的二次元角色（4 頭身，M3 從原本約 2.5 頭身的 Q 版改成）與戴運動頭帶的貓咪小精靈（稿④⑧）。
+- 角色正式畫風：**B 手遊立繪**（2026-11-28 選定；樣張 `docs/art/style_B.png`），由 AI 照樣張重畫各圖層（§7.4）。
 - 以 iOS 為主：沿用 Apple HIG 的結構——大標題、底部 Tab、底部 Sheet、系統字體、SF Symbols 風格圖示、觸覺回饋；個性交給插圖、色彩、動效。Android 用同一套設計（不另做 Material 版）。
 - 回饋靠角色外觀與小精靈台詞，不靠紅字與警示色。
 
@@ -134,13 +135,15 @@ export const minTouch = 44;
 | 2 | 身體＋衣服 | `outfit_{1..5}_{normal, chubby, round}.png`（穿好衣服的整個身體）；`body_{normal, chubby, round}.png` 只在衣服缺檔時備用 | 15＋3 |
 | 3 | 臉型／膚色 | `face_{1..3}.png`（圓臉、鵝蛋臉、方圓臉） | 3 |
 | 4 | 膨脹臉頰 | `cheeks_puff.png` | 1 |
-| 5 | 眼睛／眉毛／嘴巴 | `eyes_{1..4}`、`eyes_closed`（眨眼）、`brows_{1..3}`、`mouth_{1..4}`、`mouth_smile`、`mouth_o` | 5／3／6 |
+| 5 | 眼睛／嘴巴 | `eyes_{1..4}`、`eyes_closed`（眨眼）、`mouth_{1..4}`、`mouth_smile`、`mouth_o` | 5／6 |
 | 6 | 腮紅 | `blush.png` | 1 |
 | 7 | 氣色 | `overlay_tired.png`（黑眼圈）、`overlay_pimples.png`、`overlay_glow.png` | 3 |
 | 8 | 前髮 | `hair_front_{1..6}_fill.png`＋`_line.png` | 6 |
-| 9 | 頭飾（成就） | `acc_{chef_hat, star_clip, shoe_clip, broccoli_hat, moon_mask, whistle, duo_band, crown}.png` | 8 |
+| 9 | 眉毛 | `brows_{1..3}`（畫在前髮上面：二次元慣例，眉毛透過瀏海看得到） | 3 |
+| 10 | 頭飾（成就） | `acc_{chef_hat, star_clip, shoe_clip, broccoli_hat, moon_mask, whistle, duo_band, crown}.png` | 8 |
 
-- **髮色可換**：頭髮拆成 `_fill`（純白填色，App 用 tintColor 上色）＋`_line`（線稿與陰影，不上色）兩層。App 提供 6 種髮色。
+- **髮色可換**：頭髮拆成 `_fill`（純白填色，App 用 tintColor 上色）＋`_line`（線稿與陰影，不上色）兩層。App 提供 6 種髮色。頭髮的陰影、光圈（天使環）要用半透明深色／白色畫在 `_line`，換髮色後才看得到。
+- **占位圖畫法（二次元）**：角色與台座用細線（6 px）、背光側一層賽璐璐陰影；臉頰圓、下巴微尖、有小鼻子；大眼睛（漸層虹膜、雙高光、粗上眼線）。占位圖也是 AI 重畫的構圖參考。
 - **衣服（M3 起可換）**：5 套（運動 T 恤＋短褲、帽 T＋運動褲、宿舍睡衣、吊帶褲、針織背心＋裙子）× 3 種體型。每張衣服圖層都是**穿好衣服的整個身體（脖子以下：脖子、衣服、手、腿、鞋）**，自己就完整——這樣手腳和袖子、褲管一定對得齊；App 只畫衣服圖層，缺檔才退回 `body_*`（內搭背心短褲）。成就造型仍放頭飾或台座。
 - **眨眼**：`eyes_closed` 只畫閉眼的弧線與睫毛（不要膚色補丁）；App 眨眼時把張開的眼睛淡出、閉眼線淡入，換畫風也不會有色塊。
 - **膨脹**：MVP 由 App 對身體圖層做縮放＋疊 `cheeks_puff`。美術有餘力再畫 `outfit_*_puff{1..3}.png` 取代縮放。

@@ -135,11 +135,11 @@ function avatarPng(cfg, get, background) {
   push(cfg.face);
   if (cfg.puff) push('cheeks_puff');
   push(cfg.eyes);
-  push(cfg.brows);
   push(cfg.mouth);
   push('blush');
   push(`hair_front_${hair}_fill`, cfg.hairColor);
   push(`hair_front_${hair}_line`);
+  push(cfg.brows); // 眉毛在前髮上面（二次元慣例）
   if (cfg.acc) push(cfg.acc);
   return im.compose(1024, 1536, layers, { background });
 }
@@ -192,11 +192,45 @@ function jobPieces(job) {
     : [{ buf: refBuf(job.name) }];
 }
 
-/** 送給模型的構圖參考：螢幕色底、長邊至少 1024 */
+/** 頭部圖層（臉、五官、頭髮、頭飾）：4 頭身的頭只佔畫布上方一小塊 */
+const isHeadJob = (job) => job.group === 'avatar' && !job.name.startsWith('outfit_');
+let headZoomBox = null;
+
+/**
+ * 頭部圖層構圖參考要放大的範圍：所有頭部圖層的外框聯集＋留邊，補成畫布的長寬比（2:3）。
+ * 全部頭部圖層用同一個放大倍率（線條粗細才一致）；收回時照外框自動縮回原位。
+ */
+function headZoom() {
+  if (headZoomBox) return headZoomBox;
+  const W = 1024;
+  const H = 1536;
+  let [x0, y0, x1, y1] = [W, H, 0, 0];
+  for (const a of INDEX) {
+    if (a.dir !== 'avatar' || /^(outfit_|body_|platform_)/.test(a.name)) continue;
+    const buf = refBuf(a.name);
+    const b = buf && im.bbox(im.decode(buf), 16);
+    if (!b) continue;
+    [x0, y0] = [Math.min(x0, b.x), Math.min(y0, b.y)];
+    [x1, y1] = [Math.max(x1, b.x + b.w), Math.max(y1, b.y + b.h)];
+  }
+  const pad = 24;
+  let w = Math.min(W, x1 - x0 + pad * 2);
+  let h = Math.min(H, y1 - y0 + pad * 2);
+  if (w / h > W / H) h = (w * H) / W;
+  else w = (h * W) / H;
+  const x = Math.min(Math.max(0, (x0 + x1) / 2 - w / 2), W - w);
+  const y = Math.min(Math.max(0, (y0 + y1) / 2 - h / 2), H - h);
+  headZoomBox = { x, y, w, h };
+  return headZoomBox;
+}
+
+/** 送給模型的構圖參考：螢幕色底、長邊至少 1024；頭部圖層放大畫（AI 才畫得出眼睛、髮絲的細節） */
 function guideFor(job, keyName, frame) {
   const s = Math.max(1, 1024 / Math.max(frame.w, frame.h));
+  const zoom = isHeadJob(job) ? headZoom() : null;
   const pieces = jobPieces(job).map((p) => ({
     ...p,
+    ...(zoom && { srcW: job.w, srcH: job.h, crop: zoom }),
     x: frame.ox * s,
     y: frame.oy * s,
     w: job.w * s,
@@ -765,6 +799,8 @@ function exportLayers() {
     ),
   );
   console.log(`圖層工作包：${rel(dir)}（${entries.length} 張）`);
+  const z = headZoom();
+  console.log(`頭部圖層的構圖參考放大 ${(1024 / z.w).toFixed(2)} 倍（收回時自動縮回原位）`);
   console.log(
     `照 JOBS.md（或 jobs.json）畫 → 存進 outputs/ → npm run art -- import --style ${style}`,
   );

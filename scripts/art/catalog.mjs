@@ -69,12 +69,14 @@ const FACE = {
   face_3: 'a soft rounded-square face',
 };
 const EYES = {
-  eyes_1: 'small round dot eyes with a tiny white highlight',
-  eyes_2: 'big round sparkly eyes with large white highlights',
-  eyes_3: 'happy closed eyes shaped like upside-down U arcs (^ ^)',
-  eyes_4: 'round eyes with two little eyelashes at each outer corner',
+  eyes_1:
+    'big brown anime eyes: gradient iris (dark top, light bottom), dark pupil, two white highlights, thick upper lash line',
+  eyes_2: 'big sparkly blue anime eyes with a star-shaped sparkle and two white highlights',
+  eyes_3:
+    'happy closed eyes shaped like upside-down U arcs (^ ^) with a small lash at each outer corner',
+  eyes_4: 'big purple anime eyes with long eyelashes at each outer corner',
   eyes_closed:
-    'gently closed eyes for blinking: a soft downward-curved line with a small lash at each outer corner',
+    'gently closed eyes for blinking: a soft downward-curved line with small lashes at each outer corner',
 };
 const BROWS = {
   brows_1: 'soft arched eyebrows',
@@ -166,8 +168,8 @@ export function buildJobs(index) {
 
   for (const [name, shape] of Object.entries(FACE)) {
     add(name, 'avatar', {
-      desc: `the bare head only: ${shape} with ears, plain skin`,
-      exclude: 'no eyes, no eyebrows, no mouth, no nose, no blush, no hair, no neck, no body',
+      desc: `the bare head only: ${shape} with ears and a tiny anime nose, skin with soft cel shading`,
+      exclude: 'no eyes, no eyebrows, no mouth, no blush, no hair, no neck, no body',
       skinSource: name === 'face_1',
       harmonize: name !== 'face_1',
       ...(name !== 'face_1' && {
