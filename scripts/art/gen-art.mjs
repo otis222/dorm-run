@@ -14,6 +14,8 @@
 //   npm run art -- export --stage style     產生畫風樣張的工作包 art-work/handoff/style/（JOBS.md＋jobs.json）
 //   npm run art -- import --stage style     收回 outputs/ 的樣張 → art-work/style/sheet.png
 //   npm run art -- export --style A         產生圖層工作包 art-work/handoff/A/（構圖參考、提示詞、順序）
+//                                           JOBS.md 只列還沒畫的；--redo "<regex>" 把已畫的也列進去重畫
+//                                           （舊檔先備份到 outputs/_replaced/）；jobs.json 列全部（todo 標記）
 //   npm run art -- import --style A         收回 outputs/ → 去背（螢幕色或一般底色）、對位、拆頭髮 → 預覽
 //
 // 其他選項：--provider gemini|openai、--model <id>、--api generate|interactions（Gemini）、
@@ -317,6 +319,7 @@ function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget, nati
   let img = im.decode(canvas);
   let background = 'transparent';
   let floodBg = null;
+  let seamKey = null;
   if (!im.hasTransparentBorder(img)) {
     const bg = im.borderColor(img);
     // 邊框是哪個螢幕色就用哪個去背：模型常自己換（衣服是綠的就改用洋紅底）。
@@ -324,6 +327,7 @@ function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget, nati
     const used = native ? (bg ? im.keyNear(bg) : keyName) : (im.keyNear(bg) ?? keyName);
     if (used) {
       img = im.keyOut(img, used, bg);
+      seamKey = used;
       background = used === keyName ? used : `${used}（工作包指定 ${keyName}）`;
     } else {
       floodBg = bg;
@@ -343,6 +347,8 @@ function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget, nati
   const aligned = im.decode(im.placeBox(im.encode(img), workW, workH, got, job.w, job.h, dst));
   // 白底淹不到的「底色洞」：對位後用參考剪影清掉
   if (floodBg) im.clearBackgroundOutside(aligned, refImg, floodBg);
+  // 兩腿之間的細縫（下裝、身體）：對位後在畫布座標的固定範圍裡清
+  if (job.seams && seamKey) im.cleanSeams(aligned, seamKey, { zone: job.seams });
   const score = im.iou(aligned, refImg);
   const center = (b) => [b.x + b.w / 2, b.y + b.h / 2];
   const [dx, dy] = center(dst).map((v, i) => v - center(refBox)[i]);
@@ -361,6 +367,16 @@ function processRaw(job, raw, { keyName, frame, refImg, refBox, skinTarget, nati
     files[job.name] = aligned;
   }
   return { files, score, keep, shift, distortion, removed, background };
+}
+
+/** 收圖後的補強：閉眼借點點眼的眉毛（眨眼時眉毛才不會閃掉）；來源圖還沒收回就跳過 */
+function finishFiles(job, files, out) {
+  if (!job.browsFrom) return files;
+  const src = path.join(out, job.dir, `${job.browsFrom}.png`);
+  if (!fs.existsSync(src)) return files;
+  const brows = im.browsOf(im.decode(fs.readFileSync(src)));
+  if (!brows) return files;
+  return { ...files, [job.name]: im.over(files[job.name], brows) };
 }
 
 /** 收回結果要不要重畫；API 生成用嚴格一點的門檻 */
@@ -544,7 +560,7 @@ async function layersCmd() {
 
     if (job.harmonize) await skinReady;
     const result = processRaw(job, raw, { ...info, refImg, refBox, skinTarget });
-    for (const [name, img] of Object.entries(result.files)) {
+    for (const [name, img] of Object.entries(finishFiles(job, result.files, out))) {
       writePng(path.join(out, job.dir, `${name}.png`), im.encode(img));
     }
     if (job.skinSource) {
@@ -775,6 +791,21 @@ function findOutput(dir, name) {
   return null;
 }
 
+/** 要重畫的舊圖先備份（外部 AI 會覆蓋同名檔）：outputs/_replaced/<名稱>.v<n>.<副檔名>；跟上一份一樣就不重存 */
+function backupOutput(dir, file) {
+  const bak = path.join(dir, 'outputs', '_replaced');
+  fs.mkdirSync(bak, { recursive: true });
+  const ext = path.extname(file);
+  const name = path.basename(file, ext);
+  let n = 1;
+  while (fs.existsSync(path.join(bak, `${name}.v${n}${ext}`))) n++;
+  const prev = path.join(bak, `${name}.v${n - 1}${ext}`);
+  if (n === 1 || !fs.readFileSync(prev).equals(fs.readFileSync(file))) {
+    fs.copyFileSync(file, path.join(bak, `${name}.v${n}${ext}`));
+  }
+  return name;
+}
+
 function jobsMarkdown(title, intro, entries) {
   const out = [`# ${title}`, '', ...intro, '', '## 規則', ''];
   HANDOFF_RULES.forEach((r, i) => out.push(`${i + 1}. ${r}`));
@@ -853,10 +884,17 @@ function exportLayers() {
     copiedCrops.set(srcRel, relPath);
     return relPath;
   };
+  // 已經有 outputs/ 的不用再畫（JOBS.md 不列）；--redo 指定的照樣列出來重畫，舊檔先備份
+  const redo = args.redo ? new RegExp(String(args.redo)) : null;
+  const replaced = [];
   const entries = selectJobs(style).map((job, i) => {
     const keyName = keyFor(job);
     const frame = frameFor(job.w, job.h, 'gemini');
-    writePng(path.join(dir, 'guides', `${job.name}.png`), guideFor(job, keyName, frame));
+    const drawn = findOutput(dir, job.name);
+    const todo = !drawn || Boolean(redo?.test(job.name));
+    const guide = path.join(dir, 'guides', `${job.name}.png`);
+    if (todo || !fs.existsSync(guide)) writePng(guide, guideFor(job, keyName, frame));
+    if (drawn && todo) replaced.push(backupOutput(dir, drawn));
     const attach = styleRefs.map((ref) => ({ file: ref.name, text: ref.note }));
     if (job.designNote) {
       for (const dep of job.deps) {
@@ -881,6 +919,7 @@ function exportLayers() {
       aspect: frame.aspect,
       keyName,
       keyColor: im.KEY_HEX[keyName],
+      todo,
       attach: attach.map((a) => a.file),
       prompt: [
         ...attach.map((a, k) => `Image ${k + 1} — ${a.text}`),
@@ -897,20 +936,28 @@ function exportLayers() {
     rules: HANDOFF_RULES,
     jobs: entries,
   });
+  const todo = entries.filter((e) => e.todo).map((e, k) => ({ ...e, order: k + 1 }));
+  const skipped = entries.length - todo.length;
   const refList = styleRefs.map((r) => `\`${r.name}\``).join('、');
   fs.writeFileSync(
     path.join(dir, 'JOBS.md'),
     jobsMarkdown(
-      `圖層重畫：畫風 ${style}（${entries.length} 張）`,
+      `圖層重畫：畫風 ${style}（待畫 ${todo.length} 張${skipped ? `；另 ${skipped} 張已畫好，不用動` : ''}）`,
       [
         `畫風參考：${refList}。每張的構圖參考在 \`guides/\`${copiedCrops.size ? '，設計參考小圖在 `refs/`' : ''}。`,
+        ...(replaced.length
+          ? [
+              `要重畫、直接覆蓋 outputs/ 同名檔（舊檔已備份到 \`outputs/_replaced/\`）：${replaced.map((n) => `\`${n}\``).join('、')}。`,
+            ]
+          : []),
         `畫完（或畫一部分）就可以跑 \`npm run art -- import --style ${style}\`：自動去背、對位、拆頭髮，產生預覽並列出要重畫的。`,
         '不要跑 apply：人類看過預覽、在 App 試過才套用。',
       ],
-      entries,
+      todo,
     ),
   );
-  console.log(`圖層工作包：${rel(dir)}（${entries.length} 張）`);
+  console.log(`圖層工作包：${rel(dir)}（待畫 ${todo.length}／共 ${entries.length} 張）`);
+  if (replaced.length) console.log(`要重畫 ${replaced.length} 張，舊檔備份在 outputs/_replaced/`);
   const z = headZoom();
   console.log(`頭部圖層的構圖參考放大 ${(1024 / z.w).toFixed(2)} 倍（收回時自動縮回原位）`);
   console.log(
@@ -992,7 +1039,7 @@ function importLayers() {
         skinTarget,
         native: true,
       });
-      for (const [name, img] of Object.entries(r.files)) {
+      for (const [name, img] of Object.entries(finishFiles(job, r.files, out))) {
         writePng(path.join(out, job.dir, `${name}.png`), im.encode(img));
       }
       if (job.skinSource) {

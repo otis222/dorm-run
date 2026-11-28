@@ -241,12 +241,14 @@ function dilateBits(mask, w, h, r) {
  *  2. 邊緣帶用螢幕色去背（透明度、扣色、壓溢色）。
  *  3. 邊緣帶中半透明／非純背景的像素，視為「最近畫內像素 F」與背景色 K 的混合，投影重算透明度並把顏色換回 F
  *     （殘差 ≤ tol 才換），去掉顆粒狀暗點與白邊，不傷外框線。
+ *  4. 畫裡面還偏螢幕色的細縫（例：兩腿貼在一起，正中間 1～3 px 的縫被陰影壓暗、沒被當成背景）
+ *     → 用半徑 seam 內不偏螢幕色的不透明像素平均色補起來；附近找不到就清成透明。
  */
 export function keyOut(
   img,
   keyName,
   bgColor = null,
-  { lo = 0.22, hi = 0.55, band = 3, reach = 6, tol = 60 } = {},
+  { lo = 0.22, hi = 0.55, band = 3, reach = 6, tol = 60, seam = 2 } = {},
 ) {
   const k = KEYS[keyName];
   const K = bgColor ?? k;
@@ -345,6 +347,179 @@ export function keyOut(
     o[i + 1] = f1;
     o[i + 2] = f2;
     o[i + 3] = clamp8(a * 255 * (d[i + 3] / 255));
+  }
+
+  // 第三步：畫裡面殘留的螢幕色細縫 → 用旁邊的顏色補（先全部算好再寫回，結果跟掃描順序無關）
+  const keyish = (j) => isKeyish(o, j, keyName);
+  const fills = [];
+  for (let p = 0; p < N; p++) {
+    const i = p * 4;
+    if (o[i + 3] < 16 || !keyish(i)) continue;
+    const x = p % w;
+    const y = (p - x) / w;
+    let sr = 0;
+    let sg = 0;
+    let sb = 0;
+    let n = 0;
+    for (let dy = -seam; dy <= seam; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= h) continue;
+      for (let dx = -seam; dx <= seam; dx++) {
+        const xx = x + dx;
+        if (xx < 0 || xx >= w) continue;
+        const j = (yy * w + xx) * 4;
+        if (o[j + 3] < 250 || keyish(j)) continue;
+        sr += o[j];
+        sg += o[j + 1];
+        sb += o[j + 2];
+        n++;
+      }
+    }
+    fills.push(i, n ? sr / n : -1, sg / (n || 1), sb / (n || 1));
+  }
+  for (let f = 0; f < fills.length; f += 4) {
+    const i = fills[f];
+    if (fills[f + 1] < 0) {
+      o[i] = o[i + 1] = o[i + 2] = o[i + 3] = 0;
+      continue;
+    }
+    o[i] = clamp8(fills[f + 1]);
+    o[i + 1] = clamp8(fills[f + 2]);
+    o[i + 2] = clamp8(fills[f + 3]);
+  }
+  return out;
+}
+
+/**
+ * 細縫去螢幕色（下裝、身體：兩腿貼在一起那條縫，混到被陰影壓暗的底色，比 keyOut 第三步的門檻淡）。
+ * 只看「細縫」：比左右（或上下）2～maxW px 外的兩側都偏螢幕色 margin 以上的像素（布料本身的亮暗漸層不算）。
+ * 兩側平均當布料色 F，用最小平方拆成 c ≈ αF + βK；螢幕色成分夠多（β·255 ≥ minKey）而且拆得準（殘差 ≤ fit）
+ * → 扣掉 βK：陰影深淺保留，只拿掉混進來的底色。
+ * 亮部反光也會被誤判（綠布＋洋紅≈白、皮膚粉紅陰影≈膚色＋洋紅），所以只在 zone（兩腿之間）裡清，
+ * 而且只給下裝／綠底的身體用。回傳改了幾個像素。
+ */
+export function cleanSeams(
+  img,
+  keyName,
+  { zone = null, maxW = 5, margin = 20, minKey = 8, fit = 25 } = {},
+) {
+  const { w, h, data: d } = img;
+  const K = KEYS[keyName];
+  const kk = K[0] * K[0] + K[1] * K[1] + K[2] * K[2];
+  const N = w * h;
+  const kv = new Float32Array(N);
+  for (let p = 0; p < N; p++) {
+    const i = p * 4;
+    kv[p] =
+      keyName === 'green'
+        ? d[i + 1] - Math.max(d[i], d[i + 2])
+        : Math.min(d[i], d[i + 2]) - d[i + 1];
+  }
+  const solid = (q) => d[q * 4 + 3] >= 250;
+  /** p 夾在 q1、q2 中間、而且比兩邊都偏螢幕色 → 回傳兩邊（布料）的平均色 */
+  const sides = (p, q1, q2) => {
+    if (!solid(q1) || !solid(q2)) return null;
+    if (kv[p] - kv[q1] < margin || kv[p] - kv[q2] < margin) return null;
+    return [0, 1, 2].map((c) => (d[q1 * 4 + c] + d[q2 * 4 + c]) / 2);
+  };
+  const edits = [];
+  const zx0 = Math.max(0, zone?.x0 ?? 0);
+  const zx1 = Math.min(w - 1, zone?.x1 ?? w - 1);
+  const zy0 = Math.max(0, zone?.y0 ?? 0);
+  const zy1 = Math.min(h - 1, zone?.y1 ?? h - 1);
+  for (let p = 0; p < N; p++) {
+    const i = p * 4;
+    if (d[i + 3] < 128) continue;
+    const x = p % w;
+    const y = (p - x) / w;
+    if (x < zx0 || x > zx1 || y < zy0 || y > zy1) continue;
+    let F = null;
+    for (let s = 2; s <= maxW && !F; s++) {
+      if (x - s >= 0 && x + s < w) F = sides(p, p - s, p + s);
+      if (!F && y - s >= 0 && y + s < h) F = sides(p, p - s * w, p + s * w);
+    }
+    if (!F) continue;
+    const [f0, f1, f2] = F;
+    const c0 = d[i];
+    const c1 = d[i + 1];
+    const c2 = d[i + 2];
+    const ff = f0 * f0 + f1 * f1 + f2 * f2;
+    const fk = f0 * K[0] + f1 * K[1] + f2 * K[2];
+    const det = ff * kk - fk * fk;
+    if (det < 1) continue;
+    const fc = f0 * c0 + f1 * c1 + f2 * c2;
+    const kc = K[0] * c0 + K[1] * c1 + K[2] * c2;
+    const a = (fc * kk - fk * kc) / det;
+    const b = (ff * kc - fk * fc) / det;
+    if (a <= 0 || b * 255 < minKey) continue;
+    const res = Math.max(
+      Math.abs(a * f0 + b * K[0] - c0),
+      Math.abs(a * f1 + b * K[1] - c1),
+      Math.abs(a * f2 + b * K[2] - c2),
+    );
+    if (res > fit) continue;
+    edits.push(i, c0 - b * K[0], c1 - b * K[1], c2 - b * K[2]);
+  }
+  for (let e = 0; e < edits.length; e += 4) {
+    const i = edits[e];
+    d[i] = clamp8(edits[e + 1]);
+    d[i + 1] = clamp8(edits[e + 2]);
+    d[i + 2] = clamp8(edits[e + 3]);
+  }
+  return edits.length / 4;
+}
+
+/** 明顯偏螢幕色（畫裡不該有的顏色）：綠底看 G 比 R、B 高很多；洋紅底看 R、B 比 G 高很多 */
+export function isKeyish(data, i, keyName) {
+  const r = data[i];
+  const g = data[i + 1];
+  const b = data[i + 2];
+  return keyName === 'green' ? g - Math.max(r, b) > 50 : Math.min(r, b) - g > 60;
+}
+
+/**
+ * 從點點眼圖層取出眉毛：最上面那一塊、跟眼睛之間隔著空白列。
+ * 沒有明確的空白分隔，或最上面那塊太高（可能根本沒畫眉毛、拿到的是眼睛）→ null。
+ */
+export function browsOf(img, { thr = 16, minGap = 3, maxFrac = 0.4 } = {}) {
+  const { w, h, data } = img;
+  const rows = new Uint8Array(h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] >= thr) {
+        rows[y] = 1;
+        break;
+      }
+    }
+  }
+  const top = rows.indexOf(1);
+  if (top < 0) return null;
+  const bottom = rows.lastIndexOf(1);
+  let y = top;
+  while (y <= bottom && rows[y]) y++;
+  const browEnd = y;
+  while (y <= bottom && !rows[y]) y++;
+  const gap = y - browEnd;
+  if (y > bottom || gap < minGap) return null;
+  if (browEnd - top > maxFrac * (bottom - top + 1)) return null;
+  const out = blank(w, h);
+  out.data.set(data.subarray(0, (browEnd + Math.floor(gap / 2)) * w * 4));
+  return out;
+}
+
+/** top 疊在 base 上（同尺寸、一般 alpha 合成），回傳新圖 */
+export function over(base, top) {
+  const out = blank(base.w, base.h);
+  const a = base.data;
+  const b = top.data;
+  const o = out.data;
+  for (let i = 0; i < o.length; i += 4) {
+    const ta = b[i + 3] / 255;
+    const ba = (a[i + 3] / 255) * (1 - ta);
+    const oa = ta + ba;
+    if (oa <= 0) continue;
+    for (let c = 0; c < 3; c++) o[i + c] = clamp8((b[i + c] * ta + a[i + c] * ba) / oa);
+    o[i + 3] = clamp8(oa * 255);
   }
   return out;
 }

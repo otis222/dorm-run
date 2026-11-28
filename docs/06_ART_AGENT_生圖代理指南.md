@@ -37,7 +37,7 @@
 
 ## 4. 第二階段：圖層重畫（人類選好代號之後）
 
-1. 跑 `npm run art -- export --style <代號>`（v2 `figure3d` 約 190 張）。想分批就加 `--group avatar`、`--group sprite,platform,apple`，或 `--only "top_|face_"`。
+1. 跑 `npm run art -- export --style <代號>`（v2 `figure3d` 約 193 張）。`JOBS.md` 只列還沒畫的（`outputs/` 已有的跳過）；要重畫已畫過的加 `--redo "<regex>"`（舊檔自動備份到 `outputs/_replaced/`）。想分批就加 `--group avatar`、`--group sprite,platform,apple`，或 `--only "top_|face_"`。
 2. 讀 `art-work/handoff/<代號>/jobs.json`，**照 `order` 由小到大**一張一張做：
    - **附圖**：`attach` 陣列，依序附加（最前面是畫風參考——可以是單張 `style.png`，或是多張拆件表如 `figure3d` 的 `concept_girl.jpg`、`concept_boy.jpg`；接著可能有已畫好的 `outputs/<前一張>.png` 及／或 `refs/` 內的拆件小圖當設計參考；最後一張是 `guides/<名稱>.png` 構圖參考）。
    - **提示詞**：`prompt` 整段。

@@ -203,10 +203,17 @@ const TOPS = {
     'the garment AND both arms with hands: a sleeveless cream V-neck knit sweater vest with forest-green striped V-neck, armhole, and bottom hem trim, bare shoulders, bare arms and cute rounded hands',
 };
 
+/** 兩腿之間（畫布中線 ±20 px、胯下 y≈965 往下）：下裝、身體只在這裡清細縫（褲頭、抽繩的亮部反光不能動） */
+const SEAM_ZONE = { x0: 492, x1: 532, y0: 950, y1: 1536 };
+
+/** 奶油色單品：第一輪 GPT 畫成跟皮膚一樣的桃色（短褲貼著光腿，看起來像沒穿）→ 指定色號、明講不要膚色 */
+const ivory = (what) =>
+  `${what} pale ivory off-white cream (about #F3EBDD where lit), clearly paler and less orange than the skin — never peach, beige, tan or skin-colored`;
+
 const BOTTOMS = {
   bottom_trim_shorts:
     'forest-green athletic shorts with cream side trim stripes and curved cream hem trim',
-  bottom_cream_shorts: 'clean cream athletic shorts with subtle soft seams',
+  bottom_cream_shorts: `clean pale ivory cream athletic shorts with subtle soft seams; ${ivory('the fabric is')}`,
   bottom_drawstring_shorts:
     'forest-green athletic shorts with a cream front waistband drawstring bow and cream hem trim',
   bottom_cargo_shorts: 'forest-green sporty cargo shorts with boxy flap side pockets',
@@ -214,11 +221,11 @@ const BOTTOMS = {
   bottom_track_pants:
     'long forest-green athletic track pants with cream side stripes running down both legs to the ankles',
   bottom_joggers: 'long forest-green athletic jogger sweatpants with ribbed gathered ankle cuffs',
-  bottom_cream_joggers: 'long cream athletic jogger sweatpants with ribbed gathered ankle cuffs',
+  bottom_cream_joggers: `long pale ivory cream athletic jogger sweatpants with ribbed gathered ankle cuffs; ${ivory('the fabric is')}`,
   bottom_cargo_green:
     'long forest-green cargo pants with mid-thigh side flap pockets and ankle cuffs',
   bottom_cargo_gray: 'long stone-gray cargo pants with mid-thigh side flap pockets and ankle cuffs',
-  bottom_cargo_cream: 'long cream cargo pants with mid-thigh side flap pockets and ankle cuffs',
+  bottom_cargo_cream: `long pale ivory cream cargo pants with mid-thigh side flap pockets and ankle cuffs; ${ivory('the fabric is')}`,
   bottom_leggings: 'fitted forest-green 3/4 cropped athletic leggings ending just below the knees',
   bottom_skirt_green: 'a forest-green A-line pleated tennis skirt',
   bottom_skirt_cream: 'a cream A-line pleated tennis skirt with forest-green hem stripes',
@@ -237,7 +244,7 @@ const SHOES = {
     'a pair of chunky rounded forest-green high-top toy sneakers with cream toe caps, cream soles, and cream socks peeking at the top',
   shoes_runner:
     'a pair of chunky cream athletic running sneakers with sculpted forest-green soles and white tall socks with a forest-green stripe',
-  shoes_slipon: 'a pair of chunky rounded cream slip-on sneakers with no socks',
+  shoes_slipon: `a pair of chunky rounded pale ivory cream slip-on sneakers with no socks; ${ivory('the shoes are')}`,
   shoes_dark:
     'a pair of chunky dark forest-green athletic running sneakers with cream soles and white tall socks with two dark-green stripes',
 };
@@ -567,10 +574,10 @@ export const blankLayers = (style) => STYLE_SETS[style]?.blank ?? [];
 export const styleRefsFor = (style) => STYLE_SETS[style]?.styleRefs ?? null;
 
 /**
- * 不交給 AI 的圖層（保留占位圖）：body_*（底層皮膚與腿）、overlay_*（半透明特效）。
+ * 不交給 AI 的圖層（保留占位圖）：overlay_*（半透明特效）。
  *
  * 依素材清單（gen-placeholders --out 的 index.json）與 avatarCatalog.json 產生工作清單，
- * 順序就是生成順序：先畫的會被後面的拿去當設計參考（臉、上衣 normal→chubby/round、
+ * 順序就是生成順序：先畫的會被後面的拿去當設計參考（臉、身體 normal→chubby/round、上衣 normal→chubby/round、
  * 下裝 normal→chubby/round、鞋子、五官、膨脹臉頰、前髮→後髮、頭套、配件、台座、小精靈、蘋果、跟練）。
  */
 export function buildJobs(index, style) {
@@ -623,6 +630,24 @@ export function buildJobs(index, style) {
     });
   }
 
+  // 1b. 身體 3（脖子、軀幹、腿、光腳、素色內搭短褲；手臂畫在上衣裡）：normal 照 face_1 的膚色，chubby／round 照 normal
+  for (const base of AVATAR_CATALOG.builds) {
+    add(`body_${base}`, 'avatar', {
+      desc: `the bare base body only (${BUILD[base]}): the neck, the torso and both legs down to simple rounded bare feet, all in the same smooth matte 3D vinyl-toy skin, wearing only plain fitted light warm-gray inner shorts`,
+      exclude:
+        'no arms, no hands, no head, no face, no hair, no shirt, no other clothes, no socks, no shoes',
+      harmonize: true,
+      // 皮膚用綠底（洋紅底的話，皮膚的粉紅陰影會被細縫清理當成混到底色）；圓體型大腿貼在一起也要清縫
+      key: 'green',
+      seams: SEAM_ZONE,
+      deps: [base === 'normal' ? 'face_1' : 'body_normal'],
+      designNote:
+        base === 'normal'
+          ? 'the head already drawn for this rig — use exactly the same skin color, material and shading for all bare skin.'
+          : 'the same base body already drawn on the average build — keep the skin color, material, shading and inner shorts identical; only the body shape changes to match the layout guide.',
+    });
+  }
+
   // 2. 上衣 14 × 3（每件先 normal，再 chubby／round 用 normal 當設計參考）
   for (const top of AVATAR_CATALOG.tops) {
     const desc = TOPS[top];
@@ -654,6 +679,7 @@ export function buildJobs(index, style) {
         desc: `lower-body clothing only (${BUILD[base]}): ${desc}`,
         exclude:
           'no upper body, no shirt, no arms, no hands, no bare legs below the hem, no socks, no shoes',
+        seams: SEAM_ZONE,
         ...(key && { key }),
         ...(base === 'normal'
           ? designRefFor(bottom)
@@ -685,6 +711,8 @@ export function buildJobs(index, style) {
       extra: 'Keep both sides at the same height and spacing as in the layout guide.',
       keepSize: true,
       ...designRefFor(name),
+      // 眨眼用的閉眼：收圖時借點點眼的眉毛（不然眨眼那一下眉毛會不見）
+      ...(name === 'eyes_closed' && { browsFrom: 'eyes_dot', deps: ['eyes_dot'] }),
     });
   }
   for (const name of AVATAR_CATALOG.mouths) {
