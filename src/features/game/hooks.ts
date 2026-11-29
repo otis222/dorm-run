@@ -20,6 +20,11 @@ export function useActiveTasks() {
   return useQuery({ queryKey: qk.activeTasks, queryFn: () => repos.game.listActiveTasks() });
 }
 
+/** 今天接過的任務（含已完成）：S11 扣每日跟練／樓梯上限用（接、完成任務後跟著 ['tasks'] 重抓） */
+export function useTodayTasks() {
+  return useQuery({ queryKey: qk.todayTasks, queryFn: () => repos.game.listTodayTasks() });
+}
+
 export function useTask(id: string | undefined) {
   return useQuery({
     queryKey: qk.task(id ?? ''),

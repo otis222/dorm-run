@@ -68,9 +68,10 @@ const SYSTEM_PROMPT = `你是台灣大學生飲食記錄 App 的營養估算助�
 3. 不確定時降低 confidence，但仍給最合理的估計；不是食物時 is_food=false、items 為空陣列。
 4. flags 只能用：fried, sugary_drink, dessert, veggie, no_sugar, high_protein, processed。
 5. suggestion：一句具體、做得到的「替換或加法」（30 字內），語氣可愛、不說教。
-   禁止建議不吃、少吃一餐、斷食、催吐、吃瀉藥或任何極端方法。
+   禁止建議不吃、不要吃、少吃一餐、餓一下、斷食、節食、催吐、吃瀉藥或任何極端方法；禁止稱讚吃很少。
+   禁止做「吃了 X 要跑／走 Y 公里消耗／抵銷」之類的熱量與運動量換算。
 6. impact：常吃這類食物的一般健康影響（60 字內），衛教口吻、不恐嚇、不診斷疾病。
-7. 不評論外貌、身材、體重。`;
+7. 不評論外貌、身材、體重；禁止使用「醜、肥豬、胖子、罪、懲罰、警告、失敗」等責備字眼。`;
 
 const SLOT_LABEL: Record<R.MealSlot, string> = {
   breakfast: '早餐',
@@ -307,7 +308,7 @@ async function budgetOf(db: SupabaseClient, uid: string, now: Date) {
   if (!body || !weight) return { goalMode: 'energy' as R.GoalMode, budget: 2000 };
   const heightCm = Number(body.height_cm);
   const weightKg = Number(weight.weight_kg);
-  const ageYears = R.age(body.birth_year, new Date(now.getTime() + 8 * HOUR).getUTCFullYear());
+  const ageYears = R.age(body.birth_year, R.taipeiYear(now));
   const goalMode = R.effectiveGoalMode(body.goal_mode, R.bmi(heightCm, weightKg), ageYears);
   const budget = R.dailyBudget({
     sex: body.sex,
@@ -359,7 +360,7 @@ async function settle(
   const today = R.gameDay(now);
   const since = new Date(now.getTime() - 60 * DAY).toISOString();
 
-  const [{ goalMode, budget }, game, othersRes, rewardsRes] = await Promise.all([
+  const [{ goalMode, budget }, game, othersRes, mealDayRes, rewardsRes] = await Promise.all([
     budgetOf(db, uid, now),
     getGame(db, uid),
     db
@@ -370,6 +371,16 @@ async function settle(
       .neq('id', meal.id)
       .gte('eaten_at', since)
       .returns<{ id: string; eaten_at: string; debt_points: number }[]>(),
+    // 單日 10 點上限：直接查該遊戲日 [04:00, 隔日 04:00)，不受 60 天窗限制
+    db
+      .from('meals')
+      .select('debt_points')
+      .eq('user_id', uid)
+      .in('status', ['ready', 'manual'])
+      .neq('id', meal.id)
+      .gte('eaten_at', gameDayStart(mealDay))
+      .lt('eaten_at', gameDayStart(R.addDays(mealDay, 1)))
+      .returns<{ debt_points: number }[]>(),
     db
       .from('exp_ledger')
       .select('id', { count: 'exact', head: true })
@@ -378,7 +389,9 @@ async function settle(
       .gte('created_at', gameDayStart(today)),
   ]);
   if (othersRes.error) throw othersRes.error;
+  if (mealDayRes.error) throw mealDayRes.error;
   const others = othersRes.data ?? [];
+  const addedDayOther = (mealDayRes.data ?? []).reduce((sum, m) => sum + m.debt_points, 0);
 
   const o = R.mealOutcome({
     items,
@@ -386,9 +399,7 @@ async function settle(
     goalMode,
     dailyBudget: budget,
     debt: game.debt_points,
-    addedDayOther: others
-      .filter((m) => R.gameDay(m.eaten_at) === mealDay)
-      .reduce((sum, m) => sum + m.debt_points, 0),
+    addedDayOther,
     previousApplied: meal.debt_points,
     loggedTodayOther: rewardsRes.count ?? 0,
     // 第一次記錄成功（ready／manual）時就決定過 EXP 了

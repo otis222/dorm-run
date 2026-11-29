@@ -225,6 +225,11 @@ export function taipeiDate(t: Instant): string {
   return new Date(toMs(t) + TAIPEI_OFFSET).toISOString().slice(0, 10);
 }
 
+/** 台北時間的西元年（伺服器與 App 統一用台北年份算年齡） */
+export function taipeiYear(t: Instant): number {
+  return new Date(toMs(t) + TAIPEI_OFFSET).getUTCFullYear();
+}
+
 /** 下一次台北 04:00（每日債務減半的時間點） */
 export function nextDecayAt(t: Instant): Date {
   const ms = toMs(t);
@@ -351,9 +356,17 @@ export const AI_BANNED_WORDS = [
   '醜',
   '肥豬',
   '胖子',
+  '罪',
+  '懲罰',
+  '警告',
+  '失敗',
   '不吃',
+  '不要吃',
+  '別吃',
   '少吃一餐',
   '斷食',
+  '禁食',
+  '絕食',
   '節食',
   '催吐',
   '瀉藥',
@@ -696,28 +709,81 @@ export type TaskOption = {
   pairWithWalk?: boolean;
 };
 
-/** S11 的還債選項：走路、居家跟練、飲食替代、爬樓梯（收在「更多」） */
-export function repayOptions(debt: number): TaskOption[] {
+export type DailyExerciseUsed = {
+  /** 同一遊戲日已計入的居家跟練組數（上限 MAX_SETS_PER_DAY＝3） */
+  sets?: number;
+  /** 同一遊戲日已計入的爬樓梯點數（上限 MAX_STAIRS_POINTS_PER_DAY＝4） */
+  stairsPoints?: number;
+};
+
+/**
+ * 統計同一遊戲日已計入的運動量（居家跟練組數、爬樓梯點數），避免連開多個任務超過每日上限（docs/03 §9-11）。
+ * 進行中的任務算目標量；已完成／過期的任務算實際達成量；已取消（declined）不計。
+ */
+export function dailyExerciseUsed(
+  tasks: readonly {
+    kind: TaskKind;
+    status: string;
+    target: TaskTarget;
+    progress: TaskProgress;
+    repayPoints: number;
+    acceptedAt: string | null;
+    deadlineAt: string | null;
+  }[],
+  today: string,
+  now: Instant,
+): Required<DailyExerciseUsed> {
+  let sets = 0;
+  let stairsPoints = 0;
+  for (const t of tasks) {
+    if (!t.acceptedAt || gameDay(t.acceptedAt) !== today || t.status === 'declined') continue;
+    const activeNow =
+      t.status === 'accepted' && t.deadlineAt !== null && toMs(t.deadlineAt) > toMs(now);
+    if (t.kind === 'home_workout') {
+      const cap = targetAmount(t.target);
+      sets += activeNow ? cap : Math.min(t.progress.sets ?? 0, cap);
+    } else if (t.kind === 'stairs') {
+      stairsPoints += activeNow ? t.repayPoints : earnedPoints('stairs', t.progress, t.repayPoints);
+    }
+  }
+  return {
+    sets: clamp(sets, 0, MAX_SETS_PER_DAY),
+    stairsPoints: clamp(stairsPoints, 0, MAX_STAIRS_POINTS_PER_DAY),
+  };
+}
+
+/** S11 的還債選項：走路、居家跟練、飲食替代、爬樓梯（收在「更多」）；可帶入當日已用運動量 */
+export function repayOptions(debt: number, used: DailyExerciseUsed = {}): TaskOption[] {
   if (debt <= 0) return [];
   const steps = Math.min(debt * STEPS_PER_POINT, MAX_TASK_STEPS);
-  const sets = Math.min(Math.ceil(debt / POINTS_PER_SET), MAX_SETS_PER_DAY);
+  const remainSets = Math.max(0, MAX_SETS_PER_DAY - Math.max(0, Math.floor(used.sets ?? 0)));
+  const sets = Math.min(Math.ceil(debt / POINTS_PER_SET), remainSets);
   const swaps = Math.min(MAX_SWAP_POINTS, debt);
-  const stairsPoints = Math.min(debt, MAX_STAIRS_POINTS_PER_DAY);
-  return [
+  const remainStairs = Math.max(
+    0,
+    MAX_STAIRS_POINTS_PER_DAY - Math.max(0, Math.floor(used.stairsPoints ?? 0)),
+  );
+  const stairsPoints = Math.min(debt, remainStairs);
+  const out: TaskOption[] = [
     { kind: 'steps', target: { steps }, repayPoints: steps / STEPS_PER_POINT },
-    {
+  ];
+  if (sets > 0) {
+    out.push({
       kind: 'home_workout',
       target: { sets },
       repayPoints: sets * POINTS_PER_SET,
-      ...(debt > MAX_SETS_PER_DAY * POINTS_PER_SET ? { pairWithWalk: true } : {}),
-    },
-    { kind: 'meal_swap', target: { swaps }, repayPoints: swaps },
-    {
+      ...(debt > sets * POINTS_PER_SET ? { pairWithWalk: true } : {}),
+    });
+  }
+  out.push({ kind: 'meal_swap', target: { swaps }, repayPoints: swaps });
+  if (stairsPoints > 0) {
+    out.push({
       kind: 'stairs',
       target: { floors: stairsPoints * FLOORS_PER_POINT },
       repayPoints: stairsPoints,
-    },
-  ];
+    });
+  }
+  return out;
 }
 
 /** 目標數字（步數、組數、樓層、次數） */
@@ -959,6 +1025,7 @@ export function planTasks(input: {
   activeCount: number;
   now: Instant;
   hourMs?: number;
+  dailyUsed?: DailyExerciseUsed;
 }): { ok: true; tasks: TaskDraft[] } | { ok: false; error: GameError } {
   const { debt, kinds, deadlineHours, activeCount } = input;
   const hourMs = input.hourMs ?? HOUR;
@@ -967,7 +1034,7 @@ export function planTasks(input: {
     return { ok: false, error: 'bad_deadline' };
   }
   const unique = [...new Set(kinds)];
-  const options = repayOptions(debt);
+  const options = repayOptions(debt, input.dailyUsed);
   if (unique.length === 0 || unique.length !== kinds.length)
     return { ok: false, error: 'bad_kinds' };
   if (activeCount + unique.length > MAX_ACTIVE_TASKS) return { ok: false, error: 'too_many_tasks' };

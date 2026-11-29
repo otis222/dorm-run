@@ -1,5 +1,6 @@
 import { normalizeAvatar } from '@/domain/avatar';
 import { isValidHandle } from '@/domain/onboarding';
+import { age, bmi, effectiveGoalMode, taipeiYear } from '@/domain/rules';
 import type { GameState, Profile, Session } from '@/domain/types';
 
 import type { Repos } from '../types';
@@ -143,7 +144,19 @@ export function createDemoRepos(): Repos {
         const log = { id: `w_${Date.now()}`, weightKg, loggedAt: now() };
         await updateDemoState((s) => {
           requireSession(s.session);
-          return { ...s, weights: [log, ...s.weights] };
+          // 體重更新後若進入能量模式（BMI < 18.5 或未滿 18 歲），清零既有債與膨脹
+          const energy =
+            s.body !== null &&
+            effectiveGoalMode(
+              s.body.goalMode,
+              bmi(s.body.heightCm, weightKg),
+              age(s.body.birthYear, taipeiYear(Date.now())),
+            ) === 'energy';
+          const game: GameState | null =
+            energy && s.game && s.game.debtPoints > 0
+              ? { ...s.game, debtPoints: 0, puffLevel: 0, updatedAt: now() }
+              : s.game;
+          return { ...s, weights: [log, ...s.weights], game };
         });
         return log;
       },

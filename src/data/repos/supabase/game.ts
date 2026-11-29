@@ -1,6 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import type { PuffLevel, Settlement, TaskKind, TaskProgress, TaskTarget } from '@/domain/rules';
+import {
+  gameDay,
+  type PuffLevel,
+  type Settlement,
+  type TaskKind,
+  type TaskProgress,
+  type TaskTarget,
+} from '@/domain/rules';
 import type {
   ActivityDay,
   ActivitySource,
@@ -117,6 +124,24 @@ export function createSupabaseGame(
         .returns<TaskRow[]>();
       if (error) throw error;
       return (data ?? []).map(toTask);
+    },
+
+    async listTodayTasks() {
+      const id = await userId();
+      const now = Date.now();
+      // 遊戲日剛好 24 小時（台灣沒有日光節約）：抓 24 小時內接的，再篩成同一個遊戲日
+      const { data, error } = await db()
+        .from('tasks')
+        .select(TASK_COLUMNS)
+        .eq('user_id', id)
+        .gte('accepted_at', new Date(now - 24 * 3_600_000).toISOString())
+        .order('accepted_at', { ascending: false })
+        .returns<TaskRow[]>();
+      if (error) throw error;
+      const today = gameDay(now);
+      return (data ?? [])
+        .map(toTask)
+        .filter((t) => t.acceptedAt !== null && gameDay(t.acceptedAt) === today);
     },
 
     async getTask(taskId) {

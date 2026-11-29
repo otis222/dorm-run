@@ -87,8 +87,11 @@ describe('demo meals (M3：拍照 → 假 AI → 債／EXP／小精靈)', () => 
     await expect(repos.meals.recompute(meal.id, [])).rejects.toEqual(new MealError('bad_request'));
   });
 
-  it('energy mode (BMI < 18.5): no debt, encouraging sprite', async () => {
-    await repos.body.logWeight(50); // BMI 17.3
+  it('energy mode (BMI < 18.5): no debt, encouraging sprite, clears lingering debt', async () => {
+    await repos.dev!.addDebt(4);
+    expect((await repos.game.getState())?.debtPoints).toBe(4);
+    await repos.body.logWeight(50); // BMI 17.3 → 進入能量模式，既有債清零
+    expect((await repos.game.getState())?.debtPoints).toBe(0);
     const meal = await newMeal('sample:chicken');
     const r = await repos.meals.analyze(meal.id);
     expect(r.meal).toMatchObject({ debtPoints: 0, spriteReaction: 'energy' });

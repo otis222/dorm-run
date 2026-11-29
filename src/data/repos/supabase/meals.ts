@@ -159,7 +159,6 @@ export function createSupabaseMeals(
     async updateMeta(mealId, meta) {
       const patch: Record<string, unknown> = {};
       if (meta.slot) patch.slot = meta.slot;
-      if (meta.eatenAt) patch.eaten_at = meta.eatenAt;
       if (meta.note !== undefined) patch.note = meta.note;
       const { data, error } = await db()
         .from('meals')

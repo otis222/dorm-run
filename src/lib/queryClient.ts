@@ -18,6 +18,7 @@ export const qk = {
   latestWeight: ['me', 'weight'] as const,
   gameState: ['game', 'state'] as const,
   activeTasks: ['tasks', 'active'] as const,
+  todayTasks: ['tasks', 'today'] as const,
   task: (id: string) => ['tasks', 'detail', id] as const,
   todaySteps: (day: string) => ['activity', 'today', day] as const,
   stepsRange: (from: string, to: string) => ['activity', 'range', from, to] as const,

@@ -29,7 +29,9 @@ import { GameRuleError } from '@/data/repos/errors';
 import {
   DEADLINE_HOURS,
   DEFAULT_DEADLINE_HOURS,
+  dailyExerciseUsed,
   duoTaskKind,
+  gameDay,
   repayOptions,
   targetAmount,
   type DeadlineHours,
@@ -37,7 +39,7 @@ import {
   type TaskOption,
 } from '@/domain/rules';
 import type { Friend } from '@/domain/types';
-import { useAcceptTasks, useGameState } from '@/features/game/hooks';
+import { useAcceptTasks, useGameState, useNow, useTodayTasks } from '@/features/game/hooks';
 import { useFriends } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { formatNumber } from '@/lib/time';
@@ -63,17 +65,27 @@ const KIND_BG: Record<TaskKind, string> = {
 export default function RepayScreen() {
   const { mealId } = useLocalSearchParams<{ mealId?: string }>();
   const game = useGameState();
+  const todayTasks = useTodayTasks();
+  const now = useNow(60_000);
   const accept = useAcceptTasks();
   const debt = game.data?.debtPoints ?? 0;
-  const options = useMemo(() => repayOptions(debt), [debt]);
+  const options = useMemo(
+    () => repayOptions(debt, dailyExerciseUsed(todayTasks.data ?? [], gameDay(now), now)),
+    [debt, todayTasks.data, now],
+  );
   const [selected, setSelected] = useState<TaskKind[]>(['steps']);
+  const availableKinds = useMemo(() => new Set(options.map((o) => o.kind)), [options]);
+  const validSelected = useMemo(
+    () => selected.filter((k) => availableKinds.has(k)),
+    [selected, availableKinds],
+  );
   const [hours, setHours] = useState<DeadlineHours>(DEFAULT_DEADLINE_HOURS);
   const [showMore, setShowMore] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   // 揪朋友一起（只配 1 位）：邀請綁在走路／跟練／樓梯其中一個
   const [partner, setPartner] = useState<Friend | null>(null);
   const [picking, setPicking] = useState(false);
-  const duoKind = duoTaskKind(selected);
+  const duoKind = duoTaskKind(validSelected);
 
   const main = options.filter((o) => o.kind !== 'stairs');
   const more = options.filter((o) => o.kind === 'stairs');
@@ -84,13 +96,13 @@ export default function RepayScreen() {
   }
 
   function submit() {
-    if (selected.length === 0) {
+    if (validSelected.length === 0) {
       setHint(t.repay.pickOne);
       return;
     }
     accept.mutate(
       {
-        kinds: selected,
+        kinds: validSelected,
         deadlineHours: hours,
         mealId,
         partnerId: partner && duoKind ? partner.id : undefined,
@@ -139,27 +151,29 @@ export default function RepayScreen() {
         <OptionCard
           key={o.kind}
           option={o}
-          selected={selected.includes(o.kind)}
+          selected={validSelected.includes(o.kind)}
           onPress={() => toggle(o.kind)}
         />
       ))}
-      {showMore ? (
-        more.map((o) => (
-          <OptionCard
-            key={o.kind}
-            option={o}
-            selected={selected.includes(o.kind)}
-            onPress={() => toggle(o.kind)}
+      {more.length > 0 ? (
+        showMore ? (
+          more.map((o) => (
+            <OptionCard
+              key={o.kind}
+              option={o}
+              selected={validSelected.includes(o.kind)}
+              onPress={() => toggle(o.kind)}
+            />
+          ))
+        ) : (
+          <Button
+            kind="ghost"
+            icon="chevron-down"
+            label={t.repay.more}
+            onPress={() => setShowMore(true)}
           />
-        ))
-      ) : (
-        <Button
-          kind="ghost"
-          icon="chevron-down"
-          label={t.repay.more}
-          onPress={() => setShowMore(true)}
-        />
-      )}
+        )
+      ) : null}
 
       <Text variant="headline">{t.repay.deadline}</Text>
       <View style={styles.chips}>

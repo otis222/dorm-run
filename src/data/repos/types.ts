@@ -83,6 +83,8 @@ export interface GameRepo {
   getState(): Promise<GameState | null>;
   /** 進行中的任務（accepted 且還沒到期） */
   listActiveTasks(): Promise<Task[]>;
+  /** 今天（遊戲日，04:00 起）接的所有任務，含已完成／過期；S11 用來扣掉每日跟練／樓梯上限 */
+  listTodayTasks(): Promise<Task[]>;
   getTask(id: string): Promise<Task | null>;
   acceptTasks(input: AcceptTasksInput): Promise<Task[]>;
   /** 只能延後一次：+12 小時 */
@@ -113,11 +115,8 @@ export interface MealRepo {
   analyze(mealId: string): Promise<MealResult>;
   /** 使用者改品項或手動輸入（recompute 模式：伺服器重算熱量、標籤、債的差額） */
   recompute(mealId: string, items: MealItem[]): Promise<MealResult>;
-  /** App 可以直接改的欄位：餐別、時間、備註（改了餐別要再 recompute） */
-  updateMeta(
-    mealId: string,
-    meta: { slot?: MealSlot; eatenAt?: string; note?: string | null },
-  ): Promise<Meal>;
+  /** App 可以直接改的欄位：餐別、備註（改了餐別要再 recompute）；時間建立後不能改（0006 只開放 slot、note） */
+  updateMeta(mealId: string, meta: { slot?: MealSlot; note?: string | null }): Promise<Meal>;
   get(mealId: string): Promise<Meal | null>;
   /** eaten_at 在 [fromIso, toIso) 之間的餐（舊到新） */
   listRange(fromIso: string, toIso: string): Promise<Meal[]>;

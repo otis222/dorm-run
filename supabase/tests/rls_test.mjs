@@ -279,8 +279,58 @@ r = await as(B, `select id from public.my_invites()`);
 check('blocked: invites from A disappear', r.ok && r.rows.length === 0, JSON.stringify(r));
 r = await as(A, `select kind from public.inbox_activity()`);
 check('blocked: A no longer sees B activity', r.ok && r.rows.length === 0, JSON.stringify(r));
+
+// 15b safety R1（0006）：雙向封鎖搜尋／留言反應隱藏／原子清好友／單日債防護／膨脹榜不洩債點／體重安全
+r = await db.query(`select count(*)::int n from public.friendships where (user_id='${A}' and friend_id='${B}') or (user_id='${B}' and friend_id='${A}')`);
+check('r1: block trigger atomically removes friendships', r.rows[0].n === 0, JSON.stringify(r.rows));
+r = await db.query(`select count(*)::int n from public.invites where from_user='${A}' and to_user='${B}' and status='pending'`);
+check('r1: block trigger expires pending invites', r.rows[0].n === 0, JSON.stringify(r.rows));
+r = await as(A, `select id from public.find_user_by_handle('bob_h')`);
+check('r1: blocked user A cannot find blocker B', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select id from public.find_user_by_handle('alice_h')`);
+check('r1: blocker B cannot find blocked A', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select handle from public.find_user_by_handle('carol_h')`);
+check('r1: non-blocked handle still searchable', r.ok && r.rows.length === 1 && r.rows[0].handle === 'carol_h', JSON.stringify(r));
+r = await as(A, `select id from public.post_comments where post_id = '${postFriends}'`);
+check('r1: blocked user B comments hidden on A post', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select kind from public.post_reactions where post_id = '${postFriends}'`);
+check('r1: blocked user B reactions hidden on A post', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select comment_count, reactions from public.feed_page() where id = '${postFriends}'`);
+check('r1: feed_page excludes blocked counts', r.ok && r.rows[0]?.comment_count === 0 && Object.keys(r.rows[0]?.reactions ?? {}).length === 0, JSON.stringify(r));
+await db.exec(`insert into public.tasks (id, user_id, partner_id, kind, title, target, repay_points, status, accepted_at, deadline_at) values ('55555555-5555-5555-5555-555555555555','${A}','${B}','steps','走路','{"steps":2000}', 2, 'accepted', now(), now() + interval '6 hours')`);
+r = await as(B, `select id from public.tasks where id = '55555555-5555-5555-5555-555555555555'`);
+check('r1: blocked partner cannot read task', r.ok && r.rows.length === 0, JSON.stringify(r));
+await db.exec(`insert into public.friendships (user_id, friend_id, status) values ('${A}','${B}','pending')`);
+r = await as(B, `select public.accept_friend_request('${A}')`);
+check('r1: accept_friend_request rejects blocked user', !r.ok && /unavailable/.test(r.err), JSON.stringify(r));
+await db.exec(`delete from public.friendships where user_id='${A}' and friend_id='${B}'`);
+await db.exec(`update public.game_state set debt_points = 7, puff_level = 2 where user_id = '${B}'`);
+r = await as(B, `select score from public.weekly_board('puff') where user_id = '${B}'`);
+check('r1: puff board exposes puff_level only (no debt_points)', r.ok && Number(r.rows[0]?.score) === 200, JSON.stringify(r));
+r = await as(A, `update public.meals set eaten_at = now() - interval '2 days' where id = '${mealId}'`);
+check('r1: client cannot update meals.eaten_at', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+r = await as(A, `update public.meals set slot = 'dinner' where id = '${mealId}'`);
+check('r1: client can still update meals.slot', r.ok, r.err);
+r = await as(A, `update public.body_profiles set target_weight_kg = 40 where user_id = '${A}'`);
+check('r1: target_weight_kg below BMI 18.5 rejected', !r.ok, JSON.stringify(r));
+await db.exec(`update public.game_state set debt_points = 6, puff_level = 2 where user_id = '${A}'`);
+r = await as(A, `insert into public.weight_logs (user_id, weight_kg) values ('${A}', 44)`);
+check('r1: weight log BMI < 18.5 succeeds', r.ok, r.err);
+r = await db.query(`select debt_points, puff_level from public.game_state where user_id = '${A}'`);
+check('r1: entering energy mode clears existing debt', r.rows[0].debt_points === 0 && r.rows[0].puff_level === 0, JSON.stringify(r.rows));
+r = await as(B, `insert into public.presence (user_id, lat, lng, expires_at) values ('${B}', 25.067, 121.521, now() + interval '3 hours') returning (expires_at <= now() + interval '61 minutes') as capped60`);
+check('r1: presence expires_at capped at 60 minutes', r.ok && r.rows[0]?.capped60 === true, JSON.stringify(r));
+
 r = await as(B, `select public.send_friend_request('carol_h') as s`);
 check('B -> C request', r.ok, r.err);
+r = await as(C, `select public.accept_friend_request('${B}')`);
+check('r1: C accepts B', r.ok, r.err);
+r = await as(C, `insert into public.invites (from_user, to_user, kind) values ('${C}','${B}','move_together')`);
+check('r1: C invites B', r.ok, r.err);
+r = await as(C, `select public.remove_friend('${B}')`);
+check('r1: C unfriends B (without block)', r.ok, r.err);
+r = await as(B, `select id from public.my_invites() where from_id = '${C}'`);
+check('r1: unfriended C invite hidden from my_invites', r.ok && r.rows.length === 0, JSON.stringify(r));
 
 // 16 anon has nothing
 await db.exec('begin');

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import { repos } from '@/data/repos';
 import {
@@ -7,6 +8,7 @@ import {
   bmi,
   dailyBudgetDisplay,
   effectiveGoalMode,
+  taipeiYear,
   type BodyBase,
   type GoalMode,
 } from '@/domain/rules';
@@ -36,8 +38,9 @@ export function useMyBodyBase(): BodyBase {
 export function useDailyBudget(): { budget: number; goalMode: GoalMode } | null {
   const body = useMyBody().data;
   const weight = useLatestWeight().data;
+  const [year] = useState(() => taipeiYear(Date.now()));
   if (!body || !weight) return null;
-  const ageYears = age(body.birthYear, new Date().getFullYear());
+  const ageYears = age(body.birthYear, year);
   const goalMode = effectiveGoalMode(body.goalMode, bmi(body.heightCm, weight.weightKg), ageYears);
   return {
     goalMode,
@@ -57,7 +60,11 @@ export function useLogWeight() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (weightKg: number) => repos.body.logWeight(weightKg),
-    onSuccess: () => client.invalidateQueries({ queryKey: qk.me }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: qk.me }),
+        client.invalidateQueries({ queryKey: qk.gameState }),
+      ]),
   });
 }
 

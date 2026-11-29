@@ -1,10 +1,13 @@
 import {
   MAX_ACTIVE_TASKS,
   completionPlan,
+  dailyExerciseUsed,
+  gameDay,
   isExpired,
   isTaskActive,
   planTasks,
   postponePlan,
+  repayOptions,
   taskTitle,
 } from './rules';
 
@@ -61,6 +64,86 @@ describe('planTasks', () => {
       hourMs: 60_000,
     });
     expect(r.ok && Date.parse(r.tasks[0]!.deadlineAt) - NOW).toBe(12 * 60_000);
+  });
+
+  it('enforces daily exercise caps across multiple tasks on the same game day', () => {
+    const today = gameDay(NOW);
+    const used = dailyExerciseUsed(
+      [
+        {
+          kind: 'home_workout',
+          status: 'completed',
+          target: { sets: 2 },
+          progress: { sets: 2 },
+          repayPoints: 4,
+          acceptedAt: new Date(NOW - HOUR).toISOString(),
+          deadlineAt: new Date(NOW + 2 * HOUR).toISOString(),
+        },
+        {
+          kind: 'stairs',
+          status: 'accepted',
+          target: { floors: 15 },
+          progress: {},
+          repayPoints: 3,
+          acceptedAt: new Date(NOW - HOUR).toISOString(),
+          deadlineAt: new Date(NOW + 2 * HOUR).toISOString(),
+        },
+        // 昨天的任務與已取消任務不計入今天
+        {
+          kind: 'home_workout',
+          status: 'completed',
+          target: { sets: 3 },
+          progress: { sets: 3 },
+          repayPoints: 6,
+          acceptedAt: new Date(NOW - 24 * HOUR).toISOString(),
+          deadlineAt: new Date(NOW - 12 * HOUR).toISOString(),
+        },
+        {
+          kind: 'home_workout',
+          status: 'declined',
+          target: { sets: 3 },
+          progress: {},
+          repayPoints: 6,
+          acceptedAt: new Date(NOW - HOUR).toISOString(),
+          deadlineAt: new Date(NOW + 2 * HOUR).toISOString(),
+        },
+      ],
+      today,
+      NOW,
+    );
+    expect(used).toEqual({ sets: 2, stairsPoints: 3 });
+    const opts = repayOptions(6, used);
+    expect(opts.find((o) => o.kind === 'home_workout')).toMatchObject({
+      target: { sets: 1 },
+      repayPoints: 2,
+      pairWithWalk: true,
+    });
+    expect(opts.find((o) => o.kind === 'stairs')).toMatchObject({
+      target: { floors: 5 },
+      repayPoints: 1,
+    });
+
+    // 今天已滿 3 組跟練與 4 點樓梯 → 拒絕再開同類任務
+    expect(
+      planTasks({
+        debt: 4,
+        kinds: ['home_workout'],
+        deadlineHours: 12,
+        activeCount: 0,
+        now: NOW,
+        dailyUsed: { sets: 3, stairsPoints: 4 },
+      }),
+    ).toEqual({ ok: false, error: 'bad_kinds' });
+    expect(
+      planTasks({
+        debt: 4,
+        kinds: ['stairs'],
+        deadlineHours: 12,
+        activeCount: 0,
+        now: NOW,
+        dailyUsed: { sets: 3, stairsPoints: 4 },
+      }),
+    ).toEqual({ ok: false, error: 'bad_kinds' });
   });
 });
 

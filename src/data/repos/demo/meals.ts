@@ -20,6 +20,7 @@ import {
   sanitizeMealAnalysis,
   sanitizeMealItem,
   taipeiDate,
+  taipeiYear,
   type GoalMode,
   type MealItem,
 } from '@/domain/rules';
@@ -55,7 +56,7 @@ function requireMeal(s: DemoState, id: string): DemoMeal {
 function budgetOf(s: DemoState, now: number): { goalMode: GoalMode; budget: number } {
   const weight = s.weights[0]?.weightKg;
   if (!s.body || weight == null) return { goalMode: 'energy', budget: 2000 };
-  const ageYears = age(s.body.birthYear, new Date(now).getFullYear());
+  const ageYears = age(s.body.birthYear, taipeiYear(now));
   const goalMode = effectiveGoalMode(s.body.goalMode, bmi(s.body.heightCm, weight), ageYears);
   const budget = dailyBudget({
     sex: s.body.sex,
@@ -269,7 +270,6 @@ export function createDemoMeals(): MealRepo {
         const updated: DemoMeal = {
           ...meal,
           slot: meta.slot ?? meal.slot,
-          eatenAt: meta.eatenAt ?? meal.eatenAt,
           note: meta.note === undefined ? meal.note : meta.note,
         };
         return {

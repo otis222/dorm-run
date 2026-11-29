@@ -248,23 +248,14 @@ export function createSupabaseSocial(
     },
 
     async findByHandle(handle) {
-      const me = await userId();
-      const { data, error } = await db()
-        .from('profiles')
-        .select(PUBLIC_COLUMNS)
-        .eq('handle', handle.trim().toLowerCase())
-        .maybeSingle<PublicRow>();
+      // 走伺服器 RPC：排除自己與雙向封鎖（被封鎖者也搜不到對方，不暴露封鎖狀態）
+      const { data, error } = await db().rpc('find_user_by_handle', {
+        target_handle: handle.trim().toLowerCase(),
+      });
       if (error) throw error;
-      if (!data || data.id === me) return null;
-      // 我封鎖的人搜尋不到（對方封鎖我時，送邀請會被 RPC 擋下）
-      const blocked = await db()
-        .from('blocks')
-        .select('blocked')
-        .eq('blocker', me)
-        .eq('blocked', data.id)
-        .maybeSingle();
-      if (blocked.error) throw blocked.error;
-      return blocked.data ? null : toPublic(data);
+      const rows = (data ?? []) as PublicRow[];
+      const row = rows[0];
+      return row ? toPublic(row) : null;
     },
 
     async sendRequest(handle) {

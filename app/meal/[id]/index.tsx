@@ -253,7 +253,10 @@ function Result({ meal, photo }: { meal: Meal; photo: PhotoSource | null }) {
       </View>
 
       <View style={styles.section}>
-        <Text variant="headline">{t.meal.itemsTitle}</Text>
+        <View style={styles.sectionHeader}>
+          <Text variant="headline">{t.meal.itemsTitle}</Text>
+          <Pill label={t.meal.estimate} tone="alt" size="sm" />
+        </View>
         <Text variant="footnote" color="textMuted">
           {t.meal.editHint}
         </Text>
@@ -345,7 +348,7 @@ function Result({ meal, photo }: { meal: Meal; photo: PhotoSource | null }) {
   );
 }
 
-/** 改一個品項：點份量倍數就直接套用（第 2 次點擊）；改名稱按「完成」；刪除 */
+/** 改一個品項：點份量倍數就直接套用（第 2 次點擊）；換成其他食物（3 次點擊內）；改名稱按「完成」；刪除 */
 function ItemSheet({
   item,
   canDelete,
@@ -358,15 +361,39 @@ function ItemSheet({
   /** null＝刪除 */
   onSave: (next: MealItem | null) => void;
 }) {
+  const [replacing, setReplacing] = useState(false);
+  const close = () => {
+    setReplacing(false);
+    onClose();
+  };
   return (
-    <Sheet visible={!!item} title={t.meal.itemSheetTitle} onClose={onClose}>
+    <Sheet
+      visible={!!item}
+      title={replacing ? t.meal.replaceTitle : t.meal.itemSheetTitle}
+      onClose={close}
+    >
       {item ? (
-        <ItemEditor
-          key={`${item.name}-${item.kcal}`}
-          item={item}
-          canDelete={canDelete}
-          onSave={onSave}
-        />
+        replacing ? (
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetList}>
+            <FoodPicker
+              onPick={(food) => {
+                setReplacing(false);
+                onSave(presetToItem(food));
+              }}
+            />
+          </ScrollView>
+        ) : (
+          <ItemEditor
+            key={`${item.name}-${item.kcal}`}
+            item={item}
+            canDelete={canDelete}
+            onReplace={() => setReplacing(true)}
+            onSave={(next) => {
+              setReplacing(false);
+              onSave(next);
+            }}
+          />
+        )
       ) : null}
     </Sheet>
   );
@@ -375,10 +402,12 @@ function ItemSheet({
 function ItemEditor({
   item,
   canDelete,
+  onReplace,
   onSave,
 }: {
   item: MealItem;
   canDelete: boolean;
+  onReplace: () => void;
   onSave: (next: MealItem | null) => void;
 }) {
   const [name, setName] = useState(item.name);
@@ -411,6 +440,12 @@ function ItemEditor({
         icon="check"
         onPress={() => onSave(trimmed && trimmed !== item.name ? { ...item, name: trimmed } : item)}
       />
+      <Button
+        kind="secondary"
+        icon="swap-horizontal"
+        label={t.meal.replaceItem}
+        onPress={onReplace}
+      />
       {canDelete ? (
         <Button
           kind="ghost"
@@ -441,6 +476,7 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   total: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
   section: { gap: space.sm },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   item: {
     flexDirection: 'row',
     alignItems: 'center',

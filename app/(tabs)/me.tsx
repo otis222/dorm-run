@@ -28,6 +28,7 @@ import {
   bmiDisplay,
   effectiveGoalMode,
   levelProgress,
+  taipeiYear,
 } from '@/domain/rules';
 import type { RoastLevel } from '@/domain/types';
 import { useLatestWeight, useLogWeight, useMyBody } from '@/features/body/hooks';
@@ -156,6 +157,7 @@ function BodyCard() {
   const body = useMyBody().data;
   const weight = useLatestWeight().data;
   const log = useLogWeight();
+  const [year] = useState(() => taipeiYear(Date.now()));
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -201,7 +203,7 @@ function BodyCard() {
                 effectiveGoalMode(
                   body.goalMode,
                   bmi(body.heightCm, weight.weightKg),
-                  age(body.birthYear, new Date().getFullYear()),
+                  age(body.birthYear, year),
                 )
               ],
             )}

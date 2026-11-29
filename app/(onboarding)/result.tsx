@@ -30,6 +30,7 @@ import {
   minTargetWeight,
   roundTo,
   suggestedTarget,
+  taipeiYear,
   WEIGHT_RANGE,
   type GoalMode,
 } from '@/domain/rules';
@@ -70,9 +71,10 @@ function ResultCard() {
   const save = useSaveBody();
 
   const { heightCm, weightKg } = draft;
+  const [year] = useState(() => taipeiYear(Date.now()));
   const summary = useMemo(() => {
     const b = bmi(heightCm, weightKg);
-    const years = age(draft.birthYear, new Date().getFullYear());
+    const years = age(draft.birthYear, year);
     return {
       bmi: bmiDisplay(heightCm, weightKg),
       category: bmiCategory(b),
@@ -82,7 +84,7 @@ function ResultCard() {
       minor: years < ADULT_AGE,
       minTarget: minTargetWeight(heightCm),
     };
-  }, [heightCm, weightKg, draft.birthYear]);
+  }, [heightCm, weightKg, draft.birthYear, year]);
 
   const [mode, setMode] = useState<GoalMode>(summary.eligibility.suggested);
   const [target, setTarget] = useState(() =>

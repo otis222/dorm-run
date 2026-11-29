@@ -1,3 +1,4 @@
+import { dailyExerciseUsed, gameDay, repayOptions } from '@/domain/rules';
 import { DEFAULT_AVATAR } from '@/domain/types';
 
 import { GameRuleError } from '../errors';
@@ -76,5 +77,27 @@ describe('demo game flow (M2 acceptance: 欠 4 點 → 走路 → 完成 → 消
     await expect(repos.game.acceptTasks({ kinds: ['steps'], deadlineHours: 12 })).rejects.toEqual(
       new GameRuleError('no_debt'),
     );
+  });
+
+  it('caps home_workout sets at 3 per game day across repeated tasks', async () => {
+    await repos.dev!.addDebt(10);
+    const [first] = await repos.game.acceptTasks({ kinds: ['home_workout'], deadlineHours: 12 });
+    expect(first?.target).toEqual({ sets: 3 });
+    await repos.game.reportProgress(first!.id, { sets: 3 });
+    await repos.game.completeTask(first!.id);
+    // S11 用今天接過的任務（含已完成）算上限 → 畫面上也不會再出現跟練
+    const today = await repos.game.listTodayTasks();
+    expect(today.map((t) => t.id)).toContain(first!.id);
+    const now = Date.now();
+    const debt = (await repos.game.getState())?.debtPoints ?? 0;
+    expect(debt).toBe(4);
+    const kinds = repayOptions(debt, dailyExerciseUsed(today, gameDay(now), now)).map(
+      (o) => o.kind,
+    );
+    expect(kinds).not.toContain('home_workout');
+    // 還有 4 點債，但今天跟練 3 組上限已滿 → 不能再接跟練
+    await expect(
+      repos.game.acceptTasks({ kinds: ['home_workout'], deadlineHours: 12 }),
+    ).rejects.toEqual(new GameRuleError('bad_kinds'));
   });
 });

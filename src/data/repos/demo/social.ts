@@ -167,6 +167,7 @@ function toPost(s: DemoState, p: DemoPost): Post | null {
   const mine = p.authorId === s.session?.userId;
   const person = mine ? s.me : demoPerson(p.authorId);
   if (!person) return null;
+  const blocked = new Set(s.social.blocked.map((b) => b.userId));
   return {
     id: p.id,
     author: toPublic(person),
@@ -181,15 +182,16 @@ function toPost(s: DemoState, p: DemoPost): Post | null {
     myReactions: s.reactions
       .filter((r) => r.postId === p.id && r.userId === s.session?.userId)
       .map((r) => r.kind),
-    commentCount: s.comments.filter((c) => c.postId === p.id).length,
+    commentCount: s.comments.filter((c) => c.postId === p.id && !blocked.has(c.userId)).length,
     createdAt: p.createdAt,
   };
 }
 
 function countReactions(s: DemoState, postId: string): Partial<Record<ReactionKind, number>> {
+  const blocked = new Set(s.social.blocked.map((b) => b.userId));
   const counts: Partial<Record<ReactionKind, number>> = {};
   for (const r of s.reactions) {
-    if (r.postId === postId) counts[r.kind] = (counts[r.kind] ?? 0) + 1;
+    if (r.postId === postId && !blocked.has(r.userId)) counts[r.kind] = (counts[r.kind] ?? 0) + 1;
   }
   return counts;
 }
@@ -343,14 +345,26 @@ export function createDemoSocial(): SocialRepo {
 
     async block(other) {
       await tick();
-      await updateSocial((social) => ({
-        friends: without(social.friends, other),
-        requestsIn: without(social.requestsIn, other),
-        requestsOut: without(social.requestsOut, other),
-        blocked: social.blocked.some((b) => b.userId === other)
-          ? social.blocked
-          : [...social.blocked, { userId: other, createdAt: new Date().toISOString() }],
-      }));
+      await mutateDemo((s) => {
+        const state = signedIn(s);
+        const me = state.session?.userId;
+        const social = state.social;
+        const nextSocial: DemoSocial = {
+          friends: without(social.friends, other),
+          requestsIn: without(social.requestsIn, other),
+          requestsOut: without(social.requestsOut, other),
+          blocked: social.blocked.some((b) => b.userId === other)
+            ? social.blocked
+            : [...social.blocked, { userId: other, createdAt: new Date().toISOString() }],
+        };
+        const invites = state.invites.map((i) =>
+          i.status === 'pending' &&
+          ((i.fromId === me && i.toId === other) || (i.fromId === other && i.toId === me))
+            ? { ...i, status: 'expired' as const }
+            : i,
+        );
+        return { state: { ...state, social: nextSocial, invites }, value: undefined };
+      });
     },
 
     async unblock(other) {
@@ -461,8 +475,9 @@ export function createDemoSocial(): SocialRepo {
     async listComments(postId) {
       await tick();
       const s = await settled();
+      const blocked = new Set(s.social.blocked.map((b) => b.userId));
       return s.comments
-        .filter((c) => c.postId === postId)
+        .filter((c) => c.postId === postId && !blocked.has(c.userId))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         .flatMap((c) => toComment(s, c) ?? []);
     },
@@ -597,7 +612,7 @@ export function createDemoSocial(): SocialRepo {
           : kind === 'steps'
             ? s.activity.filter((a) => a.day >= weekDay).reduce((sum, a) => sum + a.steps, 0)
             : me.joinPuffBoard && me.sharePuff
-              ? s.game.puffLevel * 100 + s.game.debtPoints
+              ? s.game.puffLevel * 100
               : null;
       const people = s.social.friends.flatMap((f) => {
         const p = demoPerson(f.userId);

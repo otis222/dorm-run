@@ -30,7 +30,7 @@ import {
 } from '@/domain/rules';
 import type { Task } from '@/domain/types';
 import { useTodaySteps } from '@/features/activity/hooks';
-import { useMyBodyBase } from '@/features/body/hooks';
+import { useDailyBudget, useMyBodyBase } from '@/features/body/hooks';
 import { useActiveTasks, useGameState, useMyProfile, useNow } from '@/features/game/hooks';
 import { useInboxUnread } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
@@ -54,12 +54,16 @@ export default function HomeScreen() {
   const tasks = useActiveTasks();
   const steps = useTodaySteps();
   const base = useMyBodyBase();
+  const budget = useDailyBudget();
   const now = useNow();
   const [refreshing, setRefreshing] = useState(false);
 
   const me = profile.data;
   const g = game.data;
-  const debt = g?.debtPoints ?? 0;
+  // 能量模式（BMI < 18.5 或未滿 18 歲）：不顯示欠債與膨脹
+  const energy = budget?.goalMode === 'energy';
+  const debt = energy ? 0 : (g?.debtPoints ?? 0);
+  const puff = energy ? 0 : (g?.puffLevel ?? 0);
   const active = useMemo(
     () =>
       [...(tasks.data ?? [])].sort(
@@ -99,7 +103,7 @@ export default function HomeScreen() {
               <Avatar
                 config={me.avatar}
                 bodyBase={base}
-                puff={g?.puffLevel ?? 0}
+                puff={puff}
                 complexion={look.complexion}
                 pimples={look.pimples}
                 width={Math.min(200, width * 0.46)}

@@ -6,10 +6,12 @@ import {
   MAX_ACTIVE_TASKS,
   addDebt,
   dailyDecay,
+  dailyExerciseUsed,
   dailyStepsExp,
   decaysBetween,
   duoTaskKind,
   earnedPoints,
+  gameDay,
   isExpired,
   isTaskActive,
   levelFromExp,
@@ -91,6 +93,13 @@ export function createDemoGame(): {
       return s.tasks.filter((t) => isTaskActive(t, now));
     },
 
+    async listTodayTasks() {
+      const s = await settled();
+      if (!s.session) return [];
+      const today = gameDay(Date.now());
+      return s.tasks.filter((t) => t.acceptedAt !== null && gameDay(t.acceptedAt) === today);
+    },
+
     async getTask(id) {
       const s = await settled();
       return s.tasks.find((t) => t.id === id) ?? null;
@@ -112,6 +121,7 @@ export function createDemoGame(): {
           activeCount: s.tasks.filter((t) => isTaskActive(t, now)).length,
           now,
           hourMs: hourMs(),
+          dailyUsed: dailyExerciseUsed(s.tasks, gameDay(now), now),
         });
         if (!plan.ok) throw new GameRuleError(plan.error);
         const created: Task[] = plan.tasks.map((d) => ({

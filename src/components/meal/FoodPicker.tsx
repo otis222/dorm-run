@@ -22,6 +22,7 @@ export function FoodPicker({ onPick, disabled }: FoodPickerProps) {
     <View style={styles.wrap}>
       <TextField
         label={t.meal.pickFood}
+        hint={t.meal.itemsEstimate}
         placeholder={t.meal.searchFood}
         value={query}
         onChangeText={setQuery}

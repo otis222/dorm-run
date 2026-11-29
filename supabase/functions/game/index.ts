@@ -108,6 +108,8 @@ async function isFriend(db: SupabaseClient, a: string, b: string): Promise<boole
   return (blocks ?? []).length === 0;
 }
 
+const gameDayStart = (day: string) => new Date(`${day}T04:00:00+08:00`).toISOString();
+
 async function countActive(db: SupabaseClient, uid: string, now: Date): Promise<number> {
   const { count } = await db
     .from('tasks')
@@ -116,6 +118,46 @@ async function countActive(db: SupabaseClient, uid: string, now: Date): Promise<
     .eq('status', 'accepted')
     .gt('deadline_at', now.toISOString());
   return count ?? 0;
+}
+
+/** 同一遊戲日已計入的跟練組數／爬樓梯點數（防同日連開超過每日上限） */
+async function todayExerciseUsed(
+  db: SupabaseClient,
+  uid: string,
+  now: Date,
+): Promise<R.DailyExerciseUsed> {
+  const today = R.gameDay(now);
+  const { data, error } = await db
+    .from('tasks')
+    .select('kind, status, target, progress, repay_points, accepted_at, deadline_at')
+    .eq('user_id', uid)
+    .in('kind', ['home_workout', 'stairs'])
+    .gte('accepted_at', gameDayStart(today))
+    .returns<
+      {
+        kind: R.TaskKind;
+        status: string;
+        target: R.TaskTarget;
+        progress: R.TaskProgress | null;
+        repay_points: number;
+        accepted_at: string | null;
+        deadline_at: string | null;
+      }[]
+    >();
+  if (error) throw error;
+  return R.dailyExerciseUsed(
+    (data ?? []).map((t) => ({
+      kind: t.kind,
+      status: t.status,
+      target: t.target,
+      progress: t.progress ?? {},
+      repayPoints: t.repay_points,
+      acceptedAt: t.accepted_at,
+      deadlineAt: t.deadline_at,
+    })),
+    today,
+    now,
+  );
 }
 
 /** 還款寫進債的流水帳＋遊戲狀態（applied ≤ 0 就不動） */
@@ -200,13 +242,18 @@ async function acceptTasks(db: SupabaseClient, uid: string, body: Record<string,
     throw new RuleError('bad_partner');
   }
   const now = new Date();
-  const game = await getGame(db, uid);
+  const [game, activeCount, dailyUsed] = await Promise.all([
+    getGame(db, uid),
+    countActive(db, uid, now),
+    todayExerciseUsed(db, uid, now),
+  ]);
   const plan = R.planTasks({
     debt: game.debt_points,
     kinds: kinds as R.TaskKind[],
     deadlineHours: Number(body.deadlineHours),
-    activeCount: await countActive(db, uid, now),
+    activeCount,
     now,
+    dailyUsed,
   });
   if (!plan.ok) throw new RuleError(plan.error);
   const { data, error } = await db

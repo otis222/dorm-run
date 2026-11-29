@@ -126,9 +126,9 @@ export default function MealReactionScreen() {
 
         <View style={styles.info}>
           {budget ? (
-            <Card tone={over ? 'butter' : 'surface'}>
+            <Card tone={!energy && over ? 'butter' : 'surface'}>
               <ProgressBar
-                tone="intake"
+                tone={energy ? 'health' : 'intake'}
                 value={budget.budget > 0 ? eaten / budget.budget : 0}
                 label={t.reaction.todayIntake(eaten, budget.budget)}
               />

@@ -47,8 +47,8 @@ export default function LevelUpScreen() {
     spin.set(
       withRepeat(
         withSequence(
-          withTiming(1, { duration: motion.celebrate / 2 }),
-          withTiming(0, { duration: motion.celebrate / 2 }),
+          withTiming(1, { duration: motion.celebrate / 4 }),
+          withTiming(0, { duration: motion.celebrate / 4 }),
         ),
         2,
       ),

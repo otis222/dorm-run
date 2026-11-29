@@ -13,6 +13,7 @@ import {
   slotAt,
   slotForHour,
   streakDays,
+  taipeiYear,
   type MealItem,
   type MealOutcomeInput,
 } from './rules';
@@ -104,9 +105,17 @@ describe('sanitizeMealAnalysis（AI 輸出驗證）', () => {
     expect(a?.impact).toBe(DEFAULT_IMPACT);
     expect(filterAiText('先餓一下再說', 'x', 40)).toBe('x');
     expect(filterAiText('吃了要跑步抵銷', 'x', 40)).toBe('x');
+    expect(filterAiText('別有罪惡感，明天不要吃就好', 'x', 40)).toBe('x');
+    expect(filterAiText('這是懲罰你的警告', 'x', 40)).toBe('x');
+    expect(filterAiText('今天失敗了，改禁食一天', 'x', 40)).toBe('x');
     expect(filterAiText('一'.repeat(41), 'x', 40)).toBe('x');
     expect(filterAiText(42, 'x', 40)).toBe('x');
     expect(filterAiText(' 加一份燙青菜 ', 'x', 40)).toBe('加一份燙青菜');
+  });
+
+  it('taipeiYear follows Asia/Taipei New Year boundary', () => {
+    expect(taipeiYear('2026-12-31T15:59:59Z')).toBe(2026);
+    expect(taipeiYear('2026-12-31T16:00:00Z')).toBe(2027);
   });
 });
 

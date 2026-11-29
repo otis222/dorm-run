@@ -219,6 +219,22 @@ describe('demo reactions and comments', () => {
     await repos.social.deleteComment(c.id);
     expect((await repos.social.listComments('demo-post-2')).some((x) => x.id === c.id)).toBe(false);
   });
+
+  it('hides comments and reactions from blocked users on other posts', async () => {
+    const cheng = DEMO_FRIENDS[1]!;
+    // demo-post-1 是小星星的貼文，阿誠有按 fire 與留 demo-comment-1
+    expect(
+      (await repos.social.listComments('demo-post-1')).some((c) => c.author.id === cheng.id),
+    ).toBe(true);
+    expect((await findPost('demo-post-1'))?.reactions.fire).toBe(1);
+    await repos.social.block(cheng.id);
+    expect(
+      (await repos.social.listComments('demo-post-1')).some((c) => c.author.id === cheng.id),
+    ).toBe(false);
+    const after = await findPost('demo-post-1');
+    expect(after?.commentCount).toBe(0);
+    expect(after?.reactions.fire ?? 0).toBe(0);
+  });
 });
 
 describe('simulated friend responses on my posts', () => {
@@ -286,12 +302,15 @@ describe('demo weekly board', () => {
     expect(steps[0]).toMatchObject({ displayName: '我', score: 60_000, rank: 1 });
   });
 
-  it('puff board only lists people who joined and share their puff state', async () => {
+  it('puff board only lists people who joined and share their puff state (without debt points)', async () => {
     let puff = await repos.social.board('puff');
     expect(puff.map((r) => r.userId)).toEqual([cheng?.id]);
+    expect(puff.every((r) => r.score % 100 === 0)).toBe(true);
+    await repos.dev?.addDebt(7);
     await repos.profile.upsertMe({ handle: 'dorm_me', displayName: '我', joinPuffBoard: true });
     puff = await repos.social.board('puff');
-    expect(puff.some((r) => r.displayName === '我')).toBe(true);
+    const mine = puff.find((r) => r.displayName === '我');
+    expect(mine?.score).toBe(200);
     await repos.profile.upsertMe({ handle: 'dorm_me', displayName: '我', sharePuff: false });
     puff = await repos.social.board('puff');
     expect(puff.some((r) => r.displayName === '我')).toBe(false);
