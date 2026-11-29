@@ -1,5 +1,8 @@
+import { Platform } from 'react-native';
+
 import { mealAssets, type MealAssetName } from '@/components/avatar/assetMap';
 import { normalizeAvatar } from '@/domain/avatar';
+import { PROOF_CAPTION_MAX, isProofSizeOk, makeOverlay } from '@/domain/proof';
 import type {
   Friend,
   InboxActivity,
@@ -139,8 +142,10 @@ const without = <T extends { userId: string }>(list: T[], id: string) =>
 /** 我的貼文：依「這一餐」的任務狀態算徽章（跟伺服器 post_badge 一樣） */
 function myBadge(s: DemoState, post: DemoPost): PostBadge | null {
   if (post.badge === 'level_up') return 'level_up';
-  if (!post.mealId) return null;
-  const tasks = s.tasks.filter((t) => t.sourceMealId === post.mealId);
+  if (!post.mealId && !post.taskId) return null;
+  const tasks = s.tasks.filter((t) =>
+    post.taskId ? t.id === post.taskId : t.sourceMealId === post.mealId,
+  );
   if (tasks.some((t) => t.status === 'accepted')) return 'repaying';
   if (tasks.some((t) => t.status === 'completed')) return 'repaid';
   return null;
@@ -176,6 +181,7 @@ function toPost(s: DemoState, p: DemoPost): Post | null {
     caption: p.caption,
     media: p.media,
     mealId: p.mealId,
+    overlay: p.overlay ?? null,
     // 發文者關掉「讓好友看見膨脹狀態」→ 別人看不到徽章
     badge: mine ? myBadge(s, p) : person.sharePuff || p.badge === 'level_up' ? p.badge : null,
     reactions: countReactions(s, p.id),
@@ -441,7 +447,7 @@ export function createDemoSocial(): SocialRepo {
     },
 
     async postPhoto(post) {
-      if (!post.media || post.media.type !== 'image') return null;
+      if (!post.media) return null;
       const path = post.media.path;
       if (path.startsWith('sample:')) {
         const key = `sample_${path.slice(7)}`;
@@ -573,6 +579,32 @@ export function createDemoSocial(): SocialRepo {
         }
       }
       return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30);
+    },
+
+    async shareProof({ taskId, kind, media, overlay, visibility, caption }) {
+      await tick();
+      // 手機上的 Demo 一樣檢查 5 MB（樣本圖、網頁預覽沒有檔案系統就略過）
+      if (Platform.OS !== 'web' && !media.uri.startsWith('sample:')) {
+        const { File } = await import('expo-file-system');
+        if (!isProofSizeOk(new File(media.uri).size ?? 0)) throw new SocialError('too_large');
+      }
+      return mutateDemo((s) => {
+        const state = signedIn(s);
+        const post: DemoPost = {
+          id: `demo-post-${Date.now()}`,
+          authorId: state.session?.userId ?? '',
+          kind,
+          visibility,
+          caption: caption?.trim().slice(0, PROOF_CAPTION_MAX) || null,
+          media: { bucket: 'post-media', path: media.uri, type: media.type },
+          mealId: null,
+          taskId,
+          overlay: makeOverlay(overlay.stickers),
+          badge: null,
+          createdAt: new Date().toISOString(),
+        };
+        return { state: { ...state, posts: [post, ...state.posts] }, value: { postId: post.id } };
+      });
     },
 
     async shareLevelUp({ visibility, caption }) {

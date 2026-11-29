@@ -16,6 +16,7 @@ const post = (over: Partial<Post> = {}, roastLevel: 0 | 1 | 2 = 1): Post => ({
   caption: null,
   media: null,
   mealId: null,
+  overlay: null,
   badge: null,
   reactions: {},
   myReactions: [],

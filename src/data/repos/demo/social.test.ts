@@ -1,3 +1,6 @@
+import { defaultStickers, makeOverlay } from '@/domain/proof';
+import { DEFAULT_AVATAR } from '@/domain/types';
+
 import { SocialError } from '../errors';
 import { createDemoRepos } from './index';
 import {
@@ -340,5 +343,43 @@ describe('demo level-up sharing', () => {
       media: null,
       caption: '升到 Lv.3 了！',
     });
+  });
+});
+
+describe('S13 proof posts', () => {
+  const repos = createDemoRepos();
+
+  beforeEach(async () => {
+    await repos.dev?.reset();
+    await repos.auth.signIn({ email: 'a@b.c', password: 'x' });
+    await repos.profile.upsertMe({ handle: 'dorm_me', displayName: '我' });
+  });
+
+  it('shares a proof with face stickers; the badge follows the task status', async () => {
+    await repos.dev!.addDebt(2);
+    const [task] = await repos.game.acceptTasks({ kinds: ['steps'], deadlineHours: 12 });
+    const overlay = makeOverlay(defaultStickers('photo', DEFAULT_AVATAR, null));
+    const { postId } = await repos.social.shareProof({
+      taskId: task!.id,
+      kind: 'repay_proof',
+      media: { uri: 'sample:salad', type: 'image' },
+      overlay,
+      visibility: 'friends',
+      caption: '  走完一半了  ',
+    });
+    const find = async () => (await repos.social.feed(null)).posts.find((p) => p.id === postId);
+    const post = await find();
+    expect(post).toMatchObject({
+      kind: 'repay_proof',
+      caption: '走完一半了',
+      badge: 'repaying',
+      media: { bucket: 'post-media', type: 'image' },
+      overlay,
+    });
+    expect(await repos.social.postPhoto(post!)).not.toBeNull();
+
+    await repos.game.reportProgress(task!.id, { steps: 2_000 });
+    await repos.game.completeTask(task!.id);
+    expect((await find())?.badge).toBe('repaid');
   });
 });

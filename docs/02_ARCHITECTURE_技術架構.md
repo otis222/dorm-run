@@ -205,7 +205,7 @@ export const repos: Repos = DEMO_MODE ? createDemoRepos() : createSupabaseRepos(
 | `remove_friend(other uuid)`、`set_close_friend(friend uuid, make_close bool)` | |
 | `join_event(e uuid)`、`leave_event(e uuid)` | 檢查可見性、狀態、名額 |
 | `weekly_board(board text)` | `'repay'`／`'steps'`／`'puff'`；自己＋好友；週一 00:00（台北）起算 |
-| `feed_page(before timestamptz, page_size int)` | S16 一頁動態（M4，0004）：沿用 posts RLS，帶作者公開資料、徽章（`private.post_badge`：依這餐的任務算，發文者關 share_puff 時別人看到 null）、反應數、我的反應、留言數 |
+| `feed_page(before timestamptz, page_size int)` | S16 一頁動態（M4，0004）：沿用 posts RLS，帶作者公開資料、徽章（`private.post_badge`：依這餐的任務算，發文者關 share_puff 時別人看到 null）、反應數、我的反應、留言數。S13 證明的遮臉貼紙（`posts.overlay`）不在裡面：App 對這頁的證明貼文另外查 `posts.id, overlay`（一樣走 posts RLS），不必為了加欄位 drop 函式 |
 | `my_invites()` | S23（M4，0005）：送給我、還沒回覆的「一起動」邀請＋對方任務的種類／目標／點數／期限（接受前讀不到對方的任務） |
 | `inbox_activity(lim int)` | S23（M4，0005）：別人對我動態的反應與留言（新到舊，封鎖的人不列） |
 

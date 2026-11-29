@@ -6,6 +6,7 @@ import { AvatarHead } from '@/components/avatar';
 import { Card, Icon, Pill, Text, type IconName } from '@/components/ui';
 import type { Post, PostBadge } from '@/domain/types';
 import { usePostPhoto } from '@/features/social/hooks';
+import { ProofMedia } from '@/components/proof';
 import { t } from '@/i18n/zh-TW';
 import { timeAgo } from '@/lib/time';
 import { colors, radius, space } from '@/theme/tokens';
@@ -56,7 +57,11 @@ export function PostCard({ post, mine, now, children }: PostCardProps) {
           <Pill label={t.feed.badge[post.badge]} tone={badge.tone} icon={badge.icon} />
         ) : null}
       </View>
-      {post.media ? <PostPhoto post={post} /> : null}
+      {post.media && (post.kind === 'repay_proof' || post.kind === 'duo_photo') ? (
+        <ProofMedia post={post} />
+      ) : post.media ? (
+        <PostPhoto post={post} />
+      ) : null}
       {post.caption ? <Text>{post.caption}</Text> : null}
       {children}
     </Card>

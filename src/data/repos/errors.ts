@@ -54,7 +54,9 @@ export type SocialErrorCode =
   | 'unavailable'
   | 'no_request'
   /** 對方吐槽強度 0：不能按 🤨 */
-  | 'roast_off';
+  | 'roast_off'
+  /** S13 證明的檔案超過 5 MB */
+  | 'too_large';
 
 export class SocialError extends Error {
   constructor(public code: SocialErrorCode) {

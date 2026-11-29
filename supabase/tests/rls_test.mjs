@@ -27,7 +27,7 @@ create or replace function auth.uid() returns uuid language sql stable as $$ sel
 grant usage on schema auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 create schema storage;
-create table storage.buckets (id text primary key, name text, public boolean default false);
+create table storage.buckets (id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
 create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text, owner uuid, created_at timestamptz default now());
 alter table storage.objects enable row level security;
 create or replace function storage.foldername(name text) returns text[] language plpgsql immutable as $$ declare _parts text[]; begin select string_to_array(name, '/') into _parts; return _parts[1:array_length(_parts,1)-1]; end $$;
@@ -361,6 +361,11 @@ r = await as(A, `select user_id from public.presence where user_id = '${B}'`);
 check('radar: blocked non-friend sees nothing', r.ok && r.rows.length === 0, JSON.stringify(r));
 r = await as(B, `update public.presence set user_id = '${C}' where user_id = '${B}'`);
 check('radar: cannot move presence to another user', !r.ok, JSON.stringify(r));
+
+// 15d proof media（0009）：post-media 單檔 5 MB、只收照片與影片；meal-photos 不受影響
+r = await db.query(`select id, file_size_limit, allowed_mime_types from storage.buckets order by id`);
+check('proof: post-media capped at 5 MB with image/video types', r.rows.find((b) => b.id === 'post-media')?.file_size_limit == 5242880 && r.rows.find((b) => b.id === 'post-media')?.allowed_mime_types?.includes('video/mp4'), JSON.stringify(r.rows));
+check('proof: meal-photos bucket unchanged', r.rows.find((b) => b.id === 'meal-photos')?.file_size_limit == null, JSON.stringify(r.rows));
 
 // 16 anon has nothing
 await db.exec('begin');

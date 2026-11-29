@@ -248,6 +248,13 @@ export type PostMedia = {
   type: 'image' | 'video';
 };
 
+/**
+ * S13 證明的遮臉貼紙（角色頭貼）。座標相對於 3:4 的證明畫面（cover 裁切）：
+ * x、y＝貼紙中心（0–1）、size＝貼紙寬度占畫面寬度的比例。貼紙不燒進影片，播放時才疊上去。
+ */
+export type ProofSticker = { avatar: AvatarConfig; x: number; y: number; size: number };
+export type ProofOverlay = { v: 1; stickers: ProofSticker[] };
+
 export type Post = {
   id: string;
   author: PublicProfile;
@@ -256,6 +263,8 @@ export type Post = {
   caption: string | null;
   media: PostMedia | null;
   mealId: string | null;
+  /** S13 證明（repay_proof／duo_photo）的遮臉貼紙；其他貼文是 null */
+  overlay: ProofOverlay | null;
   badge: PostBadge | null;
   /** 各反應的人數 */
   reactions: Partial<Record<ReactionKind, number>>;

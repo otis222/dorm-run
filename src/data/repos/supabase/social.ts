@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import * as Crypto from 'expo-crypto';
 
 import { normalizeAvatar } from '@/domain/avatar';
+import { PROOF_CAPTION_MAX, isProofSizeOk, makeOverlay, parseOverlay } from '@/domain/proof';
 import type {
   AvatarConfig,
   BoardEntry,
@@ -14,6 +16,7 @@ import type {
   PostKind,
   PostComment,
   PostMedia,
+  ProofOverlay,
   PublicProfile,
   ReactionKind,
   RoastLevel,
@@ -93,6 +96,7 @@ const toPost = (r: FeedRow): Post => ({
       ? { bucket: r.media_bucket, path: r.media_path, type: r.media_type ?? 'image' }
       : null,
   mealId: r.meal_id,
+  overlay: null,
   badge: r.badge,
   reactions: r.reactions ?? {},
   myReactions: r.my_reactions ?? [],
@@ -185,6 +189,26 @@ export function createSupabaseSocial(
   userId: () => Promise<string>,
 ): SocialRepo {
   const profilesByIds = (ids: string[]) => publicProfilesByIds(db, ids);
+
+  /** 證明貼文的遮臉貼紙（feed_page 沒帶 overlay，另外查；posts 的 RLS 一樣只放行看得到的貼文） */
+  async function overlaysOf(rows: FeedRow[]): Promise<Map<string, ProofOverlay>> {
+    const ids = rows
+      .filter((r) => r.kind === 'repay_proof' || r.kind === 'duo_photo')
+      .map((r) => r.id);
+    if (ids.length === 0) return new Map();
+    const { data, error } = await db()
+      .from('posts')
+      .select('id, overlay')
+      .in('id', ids)
+      .returns<{ id: string; overlay: unknown }[]>();
+    if (error) throw error;
+    return new Map(
+      (data ?? []).flatMap((r) => {
+        const overlay = parseOverlay(r.overlay);
+        return overlay ? [[r.id, overlay] as const] : [];
+      }),
+    );
+  }
 
   async function mealShareOf(mealId: string): Promise<MealShare | null> {
     const me = await userId();
@@ -383,14 +407,15 @@ export function createSupabaseSocial(
       if (error) throw error;
       const rows = (data ?? []) as FeedRow[];
       const last = rows[rows.length - 1];
+      const overlays = await overlaysOf(rows);
       return {
-        posts: rows.map(toPost),
+        posts: rows.map((r) => ({ ...toPost(r), overlay: overlays.get(r.id) ?? null })),
         nextCursor: rows.length === FEED_PAGE_SIZE && last ? last.created_at : null,
       };
     },
 
     async postPhoto(post) {
-      if (!post.media || post.media.type !== 'image') return null;
+      if (!post.media) return null;
       const { data, error } = await db()
         .storage.from(post.media.bucket)
         .createSignedUrl(post.media.path, SIGNED_URL_SECONDS);
@@ -497,6 +522,42 @@ export function createSupabaseSocial(
         body: r.body,
         createdAt: r.created_at,
       }));
+    },
+
+    async shareProof({ taskId, kind, media, overlay, visibility, caption }) {
+      const me = await userId();
+      const { File } = await import('expo-file-system');
+      const file = new File(media.uri);
+      if (!isProofSizeOk(file.size ?? 0)) throw new SocialError('too_large');
+      const ext = media.type === 'image' ? 'jpg' : /\.mov$/i.test(media.uri) ? 'mov' : 'mp4';
+      const contentType =
+        media.type === 'image' ? 'image/jpeg' : ext === 'mov' ? 'video/quicktime' : 'video/mp4';
+      const path = `${me}/${Crypto.randomUUID()}.${ext}`;
+      const upload = await db()
+        .storage.from('post-media')
+        .upload(path, await file.arrayBuffer(), { contentType, upsert: false });
+      if (upload.error) throw upload.error;
+      const { data, error } = await db()
+        .from('posts')
+        .insert({
+          user_id: me,
+          kind,
+          visibility,
+          caption: caption?.trim().slice(0, PROOF_CAPTION_MAX) || null,
+          media_bucket: 'post-media',
+          media_path: path,
+          media_type: media.type,
+          overlay: makeOverlay(overlay.stickers),
+          task_id: taskId,
+        })
+        .select('id')
+        .single<{ id: string }>();
+      if (error) {
+        // 貼文沒建成功：把剛上傳的檔案刪掉，不留看不到的孤兒檔
+        await db().storage.from('post-media').remove([path]);
+        throw error;
+      }
+      return { postId: data.id };
     },
 
     async shareLevelUp({ visibility, caption }) {

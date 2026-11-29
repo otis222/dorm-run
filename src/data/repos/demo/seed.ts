@@ -9,6 +9,7 @@ import {
   type PostKind,
   type PostMedia,
   type Profile,
+  type ProofOverlay,
   type ReactionKind,
   type Visibility,
 } from '@/domain/types';
@@ -198,6 +199,9 @@ export type DemoPostSeed = {
   /** 好友貼文的徽章（種子資料）；我的貼文依任務狀態算 */
   badge: PostBadge | null;
   createdAt: string;
+  /** M5 S13 證明：綁的任務、遮臉貼紙 */
+  taskId?: string | null;
+  overlay?: ProofOverlay | null;
 };
 
 export const initialDemoPosts = (nowMs: number = Date.now()): DemoPostSeed[] =>

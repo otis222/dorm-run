@@ -18,6 +18,7 @@ import type {
   FriendRequest,
   Post,
   Profile,
+  ProofOverlay,
   PublicProfile,
   ReactionKind,
   Relation,
@@ -289,6 +290,22 @@ export function useUpdatePrivacy() {
       await client.invalidateQueries({ queryKey: qk.profile });
       await client.invalidateQueries({ queryKey: qk.social });
     },
+  });
+}
+
+/** S13 上傳證明（照片或 5 秒影片＋遮臉頭貼）→ 動態牆重抓 */
+export function useShareProof() {
+  const refresh = useRefreshSocial();
+  return useMutation({
+    mutationFn: (input: {
+      taskId: string;
+      kind: 'repay_proof' | 'duo_photo';
+      media: { uri: string; type: 'image' | 'video' };
+      overlay: ProofOverlay;
+      visibility: Visibility;
+      caption: string | null;
+    }) => repos.social.shareProof(input),
+    onSuccess: () => refresh(),
   });
 }
 

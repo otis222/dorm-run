@@ -30,6 +30,7 @@ import type {
   PhotoSource,
   Presence,
   PresenceStatus,
+  ProofOverlay,
   Post,
   PostComment,
   Profile,
@@ -166,8 +167,20 @@ export interface SocialRepo {
   mealShare(mealId: string): Promise<MealShare | null>;
   /** S16：看得到的動態（好友＋自己），新到舊、每頁 20 則；cursor＝上一頁的 nextCursor */
   feed(cursor: string | null): Promise<FeedPage>;
-  /** 顯示用照片（Supabase：1 小時簽名網址；Demo：樣本圖或本機檔） */
+  /** 顯示用照片或影片（Supabase：1 小時簽名網址；Demo：樣本圖或本機檔） */
   postPhoto(post: Post): Promise<PhotoSource | null>;
+  /**
+   * S13 證明：上傳照片或 5 秒影片（≤ 5 MB，超過 → SocialError('too_large')）＋遮臉貼紙位置，
+   * 建立 repay_proof／duo_photo 動態並綁在這個任務上（徽章由伺服器依任務狀態算）。
+   */
+  shareProof(input: {
+    taskId: string;
+    kind: 'repay_proof' | 'duo_photo';
+    media: { uri: string; type: 'image' | 'video' };
+    overlay: ProofOverlay;
+    visibility: Visibility;
+    caption: string | null;
+  }): Promise<{ postId: string }>;
 
   /** 按／收回反應（每種最多按一次）；🤨 遇到對方吐槽強度 0 → SocialError('roast_off') */
   setReaction(postId: string, kind: ReactionKind, on: boolean): Promise<void>;

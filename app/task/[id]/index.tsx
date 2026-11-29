@@ -201,6 +201,12 @@ export default function TaskScreen() {
               : t.task.partnerHint}
         </Text>
       </View>
+      <Button
+        kind="ghost"
+        icon="camera-outline"
+        label={t.task.proof}
+        onPress={() => router.push(`/task/${tk.id}/proof` as Href)}
+      />
     </Screen>
   );
 }
