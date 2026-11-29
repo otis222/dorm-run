@@ -46,7 +46,13 @@ export function mealErrorFromStatus(status: number): MealError | null {
 }
 
 /** 社交操作的錯誤（Demo 與 Supabase RPC 共用 code） */
-export type SocialErrorCode = 'user_not_found' | 'self' | 'unavailable' | 'no_request';
+export type SocialErrorCode =
+  | 'user_not_found'
+  | 'self'
+  | 'unavailable'
+  | 'no_request'
+  /** 對方吐槽強度 0：不能按 🤨 */
+  | 'roast_off';
 
 export class SocialError extends Error {
   constructor(public code: SocialErrorCode) {

@@ -24,9 +24,11 @@ import type {
   NewMeal,
   PhotoSource,
   Post,
+  PostComment,
   Profile,
   ProfileInput,
   PublicProfile,
+  ReactionKind,
   Session,
   Task,
   TaskKind,
@@ -156,6 +158,15 @@ export interface SocialRepo {
   feed(cursor: string | null): Promise<FeedPage>;
   /** 顯示用照片（Supabase：1 小時簽名網址；Demo：樣本圖或本機檔） */
   postPhoto(post: Post): Promise<PhotoSource | null>;
+
+  /** 按／收回反應（每種最多按一次）；🤨 遇到對方吐槽強度 0 → SocialError('roast_off') */
+  setReaction(postId: string, kind: ReactionKind, on: boolean): Promise<void>;
+  /** 留言（舊到新，最多 200 則） */
+  listComments(postId: string): Promise<PostComment[]>;
+  /** 文字留言（1–200 字） */
+  addComment(postId: string, body: string): Promise<PostComment>;
+  /** 刪除：自己的留言，或自己貼文下的任何留言 */
+  deleteComment(commentId: string): Promise<void>;
 }
 
 /** 只有 Demo 模式有：重置假資料、製造債、補跑排程 */

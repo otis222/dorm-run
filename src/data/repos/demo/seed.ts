@@ -9,6 +9,7 @@ import {
   type PostKind,
   type PostMedia,
   type Profile,
+  type ReactionKind,
   type Visibility,
 } from '@/domain/types';
 
@@ -231,6 +232,60 @@ export const initialDemoPosts = (nowMs: number = Date.now()): DemoPostSeed[] =>
     badge: p.badge,
     createdAt: new Date(nowMs - p.minutesAgo * 60_000).toISOString(),
   }));
+
+export type DemoReaction = {
+  postId: string;
+  userId: string;
+  kind: ReactionKind;
+  createdAt: string;
+};
+export type DemoComment = {
+  id: string;
+  postId: string;
+  userId: string;
+  body: string | null;
+  sticker: string | null;
+  createdAt: string;
+};
+
+const friendId = (i: number) => DEMO_FRIENDS[i]?.id ?? '';
+
+/** 示範動態上，好友之間的反應與留言（讓計數看起來有人在圍觀） */
+export const initialDemoReactions = (nowMs: number = Date.now()): DemoReaction[] => {
+  const at = (minutesAgo: number) => new Date(nowMs - minutesAgo * 60_000).toISOString();
+  return [
+    { postId: 'demo-post-1', userId: friendId(1), kind: 'fire', createdAt: at(30) },
+    { postId: 'demo-post-1', userId: friendId(2), kind: 'like', createdAt: at(28) },
+    { postId: 'demo-post-2', userId: friendId(0), kind: 'lol', createdAt: at(80) },
+    { postId: 'demo-post-3', userId: friendId(0), kind: 'like', createdAt: at(170) },
+    { postId: 'demo-post-3', userId: friendId(1), kind: 'fire', createdAt: at(160) },
+    { postId: 'demo-post-5', userId: friendId(2), kind: 'fire', createdAt: at(60 * 19) },
+  ];
+};
+
+export const initialDemoComments = (nowMs: number = Date.now()): DemoComment[] => [
+  {
+    id: 'demo-comment-1',
+    postId: 'demo-post-1',
+    userId: friendId(1),
+    body: '半糖進步了👍',
+    sticker: null,
+    createdAt: new Date(nowMs - 29 * 60_000).toISOString(),
+  },
+];
+
+/**
+ * 我發的動態：好友過幾秒會來圍觀、加油、留言（模擬另一支手機；PRD §9 Demo 腳本 2:30）。
+ * 只有看得到那則動態的好友會回應（摯友範圍＝我設成 ☆ 的人）。
+ */
+export const DEMO_FRIEND_RESPONSES: readonly (
+  | { afterMs: number; friend: number; kind: ReactionKind }
+  | { afterMs: number; friend: number; comment: string }
+)[] = [
+  { afterMs: 5_000, friend: 0, kind: 'watching' },
+  { afterMs: 10_000, friend: 1, kind: 'fire' },
+  { afterMs: 15_000, friend: 1, comment: '加油！晚點一起走操場？' },
+];
 
 /** 一開始的好友關係：3 位好友（小星星是摯友）、布丁送來一個邀請 */
 export const initialDemoSocial = () => ({

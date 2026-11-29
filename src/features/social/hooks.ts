@@ -1,12 +1,21 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 
 import { repos } from '@/data/repos';
 import { SocialError } from '@/data/repos/errors';
+import { applyReaction } from '@/domain/social';
 import type {
+  FeedPage,
   Friend,
   FriendRequest,
   Post,
   PublicProfile,
+  ReactionKind,
   Relation,
   Visibility,
 } from '@/domain/types';
@@ -143,6 +152,76 @@ export function useShareMeal() {
       caption: string | null;
     }) => repos.social.shareMeal(input),
     onSuccess: () => refresh(),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 反應與留言（S16）
+// ---------------------------------------------------------------------------
+
+/** 改快取裡的一則貼文（動態牆是分頁的 InfiniteData） */
+function useUpdateCachedPost() {
+  const client = useQueryClient();
+  return (postId: string, update: (p: Post) => Post) =>
+    client.setQueryData<InfiniteData<FeedPage>>(qk.feed, (data) =>
+      data
+        ? {
+            ...data,
+            pages: data.pages.map((pg) => ({
+              ...pg,
+              posts: pg.posts.map((p) => (p.id === postId ? update(p) : p)),
+            })),
+          }
+        : data,
+    );
+}
+
+/** 按／收回反應：畫面先變（樂觀更新），伺服器失敗就重抓還原 */
+export function useSetReaction() {
+  const client = useQueryClient();
+  const updatePost = useUpdateCachedPost();
+  return useMutation({
+    mutationFn: ({ postId, kind, on }: { postId: string; kind: ReactionKind; on: boolean }) =>
+      repos.social.setReaction(postId, kind, on),
+    onMutate: async ({ postId, kind, on }) => {
+      await client.cancelQueries({ queryKey: qk.feed });
+      updatePost(postId, (p) => applyReaction(p, kind, on));
+    },
+    onError: () => client.invalidateQueries({ queryKey: qk.feed }),
+  });
+}
+
+export function useComments(postId: string | null) {
+  return useQuery({
+    queryKey: qk.comments(postId ?? ''),
+    queryFn: () => repos.social.listComments(postId ?? ''),
+    enabled: !!postId,
+  });
+}
+
+export function useAddComment() {
+  const client = useQueryClient();
+  const updatePost = useUpdateCachedPost();
+  return useMutation({
+    mutationFn: ({ postId, body }: { postId: string; body: string }) =>
+      repos.social.addComment(postId, body),
+    onSuccess: async (comment) => {
+      updatePost(comment.postId, (p) => ({ ...p, commentCount: p.commentCount + 1 }));
+      await client.invalidateQueries({ queryKey: qk.comments(comment.postId) });
+    },
+  });
+}
+
+export function useDeleteComment() {
+  const client = useQueryClient();
+  const updatePost = useUpdateCachedPost();
+  return useMutation({
+    mutationFn: ({ commentId }: { commentId: string; postId: string }) =>
+      repos.social.deleteComment(commentId),
+    onSuccess: async (_r, { postId }) => {
+      updatePost(postId, (p) => ({ ...p, commentCount: Math.max(0, p.commentCount - 1) }));
+      await client.invalidateQueries({ queryKey: qk.comments(postId) });
+    },
   });
 }
 

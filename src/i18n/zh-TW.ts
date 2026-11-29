@@ -621,6 +621,23 @@ export const zhTW = {
     visibility: { private: '私人', close_friends: '摯友', friends: '好友' },
     a11yPost: (name: string, when: string) => `${name}，${when}`,
   },
+  // S16 反應與留言
+  reactions: {
+    label: { like: '讚', lol: '笑', fire: '加油', watching: '圍觀', sus: '質疑' },
+    emoji: { like: '👍', lol: '😂', fire: '🔥', watching: '👀', sus: '🤨' },
+    a11y: (label: string, n: number, mine: boolean) =>
+      `${label}，${n} 人${mine ? '，你按過了，再點一次收回' : ''}`,
+    comments: (n: number) => (n > 0 ? `留言 ${n}` : '留言'),
+  },
+  comments: {
+    title: '留言',
+    empty: '還沒有留言，第一個幫他加油吧！',
+    label: '留個言',
+    hint: '最多 200 字；不評論身材、不說教，加油就好',
+    send: '送出',
+    delete: (name: string) => `刪除${name}的留言`,
+    failed: '留言沒送出，再試一次',
+  },
   time: {
     ago: (a: Ago): string => {
       switch (a.unit) {
@@ -678,6 +695,7 @@ export const zhTW = {
       self: '這是你自己的 ID 喔',
       unavailable: '目前沒辦法加這位使用者',
       no_request: '這個邀請已經不在了',
+      roast_off: '對方沒有開放質疑喔',
     },
   },
   me: {

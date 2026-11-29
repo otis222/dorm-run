@@ -1,7 +1,14 @@
 import { SocialError } from '../errors';
 import { createDemoRepos } from './index';
-import { DEMO_AUTO_ACCEPT_MS, DEMO_FRIENDS, DEMO_OTHERS, initialDemoSocial } from './seed';
-import { settleDemoSocial } from './social';
+import {
+  DEMO_AUTO_ACCEPT_MS,
+  DEMO_FRIENDS,
+  DEMO_OTHERS,
+  DEMO_USER_ID,
+  initialDemoSocial,
+} from './seed';
+import { settleDemoResponses, settleDemoSocial } from './social';
+import { emptyDemoState } from './store';
 
 // AsyncStorage 的 mock 在 jest.setup.js
 
@@ -165,5 +172,96 @@ describe('demo feed and sharing', () => {
     const rest = await repos.social.feed(cursor);
     expect(rest.posts.every((p) => p.createdAt < (cursor ?? ''))).toBe(true);
     expect(rest.posts.length).toBe(first.posts.length - 3);
+  });
+});
+
+describe('demo reactions and comments', () => {
+  const repos = createDemoRepos();
+  const mimi = DEMO_FRIENDS[2];
+
+  beforeEach(async () => {
+    await repos.dev?.reset();
+    await repos.auth.signIn({ email: 'a@b.c', password: 'x' });
+    await repos.profile.upsertMe({ handle: 'dorm_me', displayName: '我' });
+  });
+
+  const findPost = async (id: string) =>
+    (await repos.social.feed(null)).posts.find((p) => p.id === id);
+
+  it('toggles reactions and counts them', async () => {
+    const before = (await findPost('demo-post-1'))?.reactions.fire ?? 0;
+    await repos.social.setReaction('demo-post-1', 'fire', true);
+    let p = await findPost('demo-post-1');
+    expect(p?.reactions.fire).toBe(before + 1);
+    expect(p?.myReactions).toContain('fire');
+    await repos.social.setReaction('demo-post-1', 'fire', false);
+    p = await findPost('demo-post-1');
+    expect(p?.reactions.fire ?? 0).toBe(before);
+  });
+
+  it('refuses sus when the author does not allow roasting', async () => {
+    const mimiPost = (await repos.social.feed(null)).posts.find((p) => p.author.id === mimi?.id);
+    expect(mimi?.roastLevel).toBe(0);
+    await expect(repos.social.setReaction(mimiPost?.id ?? '', 'sus', true)).rejects.toMatchObject({
+      code: 'roast_off',
+    });
+    await repos.social.setReaction('demo-post-1', 'sus', true);
+  });
+
+  it('adds, lists and deletes comments with owner rules', async () => {
+    const c = await repos.social.addComment('demo-post-2', '  一起走操場！ ');
+    expect(c.body).toBe('一起走操場！');
+    const list = await repos.social.listComments('demo-post-2');
+    expect(list.map((x) => x.id)).toContain(c.id);
+    expect((await findPost('demo-post-2'))?.commentCount).toBe(list.length);
+    // 別人貼文下別人的留言：不能刪
+    await expect(repos.social.deleteComment('demo-comment-1')).rejects.toThrow();
+    await repos.social.deleteComment(c.id);
+    expect((await repos.social.listComments('demo-post-2')).some((x) => x.id === c.id)).toBe(false);
+  });
+});
+
+describe('simulated friend responses on my posts', () => {
+  const t0 = Date.parse('2026-11-29T12:00:00+08:00');
+  const myPost = (visibility: 'friends' | 'close_friends' | 'private') => ({
+    ...emptyDemoState(),
+    session: { userId: DEMO_USER_ID, email: null },
+    posts: [
+      {
+        id: 'mine',
+        authorId: DEMO_USER_ID,
+        kind: 'meal' as const,
+        visibility,
+        caption: null,
+        media: null,
+        mealId: null,
+        badge: null,
+        createdAt: new Date(t0).toISOString(),
+      },
+    ],
+  });
+  const kinds = (s: ReturnType<typeof settleDemoResponses>) =>
+    s.reactions
+      .filter((r) => r.postId === 'mine')
+      .map((r) => r.kind)
+      .sort();
+
+  it('friends watch, cheer and comment a few seconds later', () => {
+    const s = myPost('friends');
+    expect(settleDemoResponses(s, t0 + 1000)).toBe(s);
+    const later = settleDemoResponses(s, t0 + 16_000);
+    expect(kinds(later)).toEqual(['fire', 'watching']);
+    expect(later.comments.filter((c) => c.postId === 'mine')).toHaveLength(1);
+    expect(settleDemoResponses(later, t0 + 60_000)).toBe(later);
+  });
+
+  it('only friends who can see the post respond, and deleted comments stay deleted', () => {
+    expect(kinds(settleDemoResponses(myPost('close_friends'), t0 + 16_000))).toEqual(['watching']);
+    expect(kinds(settleDemoResponses(myPost('private'), t0 + 16_000))).toEqual([]);
+    const later = settleDemoResponses(myPost('friends'), t0 + 16_000);
+    const pruned = { ...later, comments: later.comments.filter((c) => c.postId !== 'mine') };
+    expect(settleDemoResponses(pruned, t0 + 60_000).comments.some((c) => c.postId === 'mine')).toBe(
+      false,
+    );
   });
 });

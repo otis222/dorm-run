@@ -34,4 +34,5 @@ export const qk = {
   feed: ['social', 'feed'] as const,
   mealShare: (mealId: string) => ['social', 'mealShare', mealId] as const,
   postPhoto: (postId: string) => ['social', 'photo', postId] as const,
+  comments: (postId: string) => ['social', 'comments', postId] as const,
 };

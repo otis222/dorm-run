@@ -9,6 +9,7 @@ import type {
   Post,
   PostBadge,
   PostKind,
+  PostComment,
   PostMedia,
   PublicProfile,
   ReactionKind,
@@ -16,7 +17,7 @@ import type {
   Visibility,
 } from '@/domain/types';
 
-import { socialErrorFromMessage } from '../errors';
+import { SocialError, socialErrorFromMessage } from '../errors';
 import type { SocialRepo } from '../types';
 
 // ---- DB row 型別（snake_case，對應 0001_init.sql） ----
@@ -95,6 +96,20 @@ const toPost = (r: FeedRow): Post => ({
 });
 
 type MealPostRow = { id: string; visibility: Visibility; caption: string | null };
+
+type CommentRow = {
+  id: string;
+  post_id: string;
+  user_id: string;
+  body: string | null;
+  sticker: string | null;
+  created_at: string;
+};
+const COMMENT_COLUMNS = 'id, post_id, user_id, body, sticker, created_at';
+
+/** Postgres：重複按（主鍵衝突）／RLS 擋下 */
+const UNIQUE_VIOLATION = '23505';
+const RLS_VIOLATION = '42501';
 
 /** RPC 的例外（user not found…）換成 SocialError，其他照原樣丟出 */
 function rethrow(error: { message: string }): never {
@@ -338,5 +353,73 @@ export function createSupabaseSocial(
       if (error) throw error;
       return { uri: data.signedUrl };
     },
+
+    async setReaction(postId, kind, on) {
+      const me = await userId();
+      if (!on) {
+        const { error } = await db()
+          .from('post_reactions')
+          .delete()
+          .eq('post_id', postId)
+          .eq('user_id', me)
+          .eq('kind', kind);
+        if (error) throw error;
+        return;
+      }
+      const { error } = await db()
+        .from('post_reactions')
+        .insert({ post_id: postId, user_id: me, kind });
+      if (!error || error.code === UNIQUE_VIOLATION) return;
+      // RLS：🤨 需要發文者吐槽強度 ≥ 1
+      if (kind === 'sus' && error.code === RLS_VIOLATION) throw new SocialError('roast_off');
+      throw error;
+    },
+
+    async listComments(postId) {
+      const { data, error } = await db()
+        .from('post_comments')
+        .select(COMMENT_COLUMNS)
+        .eq('post_id', postId)
+        .order('created_at', { ascending: true })
+        .limit(200)
+        .returns<CommentRow[]>();
+      if (error) throw error;
+      const rows = data ?? [];
+      const people = await profilesByIds(rows.map((r) => r.user_id));
+      return rows.flatMap((r) => {
+        const author = people.get(r.user_id);
+        return author ? [toComment(r, author)] : [];
+      });
+    },
+
+    async addComment(postId, body) {
+      const me = await userId();
+      const text = body.trim().slice(0, 200);
+      if (!text) throw new Error('empty comment');
+      const { data, error } = await db()
+        .from('post_comments')
+        .insert({ post_id: postId, user_id: me, body: text })
+        .select(COMMENT_COLUMNS)
+        .single<CommentRow>();
+      if (error) throw error;
+      const author = (await profilesByIds([me])).get(me);
+      if (!author) throw new Error('profile missing');
+      return toComment(data, author);
+    },
+
+    async deleteComment(commentId) {
+      // RLS：自己的留言，或自己貼文下的留言
+      const { error } = await db().from('post_comments').delete().eq('id', commentId);
+      if (error) throw error;
+    },
   };
 }
+
+const toComment = (r: CommentRow, author: PublicProfile): PostComment => ({
+  id: r.id,
+  postId: r.post_id,
+  author,
+  body: r.body,
+  sticker: r.sticker,
+  createdAt: r.created_at,
+});

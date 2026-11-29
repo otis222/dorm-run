@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '@/i18n/zh-TW';
@@ -14,12 +14,15 @@ type SheetProps = {
   children: ReactNode;
 };
 
-/** 底部 Sheet（iOS 風格）：點背景或「完成」關閉 */
+/** 底部 Sheet（iOS 風格）：點背景或「完成」關閉；裡面有輸入框時，iOS 跟著鍵盤往上推 */
 export function Sheet({ visible, title, onClose, children }: SheetProps) {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.root}>
+      <KeyboardAvoidingView
+        style={styles.root}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
         <Pressable
           style={styles.backdrop}
           onPress={onClose}
@@ -45,7 +48,7 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
           </View>
           {children}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

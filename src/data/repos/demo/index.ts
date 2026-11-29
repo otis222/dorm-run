@@ -9,7 +9,9 @@ import {
   DEMO_EMAIL,
   DEMO_USER_ID,
   TAKEN_HANDLES,
+  initialDemoComments,
   initialDemoPosts,
+  initialDemoReactions,
   initialDemoSocial,
 } from './seed';
 import { createDemoSocial } from './social';
@@ -72,6 +74,9 @@ export function createDemoRepos(): Repos {
           lastScheduleAt: null,
           social: initialDemoSocial(),
           posts: initialDemoPosts(),
+          reactions: initialDemoReactions(),
+          comments: initialDemoComments(),
+          responded: [],
         }));
         return signInDemo(email);
       },

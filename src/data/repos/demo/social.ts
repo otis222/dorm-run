@@ -1,10 +1,25 @@
 import { mealAssets, type MealAssetName } from '@/components/avatar/assetMap';
 import { normalizeAvatar } from '@/domain/avatar';
-import type { Friend, MealShare, Post, PostBadge, Profile, PublicProfile } from '@/domain/types';
+import type {
+  Friend,
+  MealShare,
+  Post,
+  PostBadge,
+  PostComment,
+  Profile,
+  PublicProfile,
+  ReactionKind,
+} from '@/domain/types';
 
 import { SocialError } from '../errors';
 import type { SocialRepo } from '../types';
-import { DEMO_AUTO_ACCEPT_MS, DEMO_PEOPLE } from './seed';
+import {
+  DEMO_AUTO_ACCEPT_MS,
+  DEMO_FRIEND_RESPONSES,
+  DEMO_FRIENDS,
+  DEMO_PEOPLE,
+  type DemoComment,
+} from './seed';
 import { loadDemoState, mutateDemo, type DemoPost, type DemoSocial, type DemoState } from './store';
 
 const PAGE_SIZE = 20;
@@ -48,12 +63,66 @@ export function settleDemoSocial(social: DemoSocial, nowMs = Date.now()): DemoSo
   };
 }
 
-/** 先補上自動接受的邀請（會存回本機），再回傳最新的好友關係 */
-async function currentSocial(): Promise<DemoSocial> {
+/** 好友看不看得到我的這則動態（摯友範圍＝我設成 ☆ 的人；私人＝只有我） */
+function friendCanSee(social: DemoSocial, friendId: string, post: DemoPost): boolean {
+  const f = social.friends.find((x) => x.userId === friendId);
+  if (!f || social.blocked.some((b) => b.userId === friendId)) return false;
+  return post.visibility === 'friends' || (post.visibility === 'close_friends' && f.isClose);
+}
+
+/**
+ * 我發的動態過幾秒，看得到的好友會來圍觀、加油、留言（模擬另一支手機）。
+ * 每個回應只模擬一次（記在 responded；刪掉留言不會再冒出來）。
+ */
+export function settleDemoResponses(s: DemoState, nowMs = Date.now()): DemoState {
+  const me = s.session?.userId;
+  if (!me) return s;
+  let { reactions, comments, responded } = s;
+  for (const post of s.posts) {
+    if (post.authorId !== me) continue;
+    const created = Date.parse(post.createdAt);
+    DEMO_FRIEND_RESPONSES.forEach((r, i) => {
+      const key = `${post.id}:${i}`;
+      const friend = DEMO_FRIENDS[r.friend];
+      if (nowMs - created < r.afterMs || responded.includes(key) || !friend) return;
+      if (!friendCanSee(s.social, friend.id, post)) return;
+      const at = new Date(created + r.afterMs).toISOString();
+      responded = [...responded, key];
+      if ('kind' in r) {
+        reactions = [
+          ...reactions,
+          { postId: post.id, userId: friend.id, kind: r.kind, createdAt: at },
+        ];
+      } else {
+        comments = [
+          ...comments,
+          {
+            id: `demo-comment-${key}`,
+            postId: post.id,
+            userId: friend.id,
+            body: r.comment,
+            sticker: null,
+            createdAt: at,
+          },
+        ];
+      }
+    });
+  }
+  return responded === s.responded ? s : { ...s, reactions, comments, responded };
+}
+
+/** 補上「自動接受的好友邀請」與「好友的回應」（會存回本機），回傳最新的本機資料 */
+async function settled(): Promise<DemoState> {
   return mutateDemo((s) => {
-    const social = settleDemoSocial(signedIn(s).social);
-    return { state: social === s.social ? s : { ...s, social }, value: social };
+    const base = signedIn(s);
+    const social = settleDemoSocial(base.social);
+    const next = settleDemoResponses(social === base.social ? base : { ...base, social });
+    return { state: next, value: next };
   });
+}
+
+async function currentSocial(): Promise<DemoSocial> {
+  return (await settled()).social;
 }
 
 const without = <T extends { userId: string }>(list: T[], id: string) =>
@@ -100,10 +169,37 @@ function toPost(s: DemoState, p: DemoPost): Post | null {
     mealId: p.mealId,
     // 發文者關掉「讓好友看見膨脹狀態」→ 別人看不到徽章
     badge: mine ? myBadge(s, p) : person.sharePuff || p.badge === 'level_up' ? p.badge : null,
-    reactions: {},
-    myReactions: [],
-    commentCount: 0,
+    reactions: countReactions(s, p.id),
+    myReactions: s.reactions
+      .filter((r) => r.postId === p.id && r.userId === s.session?.userId)
+      .map((r) => r.kind),
+    commentCount: s.comments.filter((c) => c.postId === p.id).length,
     createdAt: p.createdAt,
+  };
+}
+
+function countReactions(s: DemoState, postId: string): Partial<Record<ReactionKind, number>> {
+  const counts: Partial<Record<ReactionKind, number>> = {};
+  for (const r of s.reactions) {
+    if (r.postId === postId) counts[r.kind] = (counts[r.kind] ?? 0) + 1;
+  }
+  return counts;
+}
+
+function authorOf(s: DemoState, userId: string): Profile | null {
+  return userId === s.session?.userId ? s.me : demoPerson(userId);
+}
+
+function toComment(s: DemoState, c: DemoComment): PostComment | null {
+  const author = authorOf(s, c.userId);
+  if (!author) return null;
+  return {
+    id: c.id,
+    postId: c.postId,
+    author: toPublic(author),
+    body: c.body,
+    sticker: c.sticker,
+    createdAt: c.createdAt,
   };
 }
 
@@ -310,9 +406,8 @@ export function createDemoSocial(): SocialRepo {
 
     async feed(cursor) {
       await tick();
-      const social = await currentSocial();
-      const s = await loadDemoState();
-      const all = visiblePosts(s, social)
+      const s = await settled();
+      const all = visiblePosts(s, s.social)
         .filter((p) => cursor === null || p.createdAt < cursor)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       const page = all.slice(0, PAGE_SIZE);
@@ -331,6 +426,76 @@ export function createDemoSocial(): SocialRepo {
         return key in mealAssets ? mealAssets[key as MealAssetName] : null;
       }
       return { uri: path };
+    },
+
+    async setReaction(postId, kind, on) {
+      await tick();
+      await mutateDemo((s) => {
+        const state = signedIn(s);
+        const me = state.session?.userId ?? '';
+        const post = visiblePosts(state, state.social).find((p) => p.id === postId);
+        if (!post) throw new Error('post not found');
+        const author = authorOf(state, post.authorId);
+        // 跟 RLS 一樣：🤨 要發文者吐槽強度 ≥ 1（也不能質疑自己）
+        if (on && kind === 'sus' && (post.authorId === me || (author?.roastLevel ?? 0) < 1)) {
+          throw new SocialError('roast_off');
+        }
+        const others = state.reactions.filter(
+          (r) => !(r.postId === postId && r.userId === me && r.kind === kind),
+        );
+        const reactions = on
+          ? [...others, { postId, userId: me, kind, createdAt: new Date().toISOString() }]
+          : others;
+        return { state: { ...state, reactions }, value: undefined };
+      });
+    },
+
+    async listComments(postId) {
+      await tick();
+      const s = await settled();
+      return s.comments
+        .filter((c) => c.postId === postId)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .flatMap((c) => toComment(s, c) ?? []);
+    },
+
+    async addComment(postId, body) {
+      await tick();
+      const text = body.trim().slice(0, 200);
+      if (!text) throw new Error('empty comment');
+      return mutateDemo((s) => {
+        const state = signedIn(s);
+        if (!visiblePosts(state, state.social).some((p) => p.id === postId)) {
+          throw new Error('post not found');
+        }
+        const c: DemoComment = {
+          id: `demo-comment-${Date.now()}`,
+          postId,
+          userId: state.session?.userId ?? '',
+          body: text,
+          sticker: null,
+          createdAt: new Date().toISOString(),
+        };
+        const comment = toComment(state, c);
+        if (!comment) throw new Error('profile missing');
+        return { state: { ...state, comments: [...state.comments, c] }, value: comment };
+      });
+    },
+
+    async deleteComment(commentId) {
+      await tick();
+      await mutateDemo((s) => {
+        const state = signedIn(s);
+        const me = state.session?.userId;
+        const c = state.comments.find((x) => x.id === commentId);
+        const post = c ? state.posts.find((p) => p.id === c.postId) : undefined;
+        // 跟 RLS 一樣：自己的留言，或自己貼文下的留言
+        if (!c || (c.userId !== me && post?.authorId !== me)) throw new Error('not allowed');
+        return {
+          state: { ...state, comments: state.comments.filter((x) => x.id !== commentId) },
+          value: undefined,
+        };
+      });
     },
   };
 }

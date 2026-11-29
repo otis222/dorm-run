@@ -291,3 +291,13 @@ export type FeedPage = { posts: Post[]; nextCursor: string | null };
 
 /** S09：這餐分享成的動態（每餐最多一則） */
 export type MealShare = { postId: string; visibility: Visibility; caption: string | null };
+
+/** 留言（文字；貼圖在完整版） */
+export type PostComment = {
+  id: string;
+  postId: string;
+  author: PublicProfile;
+  body: string | null;
+  sticker: string | null;
+  createdAt: string;
+};

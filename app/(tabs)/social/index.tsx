@@ -3,7 +3,9 @@ import { useState, type ReactElement } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { Sprite } from '@/components/avatar';
+import { CommentsSheet } from '@/components/social/CommentsSheet';
 import { PostCard } from '@/components/social/PostCard';
+import { ReactionBar } from '@/components/social/ReactionBar';
 import { Button, IconButton, Screen, Segmented, Text, type SegmentOption } from '@/components/ui';
 import type { Post } from '@/domain/types';
 import { useMyProfile, useNow } from '@/features/game/hooks';
@@ -69,6 +71,7 @@ function Feed({ header }: { header: ReactElement }) {
   const posts: Post[] = feed.data?.pages.flatMap((p) => p.posts) ?? [];
   // 「N 分鐘前」每分鐘更新一次
   const now = useNow(60_000);
+  const [commentsFor, setCommentsFor] = useState<Post | null>(null);
 
   return (
     <Screen scroll={false} contentStyle={styles.listScreen}>
@@ -76,7 +79,9 @@ function Feed({ header }: { header: ReactElement }) {
         data={posts}
         keyExtractor={(p) => p.id}
         renderItem={({ item }) => (
-          <PostCard post={item} mine={item.author.id === me?.id} now={now} />
+          <PostCard post={item} mine={item.author.id === me?.id} now={now}>
+            <ReactionBar post={item} myId={me?.id} onComments={() => setCommentsFor(item)} />
+          </PostCard>
         )}
         ListHeaderComponent={header}
         ListEmptyComponent={
@@ -116,6 +121,12 @@ function Feed({ header }: { header: ReactElement }) {
           />
         }
         contentContainerStyle={styles.list}
+      />
+      <CommentsSheet
+        post={commentsFor}
+        myId={me?.id}
+        now={now}
+        onClose={() => setCommentsFor(null)}
       />
     </Screen>
   );
