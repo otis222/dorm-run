@@ -93,3 +93,77 @@ describe('demo social', () => {
     expect(await repos.social.listBlocked()).toEqual([]);
   });
 });
+
+describe('demo feed and sharing', () => {
+  const repos = createDemoRepos();
+  const star = DEMO_FRIENDS[0];
+  const mimi = DEMO_FRIENDS[2];
+  const pudding = DEMO_OTHERS[0];
+
+  beforeEach(async () => {
+    await repos.dev?.reset();
+    await repos.auth.signIn({ email: 'a@b.c', password: 'x' });
+    await repos.profile.upsertMe({ handle: 'dorm_me', displayName: '我' });
+  });
+
+  const authors = async () => (await repos.social.feed(null)).posts.map((p) => p.author.id);
+
+  it('shows friends posts newest first, not strangers', async () => {
+    const page = await repos.social.feed(null);
+    const times = page.posts.map((p) => p.createdAt);
+    expect([...times].sort().reverse()).toEqual(times);
+    expect(page.posts.some((p) => p.author.id === pudding?.id)).toBe(false);
+    await repos.social.acceptRequest(pudding?.id ?? '');
+    expect(await authors()).toContain(pudding?.id);
+  });
+
+  it('close-friends posts follow the star; blocking hides everything', async () => {
+    const closePost = (await repos.social.feed(null)).posts.find(
+      (p) => p.visibility === 'close_friends',
+    );
+    expect(closePost?.author.id).toBe(star?.id);
+    await repos.social.setCloseFriend(star?.id ?? '', false);
+    expect((await repos.social.feed(null)).posts.some((p) => p.id === closePost?.id)).toBe(false);
+    await repos.social.block(star?.id ?? '');
+    expect(await authors()).not.toContain(star?.id);
+  });
+
+  it('hides badges of people who do not share their puff state', async () => {
+    const posts = (await repos.social.feed(null)).posts;
+    const mimiPosts = posts.filter((p) => p.author.id === mimi?.id);
+    expect(mimiPosts.length).toBeGreaterThan(0);
+    expect(mimiPosts.every((p) => p.badge === null)).toBe(true);
+    expect(posts.some((p) => p.author.id === star?.id && p.badge === 'repaying')).toBe(true);
+  });
+
+  it('shares a meal once, updates it, derives my badge from tasks, and unshares', async () => {
+    const mealId = 'meal-share-test';
+    expect(await repos.social.mealShare(mealId)).toBeNull();
+    const shared = await repos.social.shareMeal({
+      mealId,
+      visibility: 'close_friends',
+      caption: '  ',
+    });
+    expect(shared).toMatchObject({ visibility: 'close_friends', caption: null });
+    const again = await repos.social.shareMeal({ mealId, visibility: 'friends', caption: '午餐' });
+    expect(again?.postId).toBe(shared?.postId);
+    let mine = (await repos.social.feed(null)).posts.find((p) => p.id === shared?.postId);
+    expect(mine).toMatchObject({ visibility: 'friends', caption: '午餐', badge: null });
+
+    await repos.dev?.addDebt(4);
+    await repos.game.acceptTasks({ kinds: ['steps'], deadlineHours: 12, mealId });
+    mine = (await repos.social.feed(null)).posts.find((p) => p.id === shared?.postId);
+    expect(mine?.badge).toBe('repaying');
+
+    expect(await repos.social.shareMeal({ mealId, visibility: null, caption: null })).toBeNull();
+    expect(await repos.social.mealShare(mealId)).toBeNull();
+  });
+
+  it('pages with a cursor', async () => {
+    const first = await repos.social.feed(null);
+    const cursor = first.posts[2]?.createdAt ?? null;
+    const rest = await repos.social.feed(cursor);
+    expect(rest.posts.every((p) => p.createdAt < (cursor ?? ''))).toBe(true);
+    expect(rest.posts.length).toBe(first.posts.length - 3);
+  });
+});

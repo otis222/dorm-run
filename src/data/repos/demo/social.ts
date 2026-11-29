@@ -1,10 +1,13 @@
+import { mealAssets, type MealAssetName } from '@/components/avatar/assetMap';
 import { normalizeAvatar } from '@/domain/avatar';
-import type { Friend, Profile, PublicProfile } from '@/domain/types';
+import type { Friend, MealShare, Post, PostBadge, Profile, PublicProfile } from '@/domain/types';
 
 import { SocialError } from '../errors';
 import type { SocialRepo } from '../types';
 import { DEMO_AUTO_ACCEPT_MS, DEMO_PEOPLE } from './seed';
-import { loadDemoState, mutateDemo, type DemoSocial, type DemoState } from './store';
+import { loadDemoState, mutateDemo, type DemoPost, type DemoSocial, type DemoState } from './store';
+
+const PAGE_SIZE = 20;
 
 /** 模擬網路延遲，讓載入狀態在 Demo 也看得到 */
 const tick = () => new Promise<void>((r) => setTimeout(r, 120));
@@ -55,6 +58,60 @@ async function currentSocial(): Promise<DemoSocial> {
 
 const without = <T extends { userId: string }>(list: T[], id: string) =>
   list.filter((x) => x.userId !== id);
+
+/** 我的貼文：依「這一餐」的任務狀態算徽章（跟伺服器 post_badge 一樣） */
+function myBadge(s: DemoState, post: DemoPost): PostBadge | null {
+  if (post.badge === 'level_up') return 'level_up';
+  if (!post.mealId) return null;
+  const tasks = s.tasks.filter((t) => t.sourceMealId === post.mealId);
+  if (tasks.some((t) => t.status === 'accepted')) return 'repaying';
+  if (tasks.some((t) => t.status === 'completed')) return 'repaid';
+  return null;
+}
+
+/**
+ * 看得到的動態：自己的全部；好友的「好友」範圍；「摯友」範圍只有我也把他設成 ☆ 時看得到
+ * （Demo 沒有對方那一邊的設定，用我的設定代替）；封鎖、非好友、私人一律看不到。
+ */
+function visiblePosts(s: DemoState, social: DemoSocial): DemoPost[] {
+  const me = s.session?.userId;
+  const blocked = new Set(social.blocked.map((b) => b.userId));
+  const friends = new Map(social.friends.map((f) => [f.userId, f]));
+  return s.posts.filter((p) => {
+    if (p.authorId === me) return true;
+    const f = friends.get(p.authorId);
+    if (!f || blocked.has(p.authorId)) return false;
+    if (p.visibility === 'friends') return true;
+    return p.visibility === 'close_friends' && f.isClose;
+  });
+}
+
+function toPost(s: DemoState, p: DemoPost): Post | null {
+  const mine = p.authorId === s.session?.userId;
+  const person = mine ? s.me : demoPerson(p.authorId);
+  if (!person) return null;
+  return {
+    id: p.id,
+    author: toPublic(person),
+    kind: p.kind,
+    visibility: p.visibility,
+    caption: p.caption,
+    media: p.media,
+    mealId: p.mealId,
+    // 發文者關掉「讓好友看見膨脹狀態」→ 別人看不到徽章
+    badge: mine ? myBadge(s, p) : person.sharePuff || p.badge === 'level_up' ? p.badge : null,
+    reactions: {},
+    myReactions: [],
+    commentCount: 0,
+    createdAt: p.createdAt,
+  };
+}
+
+const toShare = (p: DemoPost): MealShare => ({
+  postId: p.id,
+  visibility: p.visibility,
+  caption: p.caption,
+});
 
 function updateSocial(fn: (social: DemoSocial, s: DemoState) => DemoSocial): Promise<void> {
   return mutateDemo((s) => {
@@ -204,6 +261,76 @@ export function createDemoSocial(): SocialRepo {
         const p = demoPerson(b.userId);
         return p ? [toPublic(p)] : [];
       });
+    },
+
+    async mealShare(mealId) {
+      const s = signedIn(await loadDemoState());
+      const me = s.session?.userId;
+      const post = s.posts.find(
+        (p) => p.authorId === me && p.mealId === mealId && p.kind === 'meal',
+      );
+      return post ? toShare(post) : null;
+    },
+
+    async shareMeal({ mealId, visibility, caption }) {
+      await tick();
+      return mutateDemo((s) => {
+        const state = signedIn(s);
+        const me = state.session?.userId ?? '';
+        const existing = state.posts.find(
+          (p) => p.authorId === me && p.mealId === mealId && p.kind === 'meal',
+        );
+        if (visibility === null) {
+          const posts = existing ? state.posts.filter((p) => p.id !== existing.id) : state.posts;
+          return { state: { ...state, posts }, value: null };
+        }
+        const text = caption?.trim().slice(0, 140) || null;
+        if (existing) {
+          const next = { ...existing, visibility, caption: text };
+          return {
+            state: { ...state, posts: state.posts.map((p) => (p.id === existing.id ? next : p)) },
+            value: toShare(next),
+          };
+        }
+        const photo = state.meals.find((m) => m.id === mealId)?.photoPath ?? null;
+        const post: DemoPost = {
+          id: `demo-post-${Date.now()}`,
+          authorId: me,
+          kind: 'meal',
+          visibility,
+          caption: text,
+          media: photo ? { bucket: 'meal-photos', path: photo, type: 'image' } : null,
+          mealId,
+          badge: null,
+          createdAt: new Date().toISOString(),
+        };
+        return { state: { ...state, posts: [post, ...state.posts] }, value: toShare(post) };
+      });
+    },
+
+    async feed(cursor) {
+      await tick();
+      const social = await currentSocial();
+      const s = await loadDemoState();
+      const all = visiblePosts(s, social)
+        .filter((p) => cursor === null || p.createdAt < cursor)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const page = all.slice(0, PAGE_SIZE);
+      const last = page[page.length - 1];
+      return {
+        posts: page.flatMap((p) => toPost(s, p) ?? []),
+        nextCursor: all.length > PAGE_SIZE && last ? last.createdAt : null,
+      };
+    },
+
+    async postPhoto(post) {
+      if (!post.media || post.media.type !== 'image') return null;
+      const path = post.media.path;
+      if (path.startsWith('sample:')) {
+        const key = `sample_${path.slice(7)}`;
+        return key in mealAssets ? mealAssets[key as MealAssetName] : null;
+      }
+      return { uri: path };
     },
   };
 }

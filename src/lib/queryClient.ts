@@ -31,4 +31,7 @@ export const qk = {
   friendRequests: ['social', 'requests'] as const,
   sentRequests: ['social', 'sent'] as const,
   blocked: ['social', 'blocked'] as const,
+  feed: ['social', 'feed'] as const,
+  mealShare: (mealId: string) => ['social', 'mealShare', mealId] as const,
+  postPhoto: (postId: string) => ['social', 'photo', postId] as const,
 };

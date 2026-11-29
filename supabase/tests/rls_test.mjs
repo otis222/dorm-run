@@ -217,6 +217,36 @@ check('B reads A photo via visible post', r.ok && r.rows.length === 1, JSON.stri
 r = await as(C, `select name from storage.objects`);
 check('C cannot read A photo', r.ok && r.rows.length === 0, JSON.stringify(r));
 
+// 13b feed_page + post_badge（0004）：沿用貼文 RLS、徽章只給看得見膨脹狀態的好友
+r = await as(B, `select id, reactions, my_reactions, comment_count from public.feed_page()`);
+check('feed: B sees A posts via feed_page', r.ok && r.rows.length === 3, JSON.stringify(r));
+const fp = r.rows?.find((x) => x.id === postFriends);
+check('feed: counts and my reactions', fp && fp.comment_count === 1 && fp.reactions.sus === 1 && fp.my_reactions.includes('sus'), JSON.stringify(fp));
+r = await as(C, `select id from public.feed_page()`);
+check('feed: stranger C sees nothing', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select id, created_at from public.feed_page(null, 1)`);
+check('feed: page size', r.ok && r.rows.length === 1, JSON.stringify(r));
+const firstId = r.rows?.[0]?.id;
+const cursor = new Date(r.rows?.[0]?.created_at).toISOString();
+r = await as(B, `select id from public.feed_page('${cursor}'::timestamptz, 20)`);
+check('feed: next page continues after cursor', r.ok && r.rows.length === 2 && !r.rows.some((x) => x.id === firstId), JSON.stringify(r));
+r = await as(A, `insert into public.posts (user_id, kind, visibility, meal_id, badge) values ('${A}','meal','friends','${mealId}','repaid') returning id`);
+check('A shares meal post', r.ok, r.err); const mealPost = r.rows?.[0]?.id;
+await db.exec(`insert into public.tasks (user_id, kind, title, target, repay_points, status, source_meal_id, accepted_at, deadline_at) values ('${A}','steps','走路','{"steps":4000}', 4, 'accepted', '${mealId}', now(), now() + interval '12 hours')`);
+r = await as(A, `select badge from public.feed_page() where id = '${mealPost}'`);
+check('badge: owner sees repaying (stored value ignored)', r.ok && r.rows[0]?.badge === 'repaying', JSON.stringify(r));
+r = await as(B, `select badge from public.feed_page() where id = '${mealPost}'`);
+check('badge: hidden from friend while share_puff off', r.ok && r.rows.length === 1 && r.rows[0].badge === null, JSON.stringify(r));
+await db.exec(`update public.profiles set share_puff = true where id = '${A}'`);
+r = await as(B, `select badge from public.feed_page() where id = '${mealPost}'`);
+check('badge: friend sees repaying when share_puff on', r.ok && r.rows[0]?.badge === 'repaying', JSON.stringify(r));
+await db.exec(`update public.tasks set status = 'completed', completed_at = now() where source_meal_id = '${mealId}'`);
+r = await as(B, `select badge from public.feed_page() where id = '${mealPost}'`);
+check('badge: repaid after completion', r.ok && r.rows[0]?.badge === 'repaid', JSON.stringify(r));
+r = await as(C, `select private.post_badge('${A}', '${mealId}', null, null) as b`);
+check('badge: stranger probing gets null', r.ok && r.rows[0].b === null, JSON.stringify(r));
+await db.exec(`update public.profiles set share_puff = false where id = '${A}'`);
+
 // 14 invites
 r = await as(A, `insert into public.invites (from_user, to_user, kind) values ('${A}','${B}','move_together')`);
 check('A invites friend B', r.ok, r.err);

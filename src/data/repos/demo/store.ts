@@ -11,7 +11,7 @@ import type {
   WeightLog,
 } from '@/domain/types';
 
-import { initialDemoSocial } from './seed';
+import { initialDemoPosts, initialDemoSocial, type DemoPostSeed } from './seed';
 
 /** Demo 的餐點：多記一個假 AI 樣本（拍照時選的，或開發工具設定的） */
 export type DemoMeal = Meal & { sample: string | null };
@@ -50,7 +50,11 @@ export type DemoState = {
   mealRewards: DemoMealReward[];
   /** M4：好友、邀請、封鎖 */
   social: DemoSocial;
+  /** M4：動態（我的＋示範好友的，新舊不拘） */
+  posts: DemoPost[];
 };
+
+export type DemoPost = DemoPostSeed;
 
 const STORAGE_KEY = 'dorm-run/demo/v1';
 
@@ -67,6 +71,7 @@ export const emptyDemoState = (): DemoState => ({
   meals: [],
   mealRewards: [],
   social: initialDemoSocial(),
+  posts: initialDemoPosts(),
 });
 
 let state: DemoState | null = null;

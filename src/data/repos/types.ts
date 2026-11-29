@@ -11,6 +11,7 @@ import type {
   BodyInput,
   BodyProfile,
   DeadlineHours,
+  FeedPage,
   Friend,
   FriendRequest,
   FriendRequestResult,
@@ -18,9 +19,11 @@ import type {
   Meal,
   MealItem,
   MealResult,
+  MealShare,
   MealSlot,
   NewMeal,
   PhotoSource,
+  Post,
   Profile,
   ProfileInput,
   PublicProfile,
@@ -29,6 +32,7 @@ import type {
   TaskKind,
   TaskProgress,
   TaskResult,
+  Visibility,
   WeightLog,
 } from '@/domain/types';
 
@@ -136,6 +140,22 @@ export interface SocialRepo {
   block(userId: string): Promise<void>;
   unblock(userId: string): Promise<void>;
   listBlocked(): Promise<PublicProfile[]>;
+
+  /**
+   * S09 分享：每餐最多一則動態（照片直接引用餐點照片，不複製）。
+   * 再分享一次＝改可見範圍／說明；visibility＝null（不分享）會刪掉已分享的那則。
+   */
+  shareMeal(input: {
+    mealId: string;
+    visibility: Visibility | null;
+    caption: string | null;
+  }): Promise<MealShare | null>;
+  /** 這餐分享過的動態（S09 顯示目前的可見範圍） */
+  mealShare(mealId: string): Promise<MealShare | null>;
+  /** S16：看得到的動態（好友＋自己），新到舊、每頁 20 則；cursor＝上一頁的 nextCursor */
+  feed(cursor: string | null): Promise<FeedPage>;
+  /** 顯示用照片（Supabase：1 小時簽名網址；Demo：樣本圖或本機檔） */
+  postPhoto(post: Post): Promise<PhotoSource | null>;
 }
 
 /** 只有 Demo 模式有：重置假資料、製造債、補跑排程 */

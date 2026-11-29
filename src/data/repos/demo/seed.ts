@@ -3,7 +3,14 @@
  * 動態、活動、餐點樣本在 M3–M5 補上（docs/02 §6）。
  * 好友只存公開欄位：頭像、暱稱、等級（不存身高體重）。
  */
-import { DEFAULT_AVATAR, type Profile } from '@/domain/types';
+import {
+  DEFAULT_AVATAR,
+  type PostBadge,
+  type PostKind,
+  type PostMedia,
+  type Profile,
+  type Visibility,
+} from '@/domain/types';
 
 export const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001';
 export const DEMO_EMAIL = 'demo@dorm-run.local';
@@ -105,6 +112,125 @@ export const TAKEN_HANDLES = new Set(DEMO_PEOPLE.map((f) => f.handle));
 
 /** Demo 送出的好友邀請：這麼久之後對方「自動接受」（模擬朋友在另一支手機按接受） */
 export const DEMO_AUTO_ACCEPT_MS = 4000;
+
+/**
+ * 示範動態（S16）：好友吃了什麼、還債中／還清了。時間相對於「建立 Demo 資料的當下」。
+ * 文案只講行為與心情，不評論身材、不寫「吃了要跑多少」。
+ * 咪咪關掉「讓好友看見膨脹狀態」→ 她的貼文不會有徽章（跟伺服器 post_badge 一樣）。
+ */
+const SEED_POSTS: {
+  id: string;
+  author: number | 'pudding' | 'kai';
+  minutesAgo: number;
+  caption: string;
+  sample: string | null;
+  badge: PostBadge | null;
+  visibility: Visibility;
+}[] = [
+  {
+    id: 'demo-post-1',
+    author: 0,
+    minutesAgo: 35,
+    caption: '下課直衝手搖店🧋 這次點半糖',
+    sample: 'boba',
+    badge: 'repaying',
+    visibility: 'friends',
+  },
+  {
+    id: 'demo-post-2',
+    author: 1,
+    minutesAgo: 95,
+    caption: '宵夜雞排，室友分一半',
+    sample: 'chicken',
+    badge: 'repaying',
+    visibility: 'friends',
+  },
+  {
+    id: 'demo-post-3',
+    author: 2,
+    minutesAgo: 180,
+    caption: '自助餐夾了三樣青菜🥬',
+    sample: 'buffet',
+    badge: 'repaid',
+    visibility: 'friends',
+  },
+  {
+    id: 'demo-post-4',
+    author: 'pudding',
+    minutesAgo: 60 * 5,
+    caption: '第一次用這個 App，請多指教～',
+    sample: 'salad',
+    badge: null,
+    visibility: 'friends',
+  },
+  {
+    id: 'demo-post-5',
+    author: 0,
+    minutesAgo: 60 * 20,
+    caption: '昨天的還清了！明天也一起走操場嗎',
+    sample: 'salad',
+    badge: 'repaid',
+    visibility: 'close_friends',
+  },
+  {
+    id: 'demo-post-6',
+    author: 1,
+    minutesAgo: 60 * 26,
+    caption: '麥當勞配無糖綠茶',
+    sample: 'mcd',
+    badge: 'repaid',
+    visibility: 'friends',
+  },
+  {
+    id: 'demo-post-7',
+    author: 'kai',
+    minutesAgo: 60 * 30,
+    caption: '下午三點操場見🏃',
+    sample: null,
+    badge: null,
+    visibility: 'friends',
+  },
+  {
+    id: 'demo-post-8',
+    author: 2,
+    minutesAgo: 60 * 44,
+    caption: '今天的便當很有家的味道',
+    sample: 'bento',
+    badge: null,
+    visibility: 'friends',
+  },
+];
+
+export type DemoPostSeed = {
+  id: string;
+  authorId: string;
+  kind: PostKind;
+  visibility: Visibility;
+  caption: string | null;
+  media: PostMedia | null;
+  mealId: string | null;
+  /** 好友貼文的徽章（種子資料）；我的貼文依任務狀態算 */
+  badge: PostBadge | null;
+  createdAt: string;
+};
+
+export const initialDemoPosts = (nowMs: number = Date.now()): DemoPostSeed[] =>
+  SEED_POSTS.map((p) => ({
+    id: p.id,
+    authorId:
+      p.author === 'pudding'
+        ? (DEMO_OTHERS[0]?.id ?? '')
+        : p.author === 'kai'
+          ? (DEMO_OTHERS[1]?.id ?? '')
+          : (DEMO_FRIENDS[p.author]?.id ?? ''),
+    kind: 'meal',
+    visibility: p.visibility,
+    caption: p.caption,
+    media: p.sample ? { bucket: 'meal-photos', path: `sample:${p.sample}`, type: 'image' } : null,
+    mealId: null,
+    badge: p.badge,
+    createdAt: new Date(nowMs - p.minutesAgo * 60_000).toISOString(),
+  }));
 
 /** 一開始的好友關係：3 位好友（小星星是摯友）、布丁送來一個邀請 */
 export const initialDemoSocial = () => ({

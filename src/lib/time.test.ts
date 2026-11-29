@@ -1,4 +1,4 @@
-import { formatCountdown, formatNumber, startOfTaipeiDay } from './time';
+import { formatCountdown, formatNumber, startOfTaipeiDay, timeAgo } from './time';
 
 describe('time helpers', () => {
   it('startOfTaipeiDay', () => {
@@ -15,5 +15,25 @@ describe('time helpers', () => {
 
   it('formatNumber', () => {
     expect(formatNumber(5000)).toBe('5,000');
+  });
+});
+
+describe('timeAgo (Taipei)', () => {
+  const now = Date.parse('2026-11-29T12:00:00+08:00');
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+
+  it('counts minutes and hours', () => {
+    expect(timeAgo(ago(0.5), now)).toEqual({ unit: 'now' });
+    expect(timeAgo(ago(5), now)).toEqual({ unit: 'minutes', n: 5 });
+    expect(timeAgo(ago(125), now)).toEqual({ unit: 'hours', n: 2 });
+  });
+
+  it('uses the Taipei calendar for yesterday and older dates', () => {
+    expect(timeAgo('2026-11-28T09:00:00+08:00', now)).toEqual({ unit: 'yesterday' });
+    expect(timeAgo('2026-11-27T23:30:00+08:00', now)).toEqual({
+      unit: 'date',
+      month: 11,
+      day: 27,
+    });
   });
 });

@@ -5,8 +5,15 @@ import type {
   AvatarConfig,
   Friend,
   FriendRequestResult,
+  MealShare,
+  Post,
+  PostBadge,
+  PostKind,
+  PostMedia,
   PublicProfile,
+  ReactionKind,
   RoastLevel,
+  Visibility,
 } from '@/domain/types';
 
 import { socialErrorFromMessage } from '../errors';
@@ -36,6 +43,59 @@ export const toPublic = (r: PublicRow): PublicProfile => ({
 
 type FriendshipRow = { user_id: string; friend_id: string; is_close: boolean; created_at: string };
 
+/** public.feed_page 的一列（0004_feed.sql） */
+type FeedRow = {
+  id: string;
+  user_id: string;
+  kind: PostKind;
+  visibility: Visibility;
+  caption: string | null;
+  media_bucket: PostMedia['bucket'] | null;
+  media_path: string | null;
+  media_type: PostMedia['type'] | null;
+  meal_id: string | null;
+  created_at: string;
+  author_handle: string;
+  author_name: string;
+  author_avatar: AvatarConfig | Record<string, never> | null;
+  author_level: number;
+  author_roast: number;
+  badge: PostBadge | null;
+  reactions: Partial<Record<ReactionKind, number>> | null;
+  my_reactions: ReactionKind[] | null;
+  comment_count: number;
+};
+
+export const FEED_PAGE_SIZE = 20;
+const SIGNED_URL_SECONDS = 60 * 60;
+
+const toPost = (r: FeedRow): Post => ({
+  id: r.id,
+  author: toPublic({
+    id: r.user_id,
+    handle: r.author_handle,
+    display_name: r.author_name,
+    avatar: r.author_avatar,
+    level: r.author_level,
+    roast_level: r.author_roast,
+  }),
+  kind: r.kind,
+  visibility: r.visibility,
+  caption: r.caption,
+  media:
+    r.media_bucket && r.media_path
+      ? { bucket: r.media_bucket, path: r.media_path, type: r.media_type ?? 'image' }
+      : null,
+  mealId: r.meal_id,
+  badge: r.badge,
+  reactions: r.reactions ?? {},
+  myReactions: r.my_reactions ?? [],
+  commentCount: r.comment_count,
+  createdAt: r.created_at,
+});
+
+type MealPostRow = { id: string; visibility: Visibility; caption: string | null };
+
 /** RPC 的例外（user not found…）換成 SocialError，其他照原樣丟出 */
 function rethrow(error: { message: string }): never {
   throw socialErrorFromMessage(error.message) ?? error;
@@ -56,6 +116,21 @@ export function createSupabaseSocial(
       .returns<PublicRow[]>();
     if (error) throw error;
     return new Map((data ?? []).map((r) => [r.id, toPublic(r)]));
+  }
+
+  async function mealShareOf(mealId: string): Promise<MealShare | null> {
+    const me = await userId();
+    const { data, error } = await db()
+      .from('posts')
+      .select('id, visibility, caption')
+      .eq('user_id', me)
+      .eq('meal_id', mealId)
+      .eq('kind', 'meal')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle<MealPostRow>();
+    if (error) throw error;
+    return data ? { postId: data.id, visibility: data.visibility, caption: data.caption } : null;
   }
 
   return {
@@ -191,6 +266,77 @@ export function createSupabaseSocial(
       if (error) throw error;
       const people = await profilesByIds((data ?? []).map((r) => r.blocked));
       return [...people.values()];
+    },
+
+    mealShare: mealShareOf,
+
+    async shareMeal({ mealId, visibility, caption }) {
+      const me = await userId();
+      const existing = await mealShareOf(mealId);
+      if (visibility === null) {
+        if (existing) {
+          const { error } = await db().from('posts').delete().eq('id', existing.postId);
+          if (error) throw error;
+        }
+        return null;
+      }
+      const fields = { visibility, caption: caption?.trim().slice(0, 140) || null };
+      if (existing) {
+        const { data, error } = await db()
+          .from('posts')
+          .update(fields)
+          .eq('id', existing.postId)
+          .select('id, visibility, caption')
+          .single<MealPostRow>();
+        if (error) throw error;
+        return { postId: data.id, visibility: data.visibility, caption: data.caption };
+      }
+      // 照片直接引用餐點照片（meal-photos/{userId}/{mealId}.jpg）：看得到這則動態的人才讀得到
+      const meal = await db()
+        .from('meals')
+        .select('photo_path')
+        .eq('id', mealId)
+        .maybeSingle<{ photo_path: string | null }>();
+      if (meal.error) throw meal.error;
+      const photo = meal.data?.photo_path ?? null;
+      const { data, error } = await db()
+        .from('posts')
+        .insert({
+          user_id: me,
+          kind: 'meal',
+          meal_id: mealId,
+          ...fields,
+          media_bucket: photo ? 'meal-photos' : null,
+          media_path: photo,
+          media_type: photo ? 'image' : null,
+        })
+        .select('id, visibility, caption')
+        .single<MealPostRow>();
+      if (error) throw error;
+      return { postId: data.id, visibility: data.visibility, caption: data.caption };
+    },
+
+    async feed(cursor) {
+      const { data, error } = await db().rpc('feed_page', {
+        before: cursor,
+        page_size: FEED_PAGE_SIZE,
+      });
+      if (error) throw error;
+      const rows = (data ?? []) as FeedRow[];
+      const last = rows[rows.length - 1];
+      return {
+        posts: rows.map(toPost),
+        nextCursor: rows.length === FEED_PAGE_SIZE && last ? last.created_at : null,
+      };
+    },
+
+    async postPhoto(post) {
+      if (!post.media || post.media.type !== 'image') return null;
+      const { data, error } = await db()
+        .storage.from(post.media.bucket)
+        .createSignedUrl(post.media.path, SIGNED_URL_SECONDS);
+      if (error) throw error;
+      return { uri: data.signedUrl };
     },
   };
 }

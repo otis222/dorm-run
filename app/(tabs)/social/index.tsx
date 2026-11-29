@@ -1,18 +1,15 @@
 import { router, type Href } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useState, type ReactElement } from 'react';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
-import {
-  IconButton,
-  Placeholder,
-  Screen,
-  Segmented,
-  Text,
-  type SegmentOption,
-} from '@/components/ui';
-import { useFriendRequests } from '@/features/social/hooks';
+import { Sprite } from '@/components/avatar';
+import { PostCard } from '@/components/social/PostCard';
+import { Button, IconButton, Screen, Segmented, Text, type SegmentOption } from '@/components/ui';
+import type { Post } from '@/domain/types';
+import { useMyProfile, useNow } from '@/features/game/hooks';
+import { useFeed, useFriendRequests, useFriends } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
-import { space } from '@/theme/tokens';
+import { colors, layout, space } from '@/theme/tokens';
 
 type SocialSegment = 'feed' | 'ranking' | 'buddies';
 
@@ -22,13 +19,13 @@ const SEGMENTS: readonly SegmentOption<SocialSegment>[] = [
   { value: 'buddies', label: t.social.segments.buddies },
 ];
 
-/** 好友 tab：S16 動態（T4.2）｜S17 排行（T4.5）｜S18 動友（M5）；右上加好友（S22） */
+/** 好友 tab：S16 動態｜S17 排行（T4.5）｜S18 動友（M5）；右上加好友（S22） */
 export default function SocialScreen() {
   const [segment, setSegment] = useState<SocialSegment>('feed');
   const requests = useFriendRequests();
 
-  return (
-    <Screen>
+  const header = (
+    <View style={styles.headerBlock}>
       <View style={styles.header}>
         <Text variant="largeTitle" accessibilityRole="header" style={styles.flex}>
           {t.tabs.social}
@@ -46,12 +43,90 @@ export default function SocialScreen() {
         onChange={setSegment}
         accessibilityLabel={t.social.segmentsLabel}
       />
-      <Placeholder title={t.tabs.social} description={t.social.placeholder} />
+    </View>
+  );
+
+  if (segment === 'feed') return <Feed header={header} />;
+
+  return (
+    <Screen>
+      {header}
+      <View style={styles.soon}>
+        <Sprite size={110} mood="idle" />
+        <Text color="textMuted" align="center">
+          {segment === 'ranking' ? t.social.rankingSoon : t.social.buddiesSoon}
+        </Text>
+      </View>
+    </Screen>
+  );
+}
+
+/** S16 動態牆：無限捲動、下拉更新、空狀態引導加好友 */
+function Feed({ header }: { header: ReactElement }) {
+  const feed = useFeed();
+  const friends = useFriends();
+  const me = useMyProfile().data;
+  const posts: Post[] = feed.data?.pages.flatMap((p) => p.posts) ?? [];
+  // 「N 分鐘前」每分鐘更新一次
+  const now = useNow(60_000);
+
+  return (
+    <Screen scroll={false} contentStyle={styles.listScreen}>
+      <FlatList
+        data={posts}
+        keyExtractor={(p) => p.id}
+        renderItem={({ item }) => (
+          <PostCard post={item} mine={item.author.id === me?.id} now={now} />
+        )}
+        ListHeaderComponent={header}
+        ListEmptyComponent={
+          feed.isPending ? (
+            <ActivityIndicator color={colors.ink} />
+          ) : (
+            <View style={styles.empty}>
+              <Sprite size={110} mood="cheer" />
+              <Text color="textMuted" align="center">
+                {(friends.data?.length ?? 0) > 0 ? t.feed.emptyHasFriends : t.feed.empty}
+              </Text>
+              <Button
+                kind="secondary"
+                icon="account-plus-outline"
+                label={t.feed.addFriends}
+                onPress={() => router.push('/friends' as Href)}
+              />
+            </View>
+          )
+        }
+        ListFooterComponent={
+          posts.length > 0 ? (
+            <Text variant="footnote" color="textMuted" align="center">
+              {feed.isFetchingNextPage ? t.feed.loadingMore : feed.hasNextPage ? '' : t.feed.end}
+            </Text>
+          ) : undefined
+        }
+        onEndReachedThreshold={0.5}
+        onEndReached={() => {
+          if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={feed.isRefetching && !feed.isFetchingNextPage}
+            onRefresh={() => void feed.refetch()}
+            tintColor={colors.ink}
+          />
+        }
+        contentContainerStyle={styles.list}
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  headerBlock: { gap: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  listScreen: { paddingHorizontal: 0, paddingVertical: 0 },
+  list: { paddingHorizontal: layout.pagePadding, paddingVertical: space.lg, gap: space.lg },
+  soon: { alignItems: 'center', gap: space.md, paddingVertical: space.xxxl },
+  empty: { alignItems: 'center', gap: space.md, paddingVertical: space.xxl },
 });

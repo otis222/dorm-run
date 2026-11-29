@@ -1,8 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { repos } from '@/data/repos';
 import { SocialError } from '@/data/repos/errors';
-import type { Friend, FriendRequest, PublicProfile, Relation } from '@/domain/types';
+import type {
+  Friend,
+  FriendRequest,
+  Post,
+  PublicProfile,
+  Relation,
+  Visibility,
+} from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
 import { qk } from '@/lib/queryClient';
 
@@ -91,6 +98,51 @@ export function useUnblock() {
   return useMutation({
     mutationFn: (userId: string) => repos.social.unblock(userId),
     onSettled: () => refresh(),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 分享（S09）與動態牆（S16）
+// ---------------------------------------------------------------------------
+
+/** S16：無限捲動（每頁 20 則），下拉更新＝refetch */
+export function useFeed() {
+  return useInfiniteQuery({
+    queryKey: qk.feed,
+    queryFn: ({ pageParam }) => repos.social.feed(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+}
+
+/** 貼文照片：簽名網址 1 小時有效 → 50 分鐘內沿用 */
+export function usePostPhoto(post: Post) {
+  return useQuery({
+    queryKey: qk.postPhoto(post.id),
+    queryFn: () => repos.social.postPhoto(post),
+    enabled: post.media !== null,
+    staleTime: 50 * 60_000,
+    gcTime: 55 * 60_000,
+  });
+}
+
+export function useMealShare(mealId: string | undefined) {
+  return useQuery({
+    queryKey: qk.mealShare(mealId ?? ''),
+    queryFn: () => repos.social.mealShare(mealId ?? ''),
+    enabled: !!mealId,
+  });
+}
+
+export function useShareMeal() {
+  const refresh = useRefreshSocial();
+  return useMutation({
+    mutationFn: (input: {
+      mealId: string;
+      visibility: Visibility | null;
+      caption: string | null;
+    }) => repos.social.shareMeal(input),
+    onSuccess: () => refresh(),
   });
 }
 

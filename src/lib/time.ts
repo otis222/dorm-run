@@ -24,3 +24,23 @@ export function formatCountdown(ms: number): string {
 export function formatNumber(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
+
+export type Ago =
+  | { unit: 'now' }
+  | { unit: 'minutes'; n: number }
+  | { unit: 'hours'; n: number }
+  | { unit: 'yesterday' }
+  | { unit: 'date'; month: number; day: number };
+
+/** 動態的相對時間（台北日曆）：剛剛／N 分鐘前／N 小時前／昨天／M/D（文字見 i18n time.ago） */
+export function timeAgo(iso: string, nowMs: number = Date.now()): Ago {
+  const at = Date.parse(iso);
+  const minutes = Math.floor((nowMs - at) / 60_000);
+  if (minutes < 1) return { unit: 'now' };
+  if (minutes < 60) return { unit: 'minutes', n: minutes };
+  if (minutes < 24 * 60) return { unit: 'hours', n: Math.floor(minutes / 60) };
+  const today = startOfTaipeiDay(new Date(nowMs)).getTime();
+  if (at >= today - 24 * HOUR) return { unit: 'yesterday' };
+  const local = new Date(at + TAIPEI_OFFSET);
+  return { unit: 'date', month: local.getUTCMonth() + 1, day: local.getUTCDate() };
+}

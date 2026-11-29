@@ -23,7 +23,7 @@
 - [x] 用 GPT 畫 3D 公仔第 1 輪（145 張：臉、上衣、下裝、鞋子、五官、膨脹臉頰、頭髮）→ 已收回、套進 `assets/`
 - [x] 手機確認第 1 輪 3D 公仔 → 人類看過、已 commit
 - [ ] 用 GPT 畫第 2 輪 58 張：照 `art-work/handoff/figure3d/GPT指令.md`／`JOBS.md`（身體 3 張先畫；奶油色 10 張直接覆蓋 `outputs/` 同名檔）→ `npm run art -- import --style figure3d` → 看預覽、在 App 試過 → `npm run art -- apply --style figure3d`
-- [ ] 有 Supabase 後：`npx supabase db push`（0003 brand 欄位）、`npx supabase secrets set GEMINI_API_KEY=… VISION_PROVIDER=gemini`、`npx supabase functions deploy analyze-meal`
+- [ ] 有 Supabase 後：`npx supabase db push`（0003 brand 欄位、0004 動態牆）、`npx supabase secrets set GEMINI_API_KEY=… VISION_PROVIDER=gemini`、`npx supabase functions deploy analyze-meal`
 - [ ] M0＋M1＋M2 手機驗收：照下方「M1 手機測試步驟」「M2 手機測試步驟」在 Android（Expo Go）跑一次；有 iPhone 的組員也跑一次（iPhone 要實走 200 步看進度），結果寫進「手機測試結果」
 - [ ] 有 Supabase 專案後：`npx supabase functions deploy game`（M2 的伺服器端還沒部署、沒實測）
 - [ ] 美術（M2）：台座 4 款、跟練動作卡 8 張（`assets/moves/move_*.png`，768×768）；一樣同名覆蓋占位圖
@@ -42,14 +42,15 @@
 | M1 開場＋角色 | 🟨 待手機驗收＋safety-review | | S01–S06 完成；web 預覽（手機尺寸）跑通 Demo 全流程；Supabase 模式未實測 |
 | M2 主頁＋任務＋步數 | 🟨 待手機驗收＋safety-review | | 介面 v2＋S07、S11、S12、跟練、計步、game 函式；Demo 驗收流程在 web 跑通；Edge Function 未部署 |
 | M3 拍照 AI＋紀錄 | 🟨 待手機驗收＋safety-review | | S08–S10、S15、analyze-meal、Demo 假 AI、AI 重畫腳本；Demo 流程在 web 跑通；角色改 3D 公仔換裝（App、占位圖、AI 重畫流程完成；GPT 第 1 輪 145 張已套用，第 2 輪 58 張待畫）；Edge Function 未部署 |
-| M4 社交 | 🟦 基本版進行中 | | T4.1 好友 ✅ |
+| M4 社交 | 🟦 基本版進行中 | | T4.1 好友 ✅、T4.2 分享＋動態牆 ✅ |
 | M5 動友＋雷達＋證明 | ⬜ | | |
 | M6 打磨＋Demo＋建置 | ⬜ | | |
 | M7 延伸 | ⬜ | | 期末後 |
 
 ## 完成紀錄（新的在上）
 <!-- 範例：- 2026-12-01 T0.1 建立專案（SDK 58、NativeTabs）commit abc1234 -->
-- 2026-11-29 T4.1 好友（S22 基本版）：`SocialRepo`（Supabase 接 send_friend_request／accept_friend_request／remove_friend／set_close_friend＋blocks 表；Demo 用本機好友關係）、只能用完整 ID 搜尋、想加你好友（接受／忽略）、已送出、好友列表（☆ 摯友、移除、封鎖，在 sheet 裡再確認一次）；好友 tab 右上加好友按鈕（有邀請時亮小圓點）；Demo 多了布丁（送邀請給你）與小凱（kai_walks，送出後 4 秒自動接受）；web 預覽走過搜尋→送出→自動接受
+- 2026-11-29 T4.2 分享＋動態牆：`0004_feed.sql`（只新增函式：`feed_page` 沿用貼文 RLS、一次帶回作者公開資料／徽章／反應數／我的反應／留言數；`private.post_badge` 依這餐的任務算還債中／還清了，發文者關 share_puff、非好友、封鎖一律 null，App 存的 repaying／repaid 不採信），RLS 測試加 12 個情境（共 80 個）；S09 分享卡（不分享／私人／摯友／好友＋選填說明，記住上次、第一次預設摯友；每餐最多一則，再分享＝改範圍，選不分享＝刪掉）；S16 動態牆（無限捲動 20 則一頁、下拉更新、空狀態引導加好友；卡片：3D 大頭、時間、照片、說明、徽章「圖示＋文字」，不顯示熱量與債）；Demo 8 則示範動態（咪咪關 share_puff → 沒徽章）；`timeAgo` 台北日曆；web 預覽走過 S09 分享 → 動態牆最上面出現「剛剛・好友」
+- 2026-11-29 T4.1 好友（S22 基本版）：`SocialRepo`（Supabase 接 send_friend_request／accept_friend_request／remove_friend／set_close_friend＋blocks 表；Demo 用本機好友關係）、只能用完整 ID 搜尋、想加你好友（接受／忽略）、已送出、好友列表（☆ 摯友、移除、封鎖，在 sheet 裡再確認一次）；好友 tab 右上加好友按鈕（有邀請時亮小圓點）；Demo 多了布丁（送邀請給你）與小凱（kai_walks，送出後 4 秒自動接受）；web 預覽走過搜尋→送出→自動接受 commit 4de48bb
 - 2026-11-29 T3.0 GPT 第 1 輪 3D 公仔美術 commit（`assets/avatar/` 183 檔：145 張重收、含褲襠細縫清理與閉眼借眉毛；人類手機看過）
 - 2026-11-29 T3.0 收回 GPT 第 1 輪 145 張（全部 OK：最低 IoU `hair_front_19` 0.718、五官最大偏移 13.4 px；183 檔都是 1024×1536 透明底、8 雙鞋底都在 y=1480）→ 套進 `assets/`（美術檔另外 commit）；去背 `keyOut` 加第三步（畫裡殘留的明顯螢幕色用旁邊顏色補）＋下裝／身體專用 `cleanSeams`（兩腿貼在一起的細縫：只抓比兩側都偏螢幕色的細線，c≈αF+βK 扣掉底色、保留陰影）→ 9 張下裝的褲襠殘色清掉；`eyes_closed` 收圖時借 `eyes_dot` 的眉毛（眨眼眉毛不再閃）；`body_*` 加進 AI 重畫（共 193 張，綠底、膚色照 face_1）；奶油色下裝／懶人鞋提示詞指定淡象牙白 `#F3EBDD`；export 改成 JOBS.md 只列還沒畫的、`--redo` 列回要重畫的（舊檔備份到 `outputs/_replaced/`），jobs.json 照樣列全部（`todo` 標記）；匯出第 2 輪 58 張；docs/04 §7、docs/06 更新 commit d4d0b6d
 - 2026-11-29 T3.0 AI 重畫流程改成 3D 公仔 v2（Gemini 照任務 B 寫、Claude 檢查）：catalog 從 avatarCatalog.json 產生 190 張工作（上衣／下裝／身上配件先畫一般體型再當設計參考）、畫風參考改成兩張拆件表＋102 張附對應拆件小圖、綠色部件指定洋紅底；去背 `keyOut`：原圖解析度處理、只對背景附近去背（綠葉、墨綠衣服不再變灰）、邊緣用最近的畫內顏色重估（去掉顆粒暗點）；健康蘋果占位圖外圈縮進畫布；docs/01 S05、docs/04 §1／§7、ROADMAP、docs/06 更新，概念圖存 `docs/art/concept_*.jpg`；匯出 `art-work/handoff/figure3d/`（190 張）；dry 驗證 190 張全過（最低 IoU 0.926、五官最大偏移 10.5 px）commit e09e717
@@ -146,10 +147,12 @@
 
 ## M4 手機測試步驟（基本版）
 1. S22 加好友：好友 tab 右上 👤＋ → 看到「我的 ID」；輸入 `kai_walks` 搜尋 → 加好友 →「已送出」→ 約 4 秒後關掉再打開，小凱變成好友；輸入 `kai` 找不到（只能完整 ID）；布丁的邀請按接受／忽略；好友列 ☆ 切換摯友；「⋯」→ 移除好友／封鎖 都會再確認一次；封鎖後搜尋不到對方
-- **Android 要看**：鍵盤的搜尋鍵能送出、返回鍵關掉 sheet；**iPhone 要看**：從下往上的 modal 能下滑關閉、字級放大時列不破版
+2. S09 → S16：拍一餐（或 Demo 樣本）→ S09 底部「分享到動態」預設摯友 → 改「好友」、寫一句話 →「看小精靈怎麼說」→ 好友 tab 最上面是你的貼文（剛剛・好友）；回 S09 改「不分享」再按一次 → 貼文消失；動態牆往下捲會載入、下拉會更新；小星星／阿誠的貼文有「🏃 還債中」，咪咪的沒有徽章；把小星星的 ☆ 取消 → 她的摯友貼文不見；封鎖某人 → 他的貼文都不見
+- **Android 要看**：鍵盤的搜尋鍵能送出、返回鍵關掉 sheet、動態牆下拉更新的轉圈；**iPhone 要看**：從下往上的 modal 能下滑關閉、字級放大時列不破版、照片圓角
 
 ## 已知問題
 - M4 基本版：S22 還沒有 QR Code（要新增套件，完整版再做）
+- Demo 的「摯友」貼文：Demo 沒有對方那一邊的設定，用「我也把他設成 ☆」代替（正式版照 RLS：對方把你設成摯友才看得到）
 - M3：分享到動態（S09 可見範圍）等 M4；web 預覽沒有相機（走無權限畫面）
 - 3D 公仔第 1 輪：身體（腿、脖子、短版上衣露的腰）、水果頭套、配件、台座、小精靈、蘋果還是平面占位圖（等第 2 輪）；奶油色下裝 9 張＋懶人鞋畫成膚色（第 2 輪重畫）；角色素材從 6.6 MB 變 23 MB（Expo Go 沒問題，M7 打包前另存壓縮版）；一般體型的綠色上衣比胖／圓體型深一點（S02 漸變時看得出來）；`mouth_o` 很小
 - M3：web 預覽的 Sheet 在隱藏視窗動畫會卡住（只影響預覽）

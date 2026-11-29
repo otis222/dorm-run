@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 
 import { Sprite } from '@/components/avatar';
 import { FoodPicker, MacroRings, localPhotoSource } from '@/components/meal';
+import { ShareCard } from '@/components/social/ShareCard';
 import {
   Button,
   Card,
@@ -29,8 +30,10 @@ import {
   useRecomputeMeal,
   useRetryAnalyze,
 } from '@/features/meals/hooks';
+import { useMealShare, useShareMeal } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { goBack } from '@/lib/nav';
+import { useShareSettings, type ShareChoice } from '@/stores/share';
 import { colors, minTouch, radius, space, stroke } from '@/theme/tokens';
 
 const SLOTS: readonly MealSlot[] = ['breakfast', 'lunch', 'snack', 'dinner', 'late_night'];
@@ -194,6 +197,29 @@ function Result({ meal, photo }: { meal: Meal; photo: PhotoSource | null }) {
   const [adding, setAdding] = useState(false);
   const busy = recompute.isPending || changeSlot.isPending;
 
+  // 分享：已分享過就顯示當時的範圍；沒有就用上次的選擇（第一次預設摯友）
+  const existing = useMealShare(meal.id).data ?? null;
+  const share = useShareMeal();
+  const { lastChoice, setLastChoice } = useShareSettings();
+  const [picked, setPicked] = useState<ShareChoice | null>(null);
+  const [captionEdit, setCaptionEdit] = useState<string | null>(null);
+  const choice: ShareChoice = picked ?? existing?.visibility ?? lastChoice;
+  const caption = captionEdit ?? existing?.caption ?? '';
+
+  async function toReaction() {
+    const visibility = choice === 'none' ? null : choice;
+    // 不分享且沒分享過 → 不建立動態
+    if (visibility !== null || existing) {
+      try {
+        await share.mutateAsync({ mealId: meal.id, visibility, caption: caption.trim() || null });
+      } catch {
+        return; // 錯誤訊息顯示在按鈕上方；可以改選「不分享」繼續
+      }
+    }
+    setLastChoice(choice);
+    router.push(`/meal/${meal.id}/reaction` as Href);
+  }
+
   const save = (items: MealItem[]) => recompute.mutate({ mealId: meal.id, items });
   const editingItem = editing === null ? undefined : meal.items[editing];
 
@@ -274,15 +300,19 @@ function Result({ meal, photo }: { meal: Meal; photo: PhotoSource | null }) {
         </Card>
       ) : null}
 
-      <Text variant="footnote" color="textMuted" align="center">
-        {t.meal.shareSoon}
-      </Text>
+      <ShareCard
+        choice={choice}
+        onChoice={setPicked}
+        caption={caption}
+        onCaption={setCaptionEdit}
+      />
+      {share.isError ? <Text color="primaryText">{t.share.failed}</Text> : null}
       <Button
         size="lg"
         icon="emoticon-happy-outline"
         label={t.meal.toReaction}
-        disabled={busy}
-        onPress={() => router.push(`/meal/${meal.id}/reaction` as Href)}
+        disabled={busy || share.isPending}
+        onPress={() => void toReaction()}
       />
 
       <ItemSheet

@@ -247,3 +247,47 @@ export type FriendRequestResult = 'pending' | 'accepted';
 
 /** 我跟某人的關係（搜尋結果顯示對應按鈕） */
 export type Relation = 'self' | 'friend' | 'sent' | 'received' | 'none';
+
+/** 動態的可見範圍：私人（只有自己）／摯友（我設成 ☆ 的人）／好友 */
+export type Visibility = 'private' | 'close_friends' | 'friends';
+
+export type PostKind = 'meal' | 'repay_proof' | 'duo_photo' | 'level_up' | 'meme_card';
+
+/**
+ * 徽章由伺服器依任務狀態算（0004 private.post_badge）：🏃 還債中／✅ 還清了。
+ * 發文者關掉「讓好友看見膨脹狀態」時，別人看到的一律是 null。
+ */
+export type PostBadge = 'repaying' | 'repaid' | 'level_up';
+
+/** 👍 讚、😂 笑、🔥 加油、👀 圍觀、🤨 質疑（對方吐槽強度 0 時不能按） */
+export type ReactionKind = 'like' | 'lol' | 'fire' | 'watching' | 'sus';
+
+export type PostMedia = {
+  bucket: 'meal-photos' | 'post-media';
+  /** Storage 路徑；Demo＝本機 uri 或 sample:<id> */
+  path: string;
+  type: 'image' | 'video';
+};
+
+export type Post = {
+  id: string;
+  author: PublicProfile;
+  kind: PostKind;
+  visibility: Visibility;
+  caption: string | null;
+  media: PostMedia | null;
+  mealId: string | null;
+  badge: PostBadge | null;
+  /** 各反應的人數 */
+  reactions: Partial<Record<ReactionKind, number>>;
+  /** 我按過的反應 */
+  myReactions: ReactionKind[];
+  commentCount: number;
+  createdAt: string;
+};
+
+/** S16 一頁動態；nextCursor＝下一頁從哪裡接（null＝沒有更多） */
+export type FeedPage = { posts: Post[]; nextCursor: string | null };
+
+/** S09：這餐分享成的動態（每餐最多一則） */
+export type MealShare = { postId: string; visibility: Visibility; caption: string | null };

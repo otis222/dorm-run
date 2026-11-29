@@ -5,7 +5,13 @@ import type { GameState, Profile, Session } from '@/domain/types';
 import type { Repos } from '../types';
 import { createDemoGame } from './game';
 import { createDemoMeals } from './meals';
-import { DEMO_EMAIL, DEMO_USER_ID, TAKEN_HANDLES, initialDemoSocial } from './seed';
+import {
+  DEMO_EMAIL,
+  DEMO_USER_ID,
+  TAKEN_HANDLES,
+  initialDemoPosts,
+  initialDemoSocial,
+} from './seed';
 import { createDemoSocial } from './social';
 import { loadDemoState, resetDemoState, updateDemoState } from './store';
 
@@ -65,6 +71,7 @@ export function createDemoRepos(): Repos {
           stepClaims: [],
           lastScheduleAt: null,
           social: initialDemoSocial(),
+          posts: initialDemoPosts(),
         }));
         return signInDemo(email);
       },

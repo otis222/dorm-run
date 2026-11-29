@@ -4,6 +4,7 @@
  * 國健署分級名稱（過輕、過重、肥胖…）只能出現在 S04 與 S21 的身體資料（只有本人看得到）。
  */
 import type { BmiCategory, GoalMode } from '@/domain/rules';
+import type { Ago } from '@/lib/time';
 
 const fmt1 = (n: number) => n.toFixed(1);
 const thousands = (n: number) => n.toLocaleString('en-US');
@@ -506,7 +507,6 @@ export const zhTW = {
     edited: '已修改',
     manualBadge: '手動輸入',
     slotTitle: '餐別',
-    shareSoon: '分享到動態：下一版開放',
     itemSheetTitle: '修改品項',
     itemName: '名稱',
     portion: '份量',
@@ -586,10 +586,56 @@ export const zhTW = {
     placeholder: '地圖雷達（M5 製作）',
   },
   social: {
-    placeholder: '動態牆、排行、動友（M4 製作）',
     segments: { feed: '動態', ranking: '排行', buddies: '動友' },
     segmentsLabel: '好友頁分類',
     addFriend: '加好友',
+    rankingSoon: '排行榜下一步就來',
+    buddiesSoon: '動友（揪團、公開活動）在 M5 製作',
+  },
+
+  // S09 分享到動態
+  share: {
+    title: '分享到動態',
+    label: '分享範圍',
+    choices: { none: '不分享', private: '私人', close_friends: '摯友', friends: '好友' },
+    explain: {
+      none: '不會出現在動態牆',
+      private: '只有你自己看得到，留個紀錄',
+      close_friends: '只有你設成 ☆ 摯友的人看得到',
+      friends: '所有好友都看得到',
+    },
+    captionLabel: '說點什麼（選填）',
+    captionHint: '只分享照片和這段話；熱量、還債點不會出現在動態',
+    failed: '分享沒成功，可以再試一次，或先選「不分享」繼續',
+  },
+
+  // S16 動態牆
+  feed: {
+    empty: '還沒有動態。加幾個朋友，互相圍觀吧！',
+    emptyHasFriends: '好友們還沒發動態，拍一餐分享看看？',
+    addFriends: '加好友',
+    loadingMore: '載入更多…',
+    end: '都看完了',
+    photo: (name: string) => `${name}的照片`,
+    badge: { repaying: '還債中', repaid: '還清了', level_up: '升級了' },
+    visibility: { private: '私人', close_friends: '摯友', friends: '好友' },
+    a11yPost: (name: string, when: string) => `${name}，${when}`,
+  },
+  time: {
+    ago: (a: Ago): string => {
+      switch (a.unit) {
+        case 'now':
+          return '剛剛';
+        case 'minutes':
+          return `${a.n} 分鐘前`;
+        case 'hours':
+          return `${a.n} 小時前`;
+        case 'yesterday':
+          return '昨天';
+        case 'date':
+          return `${a.month}/${a.day}`;
+      }
+    },
   },
 
   // S22 加好友
