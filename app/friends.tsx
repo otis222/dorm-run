@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
+import { FriendQr } from '@/components/social/FriendQr';
 import { PersonRow } from '@/components/social/PersonRow';
+import { QrScanner } from '@/components/social/QrScanner';
 import {
   Button,
   Card,
@@ -36,8 +38,8 @@ import { goBack } from '@/lib/nav';
 import { colors, radius, space, stroke } from '@/theme/tokens';
 
 /**
- * S22 加好友：我的 ID、用完整 ID 搜尋、想加你好友（接受／忽略）、已送出、
- * 好友列表（☆ 摯友、移除、封鎖）。QR Code 在完整版補上。
+ * S22 加好友：我的 QR Code 與 ID、掃描加好友、用完整 ID 搜尋、
+ * 想加你好友（接受／忽略）、已送出、好友列表（☆ 摯友、移除、封鎖）。
  */
 export default function FriendsScreen() {
   const me = useMyProfile().data;
@@ -52,6 +54,8 @@ export default function FriendsScreen() {
   const [query, setQuery] = useState('');
   const [searched, setSearched] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [selfError, setSelfError] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [menuFor, setMenuFor] = useState<Friend | null>(null);
 
   const found = find.data ?? null;
@@ -63,16 +67,36 @@ export default function FriendsScreen() {
       })
     : null;
 
-  function search() {
-    const handle = query.trim().toLowerCase();
+  function lookup(raw: string) {
+    const handle = raw.trim().toLowerCase();
     if (!handle) return;
     setNotice(null);
+    send.reset();
+    accept.reset();
+    if (me && handle === me.handle.toLowerCase()) {
+      setSearched('');
+      find.reset();
+      setSelfError(true);
+      return;
+    }
+    setSelfError(false);
     setSearched(handle);
     find.mutate(handle);
   }
 
+  function search() {
+    lookup(query);
+  }
+
+  function onQrScanned(handle: string) {
+    setScanning(false);
+    setQuery(handle);
+    lookup(handle);
+  }
+
   function add(person: PublicProfile) {
     setNotice(null);
+    setSelfError(false);
     send.mutate(person.handle, {
       onSuccess: (result) =>
         setNotice(
@@ -84,13 +108,20 @@ export default function FriendsScreen() {
   }
 
   function acceptFrom(person: PublicProfile) {
+    setSelfError(false);
     accept.mutate(person.id, {
       onSuccess: () => setNotice(t.friends.becameFriends(person.displayName)),
     });
   }
 
   const error = send.error ?? accept.error ?? find.error;
+  const errorMessage = selfError ? t.friends.errors.self : error ? socialErrorMessage(error) : null;
   const friendList = friends.data ?? [];
+  const hasActionableFound =
+    find.isSuccess &&
+    searched.length > 0 &&
+    found !== null &&
+    (relation === 'none' || relation === 'received');
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -102,16 +133,30 @@ export default function FriendsScreen() {
       </View>
 
       {me ? (
-        <Card tone="alt">
-          <Text variant="footnote" color="textMuted">
-            {t.friends.myId}
+        <Card tone="alt" style={styles.myCard}>
+          <Text variant="footnote" color="textMuted" align="center">
+            {t.friends.myQr}
           </Text>
-          <Text variant="title2" selectable>{`@${me.handle}`}</Text>
-          <Text variant="footnote" color="textMuted">
+          <FriendQr handle={me.handle} />
+          <Text variant="title2" align="center" selectable>{`@${me.handle}`}</Text>
+          <Text variant="footnote" color="textMuted" align="center">
             {t.friends.myIdHint}
           </Text>
         </Card>
       ) : null}
+
+      {Platform.OS === 'web' ? (
+        <Text variant="footnote" color="textMuted" align="center">
+          {t.friends.scanMobileOnly}
+        </Text>
+      ) : (
+        <Button
+          kind={hasActionableFound ? 'secondary' : 'primary'}
+          icon="qrcode-scan"
+          label={t.friends.scanButton}
+          onPress={() => setScanning(true)}
+        />
+      )}
 
       <View style={styles.searchRow}>
         <View style={styles.flex}>
@@ -119,7 +164,10 @@ export default function FriendsScreen() {
             label={t.friends.searchLabel}
             hint={t.friends.searchHint}
             value={query}
-            onChangeText={setQuery}
+            onChangeText={(value) => {
+              setQuery(value);
+              if (selfError) setSelfError(false);
+            }}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
@@ -137,39 +185,43 @@ export default function FriendsScreen() {
 
       {find.isSuccess && searched ? (
         found && relation ? (
-          <Card>
-            <PersonRow person={found} />
-            {relation === 'none' ? (
-              <Button
-                icon="account-plus-outline"
-                label={t.friends.add}
-                disabled={send.isPending}
-                onPress={() => add(found)}
-              />
-            ) : relation === 'received' ? (
-              <Button
-                icon="check"
-                label={t.friends.accept}
-                disabled={accept.isPending}
-                onPress={() => acceptFrom(found)}
-              />
-            ) : (
-              <Pill
-                label={relation === 'friend' ? t.friends.isFriend : t.friends.isSent}
-                tone={relation === 'friend' ? 'mint' : 'sky'}
-                icon={relation === 'friend' ? 'account-check-outline' : 'send-outline'}
-              />
-            )}
-          </Card>
+          relation === 'self' ? (
+            <Text color="textMuted">{t.friends.errors.self}</Text>
+          ) : (
+            <Card>
+              <PersonRow person={found} />
+              {relation === 'none' ? (
+                <Button
+                  icon="account-plus-outline"
+                  label={t.friends.add}
+                  disabled={send.isPending}
+                  onPress={() => add(found)}
+                />
+              ) : relation === 'received' ? (
+                <Button
+                  icon="check"
+                  label={t.friends.accept}
+                  disabled={accept.isPending}
+                  onPress={() => acceptFrom(found)}
+                />
+              ) : (
+                <Pill
+                  label={relation === 'friend' ? t.friends.isFriend : t.friends.isSent}
+                  tone={relation === 'friend' ? 'mint' : 'sky'}
+                  icon={relation === 'friend' ? 'account-check-outline' : 'send-outline'}
+                />
+              )}
+            </Card>
+          )
         ) : (
           <Text color="textMuted">{t.friends.notFound}</Text>
         )
       ) : null}
 
-      {notice || error ? (
+      {notice || errorMessage ? (
         <View style={[styles.note, notice ? styles.noteOk : null]} accessibilityLiveRegion="polite">
           <Icon name={notice ? 'party-popper' : 'emoticon-confused-outline'} size={22} />
-          <Text style={styles.flex}>{notice ?? socialErrorMessage(error)}</Text>
+          <Text style={styles.flex}>{notice ?? errorMessage}</Text>
         </View>
       ) : null}
 
@@ -245,6 +297,9 @@ export default function FriendsScreen() {
       </Card>
 
       <FriendMenu friend={menuFor} onClose={() => setMenuFor(null)} />
+      {Platform.OS !== 'web' ? (
+        <QrScanner visible={scanning} onClose={() => setScanning(false)} onScanned={onQrScanned} />
+      ) : null}
     </Screen>
   );
 }
@@ -305,6 +360,7 @@ function FriendMenu({ friend, onClose }: { friend: Friend | null; onClose: () =>
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  myCard: { alignItems: 'center', gap: space.md },
   searchRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.sm },
   listItem: { gap: space.sm },
   note: {
