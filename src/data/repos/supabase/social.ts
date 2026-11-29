@@ -164,22 +164,27 @@ function rethrow(error: { message: string }): never {
   throw socialErrorFromMessage(error.message) ?? error;
 }
 
+/** 一次查多個人的公開資料（雷達、動友也用） */
+export async function publicProfilesByIds(
+  db: () => SupabaseClient,
+  ids: string[],
+): Promise<Map<string, PublicProfile>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const { data, error } = await db()
+    .from('profiles')
+    .select(PUBLIC_COLUMNS)
+    .in('id', unique)
+    .returns<PublicRow[]>();
+  if (error) throw error;
+  return new Map((data ?? []).map((r) => [r.id, toPublic(r)]));
+}
+
 export function createSupabaseSocial(
   db: () => SupabaseClient,
   userId: () => Promise<string>,
 ): SocialRepo {
-  /** 一次查多個人的公開資料 */
-  async function profilesByIds(ids: string[]): Promise<Map<string, PublicProfile>> {
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) return new Map();
-    const { data, error } = await db()
-      .from('profiles')
-      .select(PUBLIC_COLUMNS)
-      .in('id', unique)
-      .returns<PublicRow[]>();
-    if (error) throw error;
-    return new Map((data ?? []).map((r) => [r.id, toPublic(r)]));
-  }
+  const profilesByIds = (ids: string[]) => publicProfilesByIds(db, ids);
 
   async function mealShareOf(mealId: string): Promise<MealShare | null> {
     const me = await userId();

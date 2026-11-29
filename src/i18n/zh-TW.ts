@@ -4,6 +4,7 @@
  * 國健署分級名稱（過輕、過重、肥胖…）只能出現在 S04 與 S21 的身體資料（只有本人看得到）。
  */
 import type { BmiCategory, GoalMode } from '@/domain/rules';
+import type { PresenceStatus } from '@/domain/types';
 import type { Ago } from '@/lib/time';
 
 const fmt1 = (n: number) => n.toFixed(1);
@@ -517,8 +518,43 @@ export const zhTW = {
     a11yMeal: (slot: string, time: string, detail: string) =>
       `${slot} ${time}，${detail}，點兩下查看`,
   },
+  // S20 雷達
   radar: {
-    placeholder: '地圖雷達（M5 製作）',
+    title: '雷達',
+    shareLabel: '分享我的位置（60 分鐘）',
+    shareDesc: '只有好友看得到・模糊到約 300 公尺・60 分鐘後自動關閉',
+    sharingLeft: (min: number) => `分享中・還剩 ${min} 分鐘`,
+    notSharing: '沒有分享：好友看不到你在哪裡',
+    statusLabel: '我現在',
+    status: { idle: '開著雷達', want_move: '想動', moving: '運動中' } as Record<
+      PresenceStatus,
+      string
+    >,
+    friendsOnRadar: (n: number) => (n === 0 ? '還沒有好友在雷達上' : `${n} 位好友在雷達上`),
+    empty: '現在沒有好友在分享位置，找朋友一起打開雷達吧',
+    permissionTitle: '雷達要知道你大概在哪裡',
+    permissionBody: '只在打開雷達時使用、不會在背景定位；分享時會先模糊到約 300 公尺。',
+    permissionAllow: '開啟定位',
+    permissionLater: '先看看好友',
+    permissionDenied: '沒有定位權限也能看好友，但不能分享自己的位置',
+    permissionSettings: '到設定開啟定位',
+    locating: '正在找你的位置…',
+    shareFailed: '分享沒有成功，等一下再試一次',
+    ring: (m: number) => (m >= 1000 ? `${m / 1000} 公里` : `${m} 公尺`),
+    level: (n: number) => `Lv.${n}`,
+    steps: (k: number) => (k <= 0 ? '今天不到 1 千步' : `今天約 ${k} 千步`),
+    distance: (m: number) =>
+      m < 300
+        ? '就在附近（300 公尺內）'
+        : m < 1000
+          ? `距離約 ${Math.round(m / 100) * 100} 公尺`
+          : `距離約 ${(m / 1000).toFixed(1)} 公里`,
+    updated: (ago: string) => `${ago}更新`,
+    invite: '揪他一起動',
+    noDebt: '你現在沒有要還的債；有債的時候可以從這裡揪他一起還',
+    a11yFriend: (name: string, status: string) => `${name}，${status}，點兩下看詳情`,
+    a11yMe: '我的位置',
+    a11yStrip: '雷達上的好友',
   },
   social: {
     segments: { feed: '動態', ranking: '排行', buddies: '動友' },

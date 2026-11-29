@@ -332,6 +332,36 @@ check('r1: C unfriends B (without block)', r.ok, r.err);
 r = await as(B, `select id from public.my_invites() where from_id = '${C}'`);
 check('r1: unfriended C invite hidden from my_invites', r.ok && r.rows.length === 0, JSON.stringify(r));
 
+// 15c radar（0008）：今日步數、不能寫大卡、關分享立即消失、過期與陌生人看不到
+r = await as(C, `select public.send_friend_request('bob_h') as s`);
+check('radar: C -> B request', r.ok, r.err);
+r = await as(B, `select public.accept_friend_request('${C}')`);
+check('radar: B accepts C', r.ok, r.err);
+r = await as(B, `insert into public.presence (user_id, lat, lng, status, today_steps, expires_at) values ('${B}', 25.0601, 121.5302, 'want_move', 6400, now() + interval '30 minutes') on conflict (user_id) do update set user_id = excluded.user_id, lat = excluded.lat, lng = excluded.lng, status = excluded.status, today_steps = excluded.today_steps, expires_at = excluded.expires_at returning lat, lng, today_steps`);
+check('radar: upsert with today_steps (fuzzed)', r.ok && Number(r.rows[0]?.lat) === 25.059 && Number(r.rows[0]?.lng) === 121.53 && r.rows[0]?.today_steps === 6400, JSON.stringify(r));
+r = await as(C, `select status, today_steps from public.presence where user_id = '${B}'`);
+check('radar: friend reads status and steps', r.ok && r.rows.length === 1 && r.rows[0].status === 'want_move' && r.rows[0].today_steps === 6400, JSON.stringify(r));
+r = await as(B, `update public.presence set today_active_kcal = 300 where user_id = '${B}'`);
+check('radar: client cannot write today_active_kcal (update)', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+r = await as(B, `delete from public.presence where user_id = '${B}'`);
+check('radar: owner can stop sharing', r.ok, r.err);
+r = await as(B, `insert into public.presence (user_id, lat, lng, today_active_kcal, expires_at) values ('${B}', 25.06, 121.53, 300, now() + interval '30 minutes')`);
+check('radar: client cannot write today_active_kcal (insert)', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+r = await as(C, `select user_id from public.presence where user_id = '${B}'`);
+check('radar: stopped sharing disappears for friends', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `insert into public.presence (user_id, lat, lng, today_steps, expires_at) values ('${B}', 25.06, 121.53, -1, now() + interval '30 minutes')`);
+check('radar: negative steps rejected', !r.ok, JSON.stringify(r));
+r = await as(B, `insert into public.presence (user_id, lat, lng, expires_at) values ('${B}', 25.06, 121.53, now() - interval '1 minute')`);
+check('radar: expired row can be written by owner', r.ok, r.err);
+r = await as(C, `select user_id from public.presence where user_id = '${B}'`);
+check('radar: expired presence hidden from friends', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `update public.presence set expires_at = now() + interval '30 minutes' where user_id = '${B}'`);
+check('radar: owner extends sharing', r.ok, r.err);
+r = await as(A, `select user_id from public.presence where user_id = '${B}'`);
+check('radar: blocked non-friend sees nothing', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `update public.presence set user_id = '${C}' where user_id = '${B}'`);
+check('radar: cannot move presence to another user', !r.ok, JSON.stringify(r));
+
 // 16 anon has nothing
 await db.exec('begin');
 let anonErr = null;

@@ -56,7 +56,7 @@ Supabase
 |---|---|---|
 | 相機、相簿、5 秒影片、QR 掃描 | ✅ expo-camera、expo-image-picker | ✅ |
 | 圖片壓縮、影片播放 | ✅ expo-image-manipulator、expo-video | ✅ |
-| 地圖、前景定位 | ✅ react-native-maps、expo-location | ✅（Android 正式版需自己的 Google Maps API key） |
+| 地圖、前景定位 | ✅ react-native-maps、expo-location | ✅（Android 正式版需自己的 Google Maps API key；沒有就改顯示自己畫的雷達） |
 | 步數：iOS 區間查詢 | ✅ Pedometer（CoreMotion） | ✅ ＋ HealthKit |
 | 步數：Android 區間查詢 | ❌ 只能前景即時計步 | ✅ Health Connect |
 | 本機通知 | ✅ expo-notifications | ✅ |
@@ -323,8 +323,11 @@ interface ActivityProvider {
 
 ## 14. 位置與地圖
 
-- expo-location 前景權限、Balanced 精度；只在雷達頁開著且分享開啟時，每 5 分鐘或移動 > 200 m 上傳一次 presence（expires_at＝現在 + 60 分鐘）。
-- DB trigger 會把座標四捨五入到 0.003°（約 300 m）並把期限壓到 ≤ 2 小時；關閉分享＝刪除 presence。
+- expo-location 前景權限、Balanced 精度；只在雷達頁開著時追蹤位置，分享中移動 > 200 m 才重新上傳 presence。
+- 分享一次 60 分鐘：打開開關時 `expires_at`＝現在 + 60 分鐘，之後更新位置／狀態都帶同一個 `expires_at`（`sessionExpiresAt`），不會延長。
+- 精確位置不離開手機：上傳前先在 App 模糊到 0.003°（`src/domain/presence.ts` 的 `fuzz`）；DB trigger 再四捨五入一次並把期限壓到 ≤ 60 分鐘（0006）；關閉分享＝刪除 presence。
+- 小卡只放步數（`today_steps`，0008）；`today_active_kcal` 停用：App 只拿得到 presence 的部分欄位寫入權限（0008 用 column grant 限縮）。
+- 地圖：`src/components/radar/RadarMap.native.tsx`。iOS（Apple 地圖）與 Expo Go 一律用地圖；自己打包的 Android 只有在 app config 的 `react-native-maps` plugin 填了 `androidGoogleMapsApiKey` 才用地圖，否則（以及 web）用 `RadarScope` 自己畫的雷達。
 - Marker 用小尺寸頭像圖（`AvatarHead`），載入後 `tracksViewChanges={false}` 以免耗電。
 - 陌生人活動只顯示「地點名稱＋活動座標」，與個人位置無關。
 

@@ -288,6 +288,45 @@ export const DEMO_BOARD_SCORES: Record<
 };
 
 /** 一開始的好友關係：3 位好友（小星星是摯友）、布丁送來一個邀請 */
+/**
+ * 示範好友在雷達上的位置（模擬另一支手機）：相對我分享的位置（沒分享時是大同大學）的偏移（度）。
+ * 咪咪、布丁沒有分享；小凱要先變成好友才看得到。
+ */
+export const DEMO_PRESENCE: readonly {
+  userId: string;
+  dLat: number;
+  dLng: number;
+  status: 'idle' | 'want_move' | 'moving';
+  todaySteps: number;
+  /** 幾分鐘前更新 */
+  agoMin: number;
+}[] = [
+  {
+    userId: DEMO_FRIENDS[0]?.id ?? 'f0',
+    dLat: 0.004,
+    dLng: -0.003,
+    status: 'want_move',
+    todaySteps: 6_400,
+    agoMin: 3,
+  },
+  {
+    userId: DEMO_FRIENDS[1]?.id ?? 'f1',
+    dLat: -0.006,
+    dLng: 0.005,
+    status: 'moving',
+    todaySteps: 9_100,
+    agoMin: 8,
+  },
+  {
+    userId: DEMO_OTHERS[1]?.id ?? 'o1',
+    dLat: 0.012,
+    dLng: 0.009,
+    status: 'idle',
+    todaySteps: 3_200,
+    agoMin: 15,
+  },
+];
+
 export const initialDemoSocial = () => ({
   friends: DEMO_FRIENDS.map((f, i) => ({ userId: f.id, isClose: i === 0, since: created })),
   requestsIn: [{ userId: DEMO_OTHERS[0]?.id ?? '', createdAt: '2026-11-28T12:00:00.000Z' }],

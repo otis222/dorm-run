@@ -15,6 +15,7 @@ import {
   initialDemoReactions,
   initialDemoSocial,
 } from './seed';
+import { createDemoPresence } from './presence';
 import { createDemoSocial } from './social';
 import { loadDemoState, resetDemoState, updateDemoState } from './store';
 
@@ -80,6 +81,7 @@ export function createDemoRepos(): Repos {
           responded: [],
           invites: [],
           duos: [],
+          presence: null,
         }));
         return signInDemo(email);
       },
@@ -170,6 +172,7 @@ export function createDemoRepos(): Repos {
     activity: demoGame.activity,
     meals: createDemoMeals(),
     social: createDemoSocial(),
+    presence: createDemoPresence(),
 
     dev: {
       ...demoGame.dev,

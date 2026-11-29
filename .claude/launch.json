@@ -9,6 +9,15 @@
         "process.env.EXPO_PUBLIC_DEMO_MODE='1';require('child_process').spawn('npx expo start --web --port 8081',{stdio:'inherit',shell:true})"
       ],
       "port": 8081
+    },
+    {
+      "name": "web-demo-8082",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.EXPO_PUBLIC_DEMO_MODE='1';require('child_process').spawn('npx expo start --web --port 8082',{stdio:'inherit',shell:true})"
+      ],
+      "port": 8082
     }
   ]
 }

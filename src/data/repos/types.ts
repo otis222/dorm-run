@@ -3,7 +3,7 @@
  * Supabase 與 Demo 兩套實作必須符合同一介面（docs/02 §6）。
  *
  * M0：auth／profile／body／game；M2：game（任務）＋activity；
- * M3：meals；M4：social；events、presence 在 M5 加入。
+ * M3：meals；M4：social；M5：presence（雷達）、events（動友）。
  */
 import type {
   ActivityDay,
@@ -16,6 +16,7 @@ import type {
   FeedPage,
   Friend,
   FriendRequest,
+  FriendPresence,
   FriendRequestResult,
   GameState,
   InboxActivity,
@@ -27,6 +28,8 @@ import type {
   MoveInvite,
   NewMeal,
   PhotoSource,
+  Presence,
+  PresenceStatus,
   Post,
   PostComment,
   Profile,
@@ -190,6 +193,30 @@ export interface SocialRepo {
 }
 
 /** 只有 Demo 模式有：重置假資料、製造債、補跑排程 */
+/**
+ * S20 雷達：分享我的模糊位置 60 分鐘、看好友的模糊位置（docs/02 §14）。
+ * 座標上傳前就模糊到約 300 m（DB trigger 再強制一次）；關掉分享＝刪除。
+ */
+export interface PresenceRepo {
+  /** 我正在分享的位置（沒分享或已過期 → null） */
+  getMine(): Promise<Presence | null>;
+  /**
+   * 開始或更新分享。沒給 expiresAt＝開新的一次（60 分鐘）；
+   * 更新位置／狀態時帶目前的 expiresAt，到期時間不會延長。
+   */
+  share(input: {
+    lat: number;
+    lng: number;
+    status: PresenceStatus;
+    todaySteps: number | null;
+    expiresAt?: string;
+  }): Promise<Presence>;
+  /** 關掉分享：立即刪除 */
+  stop(): Promise<void>;
+  /** 好友正在分享的模糊位置（陌生人、封鎖、過期的都不會出現） */
+  listFriends(): Promise<FriendPresence[]>;
+}
+
 export interface DevRepo {
   reset(): Promise<void>;
   /** 「製造 4 點債」：跑驗收流程用（Demo 沒有拍照 AI 前的替代） */
@@ -209,5 +236,6 @@ export interface Repos {
   activity: ActivityRepo;
   meals: MealRepo;
   social: SocialRepo;
+  presence: PresenceRepo;
   dev?: DevRepo;
 }

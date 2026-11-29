@@ -63,7 +63,8 @@ const KIND_BG: Record<TaskKind, string> = {
  * 期限 3／6／12（預設）／24h；「先不要」提示每日減半。沙漏輕晃，不閃爍、不用紅色。
  */
 export default function RepayScreen() {
-  const { mealId } = useLocalSearchParams<{ mealId?: string }>();
+  const { mealId, partnerId } = useLocalSearchParams<{ mealId?: string; partnerId?: string }>();
+  const friends = useFriends();
   const game = useGameState();
   const todayTasks = useTodayTasks();
   const now = useNow(60_000);
@@ -82,8 +83,11 @@ export default function RepayScreen() {
   const [hours, setHours] = useState<DeadlineHours>(DEFAULT_DEADLINE_HOURS);
   const [showMore, setShowMore] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
-  // 揪朋友一起（只配 1 位）：邀請綁在走路／跟練／樓梯其中一個
-  const [partner, setPartner] = useState<Friend | null>(null);
+  // 揪朋友一起（只配 1 位）：邀請綁在走路／跟練／樓梯其中一個；
+  // 從雷達「揪他一起動」進來（partnerId）會先選好那位好友，還是可以換人或取消
+  const [picked, setPicked] = useState<Friend | null | undefined>(undefined);
+  const preset = partnerId ? (friends.data?.find((f) => f.id === partnerId) ?? null) : null;
+  const partner = picked === undefined ? preset : picked;
   const [picking, setPicking] = useState(false);
   const duoKind = duoTaskKind(validSelected);
 
@@ -200,13 +204,13 @@ export default function RepayScreen() {
             : null
         }
         onPick={() => setPicking(true)}
-        onClear={() => setPartner(null)}
+        onClear={() => setPicked(null)}
       />
       <FriendSheet
         visible={picking}
         onClose={() => setPicking(false)}
         onPick={(f) => {
-          setPartner(f);
+          setPicked(f);
           setPicking(false);
         }}
       />

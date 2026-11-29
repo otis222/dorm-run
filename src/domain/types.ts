@@ -307,7 +307,7 @@ export type BoardEntry = {
   displayName: string;
   avatar: AvatarConfig | null;
   level: number;
-  /** repay＝點數、steps＝步數、puff＝膨脹度 × 100＋債（畫面只顯示膨脹度） */
+  /** repay＝點數、steps＝步數、puff＝膨脹度 × 100（不含債的點數；畫面只顯示膨脹度） */
   score: number;
   rank: number;
 };
@@ -321,3 +321,22 @@ export type PostComment = {
   sticker: string | null;
   createdAt: string;
 };
+
+/** S20 雷達：分享位置時的狀態（想動／運動中；idle＝只是開著分享） */
+export type PresenceStatus = 'idle' | 'want_move' | 'moving';
+
+/**
+ * 分享中的位置（已模糊到約 300 m；60 分鐘後自動失效）。
+ * 只放步數不放大卡：大卡＝步數 × 體重，好友比對排行的步數就能反推體重。
+ */
+export type Presence = {
+  lat: number;
+  lng: number;
+  status: PresenceStatus;
+  todaySteps: number | null;
+  updatedAt: string;
+  expiresAt: string;
+};
+
+/** 雷達上的好友（一律用公開資料；頭像畫一般體型） */
+export type FriendPresence = Presence & { person: PublicProfile };

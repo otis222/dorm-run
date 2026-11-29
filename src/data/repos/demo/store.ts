@@ -5,6 +5,7 @@ import type {
   BodyProfile,
   GameState,
   Meal,
+  Presence,
   Profile,
   Session,
   Task,
@@ -71,6 +72,8 @@ export type DemoState = {
   invites: DemoInvite[];
   /** M4：雙人任務（我的那一份 ↔ 夥伴）；夥伴那一份 Demo 不存，只記他什麼時候完成 */
   duos: DemoDuo[];
+  /** M5：我正在分享的位置（已模糊；過期就當作沒有） */
+  presence: Presence | null;
 };
 
 export type DemoInvite = {
@@ -123,6 +126,7 @@ export const emptyDemoState = (): DemoState => ({
   responded: [],
   invites: [],
   duos: [],
+  presence: null,
 });
 
 let state: DemoState | null = null;
