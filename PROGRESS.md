@@ -5,10 +5,10 @@
 ## 現況
 - 目前里程碑：**M3（程式完成，等手機驗收＋/safety-review）**；M0–M2 也還沒手機驗收、M1–M3 都還沒跑 safety-review
 - 視覺：**v2「貼紙＋立體按鈕」**（jf open 粉圓字體、深棕描邊、底部色帶；占位素材改用 SVG 重畫）
-- 角色：**3D 公仔換裝**（2026-11-28 人類定案：全照 3D 概念圖，3.5 頭身；上衣、下裝、鞋子分開搭配＋水果頭套＋配件）。App、占位圖、AI 重畫流程、文件都改好了（圖層名稱照 `src/domain/avatarCatalog.json`）；GPT 第 1 輪 145 張已收回並套進 `assets/`（**還沒 commit，等手機確認**）；第 2 輪 58 張（身體 3、奶油色重畫 10、頭套／配件／台座／小精靈／蘋果 45）在 `art-work/handoff/figure3d/JOBS.md`
+- 角色：**3D 公仔換裝**（2026-11-28 人類定案：全照 3D 概念圖，3.5 頭身；上衣、下裝、鞋子分開搭配＋水果頭套＋配件）。App、占位圖、AI 重畫流程、文件都改好了（圖層名稱照 `src/domain/avatarCatalog.json`）；GPT 第 1 輪 145 張已收回、套進 `assets/` 並 commit（人類手機看過）；第 2 輪 58 張（身體 3、奶油色重畫 10、頭套／配件／台座／小精靈／蘋果 45）在 `art-work/handoff/figure3d/JOBS.md`
 - Expo SDK：**58**（expo 58.0.26、React Native 0.88.1、expo-router 58）。技術負責人用 Android；iPhone 組員需確認 App Store 的 Expo Go 已是 SDK 58
 - Demo 模式：可用（開場 S01–S06 → 主頁 → 拍照占位的「假裝吃了雞排」或「我的 → 製造 4 點債」→ S11 選任務 → S12 走路／跟練／樓梯／飲食替代 → 完成消風＋EXP；可倒數加速、＋1,000 步）
-- 最後更新：2026-11-29（M3 T3.0：收回 GPT 145 張、去背清細縫、閉眼借眉毛、身體加進 AI 重畫、第 2 輪 58 張工作包）
+- 最後更新：2026-11-29（M3 T3.0：GPT 第 1 輪 3D 公仔美術 commit；第 2 輪 58 張待畫）
 
 ## 待人類決定
 - [ ] App 正式名稱與 Logo（暫名「圍觀跑操場」）
@@ -21,7 +21,7 @@
 - [ ] 執行 `/safety-review`（M1、M2、M3 都還沒跑：體重、BMI、目標、債、任務、通知文案、AI 提示詞與餐點建議）
 - [x] 角色方向：試過 B 手遊立繪、storybook 繪本風後，改成 **3D 公仔換裝**（人類給的兩張拆件表：`art-work/handoff/figure3d/concept_*.jpg`）
 - [x] 用 GPT 畫 3D 公仔第 1 輪（145 張：臉、上衣、下裝、鞋子、五官、膨脹臉頰、頭髮）→ 已收回、套進 `assets/`
-- [ ] 手機確認第 1 輪 3D 公仔（`assets/` 已套用、還沒 commit）：照下方「M3 手機測試步驟」第 9 點 → 沒問題就跟 Claude 說 commit；不要的話 `git checkout assets/` 還原
+- [x] 手機確認第 1 輪 3D 公仔 → 人類看過、已 commit
 - [ ] 用 GPT 畫第 2 輪 58 張：照 `art-work/handoff/figure3d/GPT指令.md`／`JOBS.md`（身體 3 張先畫；奶油色 10 張直接覆蓋 `outputs/` 同名檔）→ `npm run art -- import --style figure3d` → 看預覽、在 App 試過 → `npm run art -- apply --style figure3d`
 - [ ] 有 Supabase 後：`npx supabase db push`（0003 brand 欄位）、`npx supabase secrets set GEMINI_API_KEY=… VISION_PROVIDER=gemini`、`npx supabase functions deploy analyze-meal`
 - [ ] M0＋M1＋M2 手機驗收：照下方「M1 手機測試步驟」「M2 手機測試步驟」在 Android（Expo Go）跑一次；有 iPhone 的組員也跑一次（iPhone 要實走 200 步看進度），結果寫進「手機測試結果」
@@ -41,7 +41,7 @@
 | M0 骨架 | 🟨 待手機驗收 | | 程式與自動測試完成；web 預覽與 Android bundle 已驗證 |
 | M1 開場＋角色 | 🟨 待手機驗收＋safety-review | | S01–S06 完成；web 預覽（手機尺寸）跑通 Demo 全流程；Supabase 模式未實測 |
 | M2 主頁＋任務＋步數 | 🟨 待手機驗收＋safety-review | | 介面 v2＋S07、S11、S12、跟練、計步、game 函式；Demo 驗收流程在 web 跑通；Edge Function 未部署 |
-| M3 拍照 AI＋紀錄 | 🟨 待手機驗收＋safety-review | | S08–S10、S15、analyze-meal、Demo 假 AI、AI 重畫腳本；Demo 流程在 web 跑通；角色改 3D 公仔換裝（App、占位圖、AI 重畫流程完成，190 張工作包待畫）；Edge Function 未部署 |
+| M3 拍照 AI＋紀錄 | 🟨 待手機驗收＋safety-review | | S08–S10、S15、analyze-meal、Demo 假 AI、AI 重畫腳本；Demo 流程在 web 跑通；角色改 3D 公仔換裝（App、占位圖、AI 重畫流程完成；GPT 第 1 輪 145 張已套用，第 2 輪 58 張待畫）；Edge Function 未部署 |
 | M4 社交 | ⬜ | | |
 | M5 動友＋雷達＋證明 | ⬜ | | |
 | M6 打磨＋Demo＋建置 | ⬜ | | |
@@ -49,8 +49,9 @@
 
 ## 完成紀錄（新的在上）
 <!-- 範例：- 2026-12-01 T0.1 建立專案（SDK 58、NativeTabs）commit abc1234 -->
-- 2026-11-29 T3.0 收回 GPT 第 1 輪 145 張（全部 OK：最低 IoU `hair_front_19` 0.718、五官最大偏移 13.4 px；183 檔都是 1024×1536 透明底、8 雙鞋底都在 y=1480）→ 套進 `assets/`（還沒 commit，等手機確認）；去背 `keyOut` 加第三步（畫裡殘留的明顯螢幕色用旁邊顏色補）＋下裝／身體專用 `cleanSeams`（兩腿貼在一起的細縫：只抓比兩側都偏螢幕色的細線，c≈αF+βK 扣掉底色、保留陰影）→ 9 張下裝的褲襠殘色清掉；`eyes_closed` 收圖時借 `eyes_dot` 的眉毛（眨眼眉毛不再閃）；`body_*` 加進 AI 重畫（共 193 張，綠底、膚色照 face_1）；奶油色下裝／懶人鞋提示詞指定淡象牙白 `#F3EBDD`；export 改成 JOBS.md 只列還沒畫的、`--redo` 列回要重畫的（舊檔備份到 `outputs/_replaced/`），jobs.json 照樣列全部（`todo` 標記）；匯出第 2 輪 58 張；docs/04 §7、docs/06 更新
-- 2026-11-29 T3.0 AI 重畫流程改成 3D 公仔 v2（Gemini 照任務 B 寫、Claude 檢查）：catalog 從 avatarCatalog.json 產生 190 張工作（上衣／下裝／身上配件先畫一般體型再當設計參考）、畫風參考改成兩張拆件表＋102 張附對應拆件小圖、綠色部件指定洋紅底；去背 `keyOut`：原圖解析度處理、只對背景附近去背（綠葉、墨綠衣服不再變灰）、邊緣用最近的畫內顏色重估（去掉顆粒暗點）；健康蘋果占位圖外圈縮進畫布；docs/01 S05、docs/04 §1／§7、ROADMAP、docs/06 更新，概念圖存 `docs/art/concept_*.jpg`；匯出 `art-work/handoff/figure3d/`（190 張）；dry 驗證 190 張全過（最低 IoU 0.926、五官最大偏移 10.5 px）
+- 2026-11-29 T3.0 GPT 第 1 輪 3D 公仔美術 commit（`assets/avatar/` 183 檔：145 張重收、含褲襠細縫清理與閉眼借眉毛；人類手機看過）
+- 2026-11-29 T3.0 收回 GPT 第 1 輪 145 張（全部 OK：最低 IoU `hair_front_19` 0.718、五官最大偏移 13.4 px；183 檔都是 1024×1536 透明底、8 雙鞋底都在 y=1480）→ 套進 `assets/`（美術檔另外 commit）；去背 `keyOut` 加第三步（畫裡殘留的明顯螢幕色用旁邊顏色補）＋下裝／身體專用 `cleanSeams`（兩腿貼在一起的細縫：只抓比兩側都偏螢幕色的細線，c≈αF+βK 扣掉底色、保留陰影）→ 9 張下裝的褲襠殘色清掉；`eyes_closed` 收圖時借 `eyes_dot` 的眉毛（眨眼眉毛不再閃）；`body_*` 加進 AI 重畫（共 193 張，綠底、膚色照 face_1）；奶油色下裝／懶人鞋提示詞指定淡象牙白 `#F3EBDD`；export 改成 JOBS.md 只列還沒畫的、`--redo` 列回要重畫的（舊檔備份到 `outputs/_replaced/`），jobs.json 照樣列全部（`todo` 標記）；匯出第 2 輪 58 張；docs/04 §7、docs/06 更新 commit d4d0b6d
+- 2026-11-29 T3.0 AI 重畫流程改成 3D 公仔 v2（Gemini 照任務 B 寫、Claude 檢查）：catalog 從 avatarCatalog.json 產生 190 張工作（上衣／下裝／身上配件先畫一般體型再當設計參考）、畫風參考改成兩張拆件表＋102 張附對應拆件小圖、綠色部件指定洋紅底；去背 `keyOut`：原圖解析度處理、只對背景附近去背（綠葉、墨綠衣服不再變灰）、邊緣用最近的畫內顏色重估（去掉顆粒暗點）；健康蘋果占位圖外圈縮進畫布；docs/01 S05、docs/04 §1／§7、ROADMAP、docs/06 更新，概念圖存 `docs/art/concept_*.jpg`；匯出 `art-work/handoff/figure3d/`（190 張）；dry 驗證 190 張全過（最低 IoU 0.926、五官最大偏移 10.5 px）commit e09e717
 - 2026-11-28 T3.0 刪掉 35 張不再使用的舊占位圖（outfit_*、acc_*、brows_*、blush、eyes_1–4、mouth_1–4，人類同意）與 manifest 紀錄 commit 2d6c428
 - 2026-11-28 T3.0 角色改成 3D 公仔換裝（v2）：`src/domain/avatarCatalog.json` 當 App／占位圖／AI 重畫三方的圖層合約（14 上衣、14 下裝、8 鞋子、12 水果頭套、8 配件、7 表情、19 髮型、3 臉型、縮圖裁切範圍）；AvatarConfig v2（top／bottom／shoes／hood／extra／expression）＋舊資料自動轉換（整套衣服→上衣＋下裝＋鞋子）、本機草稿 migrate；疊圖改成身體→鞋→下裝→上衣→身上配件→臉→表情→眼鏡→前髮→頭套→頭上配件（戴頭套藏後髮）、只有睜眼表情會眨眼；S05 改成 9 個分頁＋部件縮圖；占位圖產生器改 3.5 頭身、膝蓋以下三種體型共用、手臂畫在上衣（Gemini 照任務 A 寫，產生器會檢查 catalog 完整與裁切範圍）；web 預覽走過開場→S05 戴草莓頭套→主頁 commit 32101b7
 - 2026-11-28 T3.0 畫風改成 storybook 繪本風：收回流程的五官保留 AI 畫的大小和位置（照構圖參考的取景縮回，改檢查中心偏移 ≤ 20 px），邊框是哪個螢幕色就用哪個去背（修好綠衣服用洋紅底時腿間、手臂旁的殘留）；`catalog.mjs` 加 `STYLE_SETS`（storybook：點點眼描述、臉自帶腮紅 → `blush` 換透明、1 號衣服綠米色＋指定洋紅底）；apply 略過 assets 沒有的資料夾；重新匯出 storybook 工作包（70 張），收回 Codex 畫的 7 張，結果跟 Codex 手動組的一樣；dry 驗證 A、storybook 各 70 張全過（最低 IoU 0.906、五官最大偏移 10.4 px）；B 的 45 張用新流程收回，只有五官大小不同（肉眼看不出）；樣張存 `docs/art/style_storybook.png`
@@ -83,6 +84,7 @@
 
 ## 手機測試結果
 <!-- 範例：- 2026-12-06 M1｜iPhone 15（Expo Go）✅｜Pixel 8（Expo Go）⚠️ S03 滑桿在大字級時重疊 -->
+- 2026-11-29 M3 第 9 點（3D 公仔第 1 輪）｜人類看過、同意 commit（裝置與各項細節沒有回報；M3 其他步驟還沒驗收）
 
 ## M1 驗收自查
 - [x] fixtures 全過：docs/03 §10 BMI／目標 6 列、BMR／預算 4 列、minTarget、未滿 18 歲（`npm test` 68 項）
@@ -167,7 +169,7 @@
 
 ## 下一步
 - 人類：`/safety-review`（M1＋M2）；手機驗收 M0–M2；有 Supabase 後部署 `game` 函式並啟用 Cron
-- 人類：手機看第 1 輪 3D 公仔（M3 手機測試步驟第 9 點）→ 說 commit；用 GPT 畫第 2 輪 58 張 → import → 看預覽、在 App 試 → apply；M3 手機驗收；safety-review（M1–M3）
+- 人類：用 GPT 畫第 2 輪 58 張 → import → 看預覽、在 App 試 → apply；M3 手機驗收；safety-review（M1–M3）
 - M4：`/milestone M4`（社交）
 
 ## 決策紀錄
