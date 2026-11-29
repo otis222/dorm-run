@@ -25,4 +25,10 @@ export const qk = {
   meal: (id: string) => ['meals', 'detail', id] as const,
   mealPhoto: (id: string) => ['meals', 'photo', id] as const,
   mealsRange: (from: string, to: string) => ['meals', 'range', from, to] as const,
+  // M4：社交（寫入後整組 ['social'] 重抓）
+  social: ['social'] as const,
+  friends: ['social', 'friends'] as const,
+  friendRequests: ['social', 'requests'] as const,
+  sentRequests: ['social', 'sent'] as const,
+  blocked: ['social', 'blocked'] as const,
 };

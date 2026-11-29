@@ -222,3 +222,28 @@ export type MealResult = {
 
 /** 顯示照片：遠端／本機網址，或打包進 App 的圖（Demo 樣本） */
 export type PhotoSource = { uri: string } | number;
+
+// ---------------------------------------------------------------------------
+// M4：社交（好友、動態、反應、邀請、排行）
+// ---------------------------------------------------------------------------
+
+/**
+ * 別人看得到的公開資料：頭像、暱稱、ID、等級、吐槽強度。
+ * 不含身高體重；畫別人的角色一律用一般體型（真實體型會洩漏 BMI 分級）。
+ */
+export type PublicProfile = Pick<
+  Profile,
+  'id' | 'handle' | 'displayName' | 'avatar' | 'level' | 'roastLevel'
+>;
+
+/** 已成為好友（isClose＝我把他設為摯友：他看得到我「摯友」範圍的動態） */
+export type Friend = PublicProfile & { isClose: boolean; since: string };
+
+/** 別人送給我、還沒處理的好友邀請 */
+export type FriendRequest = { from: PublicProfile; createdAt: string };
+
+/** 送出好友邀請的結果：對方已經邀請過我 → 直接成為好友 */
+export type FriendRequestResult = 'pending' | 'accepted';
+
+/** 我跟某人的關係（搜尋結果顯示對應按鈕） */
+export type Relation = 'self' | 'friend' | 'sent' | 'received' | 'none';

@@ -44,3 +44,23 @@ export function mealErrorFromStatus(status: number): MealError | null {
   const code = MEAL_STATUS[status];
   return code ? new MealError(code) : null;
 }
+
+/** 社交操作的錯誤（Demo 與 Supabase RPC 共用 code） */
+export type SocialErrorCode = 'user_not_found' | 'self' | 'unavailable' | 'no_request';
+
+export class SocialError extends Error {
+  constructor(public code: SocialErrorCode) {
+    super(code);
+    this.name = 'SocialError';
+  }
+}
+
+/** Supabase RPC 的例外訊息（0001_init.sql 的 raise exception）→ code */
+export function socialErrorFromMessage(message: string): SocialError | null {
+  const m = message.toLowerCase();
+  if (m.includes('user not found')) return new SocialError('user_not_found');
+  if (m.includes('cannot add yourself')) return new SocialError('self');
+  if (m.includes('unavailable')) return new SocialError('unavailable');
+  if (m.includes('no pending request')) return new SocialError('no_request');
+  return null;
+}

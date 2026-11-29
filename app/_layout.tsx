@@ -69,6 +69,7 @@ function AuthGate() {
         <Stack.Screen name="meal/camera" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="meal/[id]/index" />
         <Stack.Screen name="meal/[id]/reaction" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="friends" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={route === 'onboarding'} redirectTo={entry}>
         <Stack.Screen name="(onboarding)" />

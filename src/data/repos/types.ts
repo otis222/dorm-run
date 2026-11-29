@@ -3,7 +3,7 @@
  * Supabase 與 Demo 兩套實作必須符合同一介面（docs/02 §6）。
  *
  * M0：auth／profile／body／game；M2：game（任務）＋activity；
- * M3：meals；social、events、presence 在各自的里程碑（M4–M5）加入。
+ * M3：meals；M4：social；events、presence 在 M5 加入。
  */
 import type {
   ActivityDay,
@@ -11,6 +11,9 @@ import type {
   BodyInput,
   BodyProfile,
   DeadlineHours,
+  Friend,
+  FriendRequest,
+  FriendRequestResult,
   GameState,
   Meal,
   MealItem,
@@ -20,6 +23,7 @@ import type {
   PhotoSource,
   Profile,
   ProfileInput,
+  PublicProfile,
   Session,
   Task,
   TaskKind,
@@ -107,6 +111,33 @@ export interface MealRepo {
   photo(meal: Meal): Promise<PhotoSource | null>;
 }
 
+/**
+ * 好友（S22）。寫入走 RPC（send_friend_request…）或本人可寫的表（blocks）；
+ * 只能用完整 ID（handle）找人，不提供模糊搜尋（避免列出所有使用者）。
+ */
+export interface SocialRepo {
+  /** 已接受的好友（暱稱排序） */
+  listFriends(): Promise<Friend[]>;
+  /** 別人送給我、還沒處理的邀請（新到舊） */
+  listRequests(): Promise<FriendRequest[]>;
+  /** 我送出、對方還沒接受的邀請 */
+  listSent(): Promise<PublicProfile[]>;
+  /** 用完整 ID 找人；找不到、是自己、或我封鎖了對方 → null */
+  findByHandle(handle: string): Promise<PublicProfile | null>;
+  /** 對方已經邀請我 → 直接成為好友（回傳 'accepted'） */
+  sendRequest(handle: string): Promise<FriendRequestResult>;
+  acceptRequest(userId: string): Promise<void>;
+  /** 忽略：刪掉對方送來的邀請（不通知對方） */
+  ignoreRequest(userId: string): Promise<void>;
+  removeFriend(userId: string): Promise<void>;
+  /** 設為摯友：對方看得到我「摯友」範圍的動態 */
+  setCloseFriend(userId: string, close: boolean): Promise<void>;
+  /** 封鎖：同時解除好友，之後互相看不到動態、不能互加 */
+  block(userId: string): Promise<void>;
+  unblock(userId: string): Promise<void>;
+  listBlocked(): Promise<PublicProfile[]>;
+}
+
 /** 只有 Demo 模式有：重置假資料、製造債、補跑排程 */
 export interface DevRepo {
   reset(): Promise<void>;
@@ -124,5 +155,6 @@ export interface Repos {
   game: GameRepo;
   activity: ActivityRepo;
   meals: MealRepo;
+  social: SocialRepo;
   dev?: DevRepo;
 }

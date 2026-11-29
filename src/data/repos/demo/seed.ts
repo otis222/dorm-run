@@ -61,4 +61,55 @@ export const DEMO_FRIENDS: Profile[] = [
   },
 ];
 
-export const TAKEN_HANDLES = new Set(DEMO_FRIENDS.map((f) => f.handle));
+/**
+ * 還不是好友的示範使用者：布丁（已經送邀請給你，測「接受／忽略」）、
+ * 小凱（輸入 kai_walks 找得到，測「加好友」；Demo 裡幾秒後會自動接受）。
+ */
+export const DEMO_OTHERS: Profile[] = [
+  {
+    id: '00000000-0000-4000-8000-000000000005',
+    handle: 'pudding_tw',
+    displayName: '布丁',
+    avatar: { ...DEFAULT_AVATAR, hair: 'hair_7', hairColor: '#A8744F', top: 'top_polo' },
+    level: 3,
+    exp: 80,
+    roastLevel: 1,
+    sharePuff: true,
+    joinPuffBoard: true,
+    createdAt: created,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000006',
+    handle: 'kai_walks',
+    displayName: '小凱',
+    avatar: {
+      ...DEFAULT_AVATAR,
+      hair: 'hair_13',
+      extra: 'extra_glasses',
+      top: 'top_vest',
+      bottom: 'bottom_cargo_shorts',
+    },
+    level: 5,
+    exp: 210,
+    roastLevel: 1,
+    sharePuff: true,
+    joinPuffBoard: false,
+    createdAt: created,
+  },
+];
+
+/** Demo 裡所有「別人」（好友＋還不是好友的） */
+export const DEMO_PEOPLE: Profile[] = [...DEMO_FRIENDS, ...DEMO_OTHERS];
+
+export const TAKEN_HANDLES = new Set(DEMO_PEOPLE.map((f) => f.handle));
+
+/** Demo 送出的好友邀請：這麼久之後對方「自動接受」（模擬朋友在另一支手機按接受） */
+export const DEMO_AUTO_ACCEPT_MS = 4000;
+
+/** 一開始的好友關係：3 位好友（小星星是摯友）、布丁送來一個邀請 */
+export const initialDemoSocial = () => ({
+  friends: DEMO_FRIENDS.map((f, i) => ({ userId: f.id, isClose: i === 0, since: created })),
+  requestsIn: [{ userId: DEMO_OTHERS[0]?.id ?? '', createdAt: '2026-11-28T12:00:00.000Z' }],
+  requestsOut: [] as { userId: string; createdAt: string }[],
+  blocked: [] as { userId: string; createdAt: string }[],
+});

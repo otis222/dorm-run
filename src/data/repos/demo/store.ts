@@ -11,11 +11,23 @@ import type {
   WeightLog,
 } from '@/domain/types';
 
+import { initialDemoSocial } from './seed';
+
 /** Demo 的餐點：多記一個假 AI 樣本（拍照時選的，或開發工具設定的） */
 export type DemoMeal = Meal & { sample: string | null };
 
 /** 已處理過 meal_logged EXP 的餐（exp＝當時給了幾點；0＝當天已滿 5 次） */
 export type DemoMealReward = { mealId: string; day: string; exp: number };
+
+/** Demo 的好友關係（本人視角）。createdAt／since 是 ISO 時間 */
+export type DemoSocial = {
+  friends: { userId: string; isClose: boolean; since: string }[];
+  /** 別人送給我的邀請 */
+  requestsIn: { userId: string; createdAt: string }[];
+  /** 我送出的邀請（DEMO_AUTO_ACCEPT_MS 之後對方自動接受） */
+  requestsOut: { userId: string; createdAt: string }[];
+  blocked: { userId: string; createdAt: string }[];
+};
 
 /** Demo 模式的本機資料（記憶體＋AsyncStorage）。 */
 export type DemoState = {
@@ -36,6 +48,8 @@ export type DemoState = {
   meals: DemoMeal[];
   /** M3：meal_logged EXP 紀錄（每遊戲日最多 5 次） */
   mealRewards: DemoMealReward[];
+  /** M4：好友、邀請、封鎖 */
+  social: DemoSocial;
 };
 
 const STORAGE_KEY = 'dorm-run/demo/v1';
@@ -52,6 +66,7 @@ export const emptyDemoState = (): DemoState => ({
   lastScheduleAt: null,
   meals: [],
   mealRewards: [],
+  social: initialDemoSocial(),
 });
 
 let state: DemoState | null = null;

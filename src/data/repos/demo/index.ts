@@ -5,7 +5,8 @@ import type { GameState, Profile, Session } from '@/domain/types';
 import type { Repos } from '../types';
 import { createDemoGame } from './game';
 import { createDemoMeals } from './meals';
-import { DEMO_EMAIL, DEMO_USER_ID, TAKEN_HANDLES } from './seed';
+import { DEMO_EMAIL, DEMO_USER_ID, TAKEN_HANDLES, initialDemoSocial } from './seed';
+import { createDemoSocial } from './social';
 import { loadDemoState, resetDemoState, updateDemoState } from './store';
 
 /** 模擬網路延遲，讓載入狀態在 Demo 也看得到 */
@@ -63,6 +64,7 @@ export function createDemoRepos(): Repos {
           activity: [],
           stepClaims: [],
           lastScheduleAt: null,
+          social: initialDemoSocial(),
         }));
         return signInDemo(email);
       },
@@ -140,6 +142,7 @@ export function createDemoRepos(): Repos {
     game: demoGame.game,
     activity: demoGame.activity,
     meals: createDemoMeals(),
+    social: createDemoSocial(),
 
     dev: {
       ...demoGame.dev,
