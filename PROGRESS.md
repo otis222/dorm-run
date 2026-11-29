@@ -12,6 +12,7 @@
 
 ## 交接任務（2026-11-29 起 Claude 額度不足，交給 Gemini／Codex；說明見 docs/handoff/README.md）
 - [ ] R1 安全審查（任務單原本只讀；實際上 agent 已改了 rules.ts、supabase 0006、Edge Function 等，**commit 前要仔細看**）
+  - 2026-11-29 人類決定：R1＋G1 的改動（29 檔修改＋6 個新檔，含 `0006_safety_r1.sql`、`react-native-qrcode-svg`）**先不 commit，等 Claude 檢查**。當時 typecheck／lint／221 測試／110 RLS 全過。Claude 檢查重點：`rules.ts` 新增的 `dailyExerciseUsed`（改了還債選項＝玩法）、0006 換掉的 policy 與新 trigger（能量模式清債、封鎖清好友）、`game`／`analyze-meal` 函式的改動、G1 與 R1 混在同一批檔案要分開 commit
 - [ ] G1 QR Code 加好友（已有改動：friends.tsx、FriendQr、QrScanner、qr.ts、react-native-qrcode-svg）
 - [ ] G2 留言貼圖（migration 用 0007）
 - [ ] G3 我的：改身高／模式／目標、體型進化、每週量體重提醒
