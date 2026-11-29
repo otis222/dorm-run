@@ -7,6 +7,7 @@ import { CommentsSheet } from '@/components/social/CommentsSheet';
 import { PostCard } from '@/components/social/PostCard';
 import { Ranking } from '@/components/social/Ranking';
 import { ReactionBar } from '@/components/social/ReactionBar';
+import { Buddies } from '@/components/events';
 import { Button, IconButton, Screen, Segmented, Text, type SegmentOption } from '@/components/ui';
 import type { Post } from '@/domain/types';
 import { useMyProfile, useNow } from '@/features/game/hooks';
@@ -52,17 +53,7 @@ export default function SocialScreen() {
   if (segment === 'feed') return <Feed header={header} />;
   if (segment === 'ranking') return <Ranking header={header} />;
 
-  return (
-    <Screen>
-      {header}
-      <View style={styles.soon}>
-        <Sprite size={110} mood="idle" />
-        <Text color="textMuted" align="center">
-          {t.social.buddiesSoon}
-        </Text>
-      </View>
-    </Screen>
-  );
+  return <Buddies header={header} />;
 }
 
 /** S16 動態牆：無限捲動、下拉更新、空狀態引導加好友 */
@@ -140,6 +131,5 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   listScreen: { paddingHorizontal: 0, paddingVertical: 0 },
   list: { paddingHorizontal: layout.pagePadding, paddingVertical: space.lg, gap: space.lg },
-  soon: { alignItems: 'center', gap: space.md, paddingVertical: space.xxxl },
   empty: { alignItems: 'center', gap: space.md, paddingVertical: space.xxl },
 });

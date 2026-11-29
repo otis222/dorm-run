@@ -230,7 +230,14 @@ export type Relation = 'self' | 'friend' | 'sent' | 'received' | 'none';
 /** 動態的可見範圍：私人（只有自己）／摯友（我設成 ☆ 的人）／好友 */
 export type Visibility = 'private' | 'close_friends' | 'friends';
 
-export type PostKind = 'meal' | 'repay_proof' | 'duo_photo' | 'level_up' | 'meme_card';
+export type PostKind =
+  | 'meal'
+  | 'repay_proof'
+  | 'duo_photo'
+  | 'level_up'
+  | 'meme_card'
+  /** M5 揪團團體照（0010） */
+  | 'event_photo';
 
 /**
  * 徽章由伺服器依任務狀態算（0004 private.post_badge）：🏃 還債中／✅ 還清了。
@@ -349,3 +356,47 @@ export type Presence = {
 
 /** 雷達上的好友（一律用公開資料；頭像畫一般體型） */
 export type FriendPresence = Presence & { person: PublicProfile };
+
+// ---------------------------------------------------------------------------
+// M5 S18／S19 動友與揪團
+// ---------------------------------------------------------------------------
+
+/** 運動項目（events.sport 存 id；畫面文字在 i18n） */
+export type EventSport =
+  'badminton' | 'basketball' | 'jogging' | 'walking' | 'gym' | 'yoga' | 'other';
+
+/** 好友＝主辦人的好友看得到；公開＝所有人（陌生人只看得到活動本身，看不到任何人的位置） */
+export type EventVisibility = 'friends' | 'public';
+export type EventStatus = 'open' | 'cancelled' | 'done';
+
+/** 揪團活動（地點只有名稱，必須是公共場所；不存任何人的位置） */
+export type GroupEvent = {
+  id: string;
+  host: PublicProfile;
+  sport: EventSport;
+  title: string | null;
+  startsAt: string;
+  placeName: string;
+  capacity: number;
+  visibility: EventVisibility;
+  note: string | null;
+  status: EventStatus;
+  /** 目前人數（含主辦人） */
+  memberCount: number;
+  /** 看得到的成員（主辦人在第一個） */
+  members: PublicProfile[];
+  joined: boolean;
+  isHost: boolean;
+  /** 已經有人上傳團體照（每個活動一次） */
+  hasPhoto: boolean;
+};
+
+export type NewEvent = {
+  sport: EventSport;
+  title: string | null;
+  startsAt: string;
+  placeName: string;
+  capacity: number;
+  visibility: EventVisibility;
+  note: string | null;
+};

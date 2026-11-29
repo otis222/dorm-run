@@ -31,6 +31,8 @@ import type {
   Presence,
   PresenceStatus,
   ProofOverlay,
+  GroupEvent,
+  NewEvent,
   Post,
   PostComment,
   Profile,
@@ -210,6 +212,29 @@ export interface SocialRepo {
  * S20 雷達：分享我的模糊位置 60 分鐘、看好友的模糊位置（docs/02 §14）。
  * 座標上傳前就模糊到約 300 m（DB trigger 再強制一次）；關掉分享＝刪除。
  */
+/**
+ * S18／S19 動友與揪團。看得到：自己主辦或參加的、好友主辦的「好友」活動、所有「公開」活動
+ * （RLS：events_read；封鎖的人互相看不到）。加入／退出走 RPC（名額、狀態由伺服器檢查）。
+ */
+export interface EventsRepo {
+  /** 還沒開始、或開始後 24 小時內的活動（取消的不列） */
+  list(): Promise<GroupEvent[]>;
+  get(id: string): Promise<GroupEvent | null>;
+  /** 主辦人自動加入（trigger） */
+  create(input: NewEvent): Promise<GroupEvent>;
+  /** 額滿／結束／找不到 → EventError('full' | 'closed' | 'not_found') */
+  join(id: string): Promise<void>;
+  /** 主辦人不能退出（改用 cancel） */
+  leave(id: string): Promise<void>;
+  cancel(id: string): Promise<void>;
+  report(id: string, reason: string): Promise<void>;
+  /**
+   * 開始後 24 小時內上傳團體照（每個活動一次）→ 參加的人各 +25 EXP（event_joined，伺服器發）。
+   * 回傳我拿到的 EXP；規則不符 → GameRuleError（event_not_started、not_member、photo_done…）
+   */
+  groupPhoto(id: string, photoUri: string): Promise<{ exp: number; leveledUp: boolean }>;
+}
+
 export interface PresenceRepo {
   /** 我正在分享的位置（沒分享或已過期 → null） */
   getMine(): Promise<Presence | null>;
@@ -250,5 +275,6 @@ export interface Repos {
   meals: MealRepo;
   social: SocialRepo;
   presence: PresenceRepo;
+  events: EventsRepo;
   dev?: DevRepo;
 }

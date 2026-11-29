@@ -11,10 +11,12 @@ import {
   DEMO_USER_ID,
   TAKEN_HANDLES,
   initialDemoComments,
+  initialDemoEvents,
   initialDemoPosts,
   initialDemoReactions,
   initialDemoSocial,
 } from './seed';
+import { createDemoEvents } from './events';
 import { createDemoPresence } from './presence';
 import { createDemoSocial } from './social';
 import { loadDemoState, resetDemoState, updateDemoState } from './store';
@@ -82,6 +84,7 @@ export function createDemoRepos(): Repos {
           invites: [],
           duos: [],
           presence: null,
+          events: initialDemoEvents(),
         }));
         return signInDemo(email);
       },
@@ -173,6 +176,7 @@ export function createDemoRepos(): Repos {
     meals: createDemoMeals(),
     social: createDemoSocial(),
     presence: createDemoPresence(),
+    events: createDemoEvents(),
 
     dev: {
       ...demoGame.dev,

@@ -72,6 +72,8 @@ function AuthGate() {
         <Stack.Screen name="meal/[id]/reaction" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="friends" options={{ presentation: 'modal' }} />
         <Stack.Screen name="inbox" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="event/new" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="event/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="level-up" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="character" options={{ presentation: 'modal' }} />
       </Stack.Protected>

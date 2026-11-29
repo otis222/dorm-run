@@ -11,6 +11,7 @@ import type {
 import { normalizeAvatar } from '@/domain/avatar';
 
 import type { Repos } from '../types';
+import { createSupabaseEvents } from './events';
 import { createSupabaseGame } from './game';
 import { createSupabaseMeals } from './meals';
 import { createSupabasePresence } from './presence';
@@ -235,5 +236,6 @@ export function createSupabaseRepos(getClient: () => SupabaseClient): Repos {
     meals: createSupabaseMeals(db, requireUserId),
     social: createSupabaseSocial(db, requireUserId),
     presence: createSupabasePresence(db, requireUserId),
+    events: createSupabaseEvents(db, requireUserId),
   };
 }

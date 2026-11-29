@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
@@ -234,6 +234,10 @@ export default function RadarScreen() {
         now={now}
         onClose={() => setSelected(null)}
         onInvite={invite}
+        onNewEvent={() => {
+          setSelected(null);
+          router.push('/event/new' as Href);
+        }}
       />
     </Screen>
   );
@@ -293,6 +297,7 @@ function FriendCard({
   now,
   onClose,
   onInvite,
+  onNewEvent,
 }: {
   friend: FriendPresence | null;
   myPos: LatLng | null;
@@ -300,6 +305,7 @@ function FriendCard({
   now: number;
   onClose: () => void;
   onInvite: (f: FriendPresence) => void;
+  onNewEvent: () => void;
 }) {
   const stepsK = friend ? stepsInThousands(friend.todaySteps) : null;
   return (
@@ -328,9 +334,17 @@ function FriendCard({
           {canInvite ? (
             <Button icon="run" label={t.radar.invite} onPress={() => onInvite(friend)} />
           ) : (
-            <Text variant="footnote" color="textMuted">
-              {t.radar.noDebt}
-            </Text>
+            <>
+              <Text variant="footnote" color="textMuted">
+                {t.radar.noDebt}
+              </Text>
+              <Button
+                kind="secondary"
+                icon="flag-checkered"
+                label={t.radar.newEvent}
+                onPress={onNewEvent}
+              />
+            </>
           )}
         </>
       ) : null}

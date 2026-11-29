@@ -988,7 +988,13 @@ export type GameError =
   /** 揪朋友一起：對象不是好友、封鎖、自己，或只選了飲食替代 */
   | 'bad_partner'
   /** 邀請已經失效（任務結束、已經有人一起、不是好友了） */
-  | 'invite_gone';
+  | 'invite_gone'
+  /** 揪團團體照：活動不存在／取消了、還沒開始或已超過 24 小時、不是參加的人、已經有人上傳過 */
+  | 'event_not_found'
+  | 'event_closed'
+  | 'event_not_started'
+  | 'not_member'
+  | 'photo_done';
 
 export const MAX_ACTIVE_TASKS = 4;
 

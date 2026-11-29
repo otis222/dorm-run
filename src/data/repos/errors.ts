@@ -10,6 +10,11 @@ const GAME_ERRORS: readonly GameError[] = [
   'not_done',
   'bad_partner',
   'invite_gone',
+  'event_not_found',
+  'event_closed',
+  'event_not_started',
+  'not_member',
+  'photo_done',
 ];
 
 /** 遊戲規則錯誤（Demo 與 Edge Function 共用 code）：畫面用 code 換成友善文案 */
@@ -45,6 +50,25 @@ export class MealError extends Error {
 export function mealErrorFromStatus(status: number): MealError | null {
   const code = MEAL_STATUS[status];
   return code ? new MealError(code) : null;
+}
+
+/** 揪團的錯誤（join_event 等 RPC 的例外、Demo 共用 code） */
+export type EventErrorCode = 'full' | 'closed' | 'not_found';
+
+export class EventError extends Error {
+  constructor(public code: EventErrorCode) {
+    super(code);
+    this.name = 'EventError';
+  }
+}
+
+/** 0001 join_event 的 raise exception → code */
+export function eventErrorFromMessage(message: string): EventError | null {
+  const m = message.toLowerCase();
+  if (m.includes('event full')) return new EventError('full');
+  if (m.includes('event closed')) return new EventError('closed');
+  if (m.includes('event not found')) return new EventError('not_found');
+  return null;
 }
 
 /** 社交操作的錯誤（Demo 與 Supabase RPC 共用 code） */

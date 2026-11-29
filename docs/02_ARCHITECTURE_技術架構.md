@@ -274,6 +274,7 @@ export const repos: Repos = DEMO_MODE ? createDemoRepos() : createSupabaseRepos(
 | `postponeTask` | `{ taskId }` | 只能一次，deadline +12h |
 | `reportProgress` | `{ taskId, progress }` | 存進度（步數、完成組數、樓層）；`progress` 單調遞增 |
 | `completeTask` | `{ taskId, partial?, proofPostId? }` | 用 rules 檢查達標 → completed → 還債（不能變負；超額轉 EXP）→ EXP → 升級 → 成就；雙人：兩人都完整完成（「先還這些」不算）→ 後完成的人這次 ×1.5，先完成的人由 `duoTopUp` 補發差額＋30 EXP |
+| `eventPhoto` | `{ eventId, postId }` | S19 團體照（M5，0010）：App 先上傳照片、建 `event_photo` 貼文（`event_id` 綁活動）→ 檢查是參加的人、開始後 24 小時內、活動沒取消 → 條件更新 status open → done（同時上傳只有第一張成功，其餘 `photo_done`）→ 每位參加者 +25 EXP（`event_joined`，ref_id＝活動，每人一次）；被拒時 App 把貼文和檔案收回 |
 | `respondInvite` | `{ inviteId, accept }` | 接受 move_together → 幫受邀者建立同內容、同期限的任務（partner_id、pair_task_id 互指）；已經有人一起／任務結束／不是好友 → `invite_gone` |
 | `claimDailySteps` | `{ day }` | 讀 activity_daily，≥ 6,000 步給 +15 EXP（每日一次） |
 

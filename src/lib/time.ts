@@ -57,3 +57,21 @@ export function timeAgo(iso: string, nowMs: number = Date.now()): Ago {
   const local = new Date(at + TAIPEI_OFFSET);
   return { unit: 'date', month: local.getUTCMonth() + 1, day: local.getUTCDate() };
 }
+
+/** 台北時間的月、日、星期（0＝日）、時、分（S18／S19 活動時間；文字在 i18n events.when） */
+export function taipeiParts(iso: string): {
+  month: number;
+  day: number;
+  weekday: number;
+  hours: number;
+  minutes: number;
+} {
+  const local = new Date(Date.parse(iso) + TAIPEI_OFFSET);
+  return {
+    month: local.getUTCMonth() + 1,
+    day: local.getUTCDate(),
+    weekday: local.getUTCDay(),
+    hours: local.getUTCHours(),
+    minutes: local.getUTCMinutes(),
+  };
+}

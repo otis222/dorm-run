@@ -4,7 +4,9 @@
  * 國健署分級名稱（過輕、過重、肥胖…）只能出現在 S04 與 S21 的身體資料（只有本人看得到）。
  */
 import type { BmiCategory, GoalMode } from '@/domain/rules';
-import type { PresenceStatus } from '@/domain/types';
+import type { EventInputError } from '@/domain/events';
+import type { EventSport, PresenceStatus } from '@/domain/types';
+import type { EventErrorCode } from '@/data/repos/errors';
 import type { Ago } from '@/lib/time';
 
 const fmt1 = (n: number) => n.toFixed(1);
@@ -341,6 +343,11 @@ export const zhTW = {
       not_done: '還沒達標喔，可以先按「先還這些」',
       bad_partner: '這位朋友現在不能一起，換一位試試',
       invite_gone: '這個邀請已經失效了（任務結束或已經有人一起）',
+      event_not_found: '找不到這個活動，可能被取消了',
+      event_closed: '這個活動已經結束或取消了',
+      event_not_started: '活動開始後 24 小時內才能上傳團體照',
+      not_member: '要先加入活動才能上傳團體照',
+      photo_done: '這個活動已經有人上傳團體照了',
     },
   },
 
@@ -519,6 +526,104 @@ export const zhTW = {
     a11yMeal: (slot: string, time: string, detail: string) =>
       `${slot} ${time}，${detail}，點兩下查看`,
   },
+  // S18／S19 動友與揪團
+  events: {
+    sports: {
+      badminton: '羽球',
+      basketball: '籃球',
+      jogging: '慢跑',
+      walking: '散步',
+      gym: '健身房',
+      yoga: '瑜伽',
+      other: '其他',
+    } as Record<EventSport, string>,
+    tabsLabel: '動友分類',
+    tabs: { friends: '好友', strangers: '陌生人' },
+    mine: '我參加的活動',
+    friendsEvents: '好友揪的團',
+    friendsTitle: '好友動態',
+    strangersHint: '陌生人只看得到公開活動，看不到任何人的位置',
+    safety: '只約公共場所；覺得怪怪的就檢舉或封鎖',
+    emptyMine: '還沒參加活動，看看大家在揪什麼',
+    emptyFriends: '好友還沒揪團，自己開一團吧',
+    emptyStrangers: '現在沒有公開活動',
+    emptyBuddies: '還沒有好友，先去加好友吧',
+    create: '揪團',
+    createA11y: '建立揪團活動',
+    weekdays: ['日', '一', '二', '三', '四', '五', '六'],
+    when: (m: number, d: number, w: string, hh: number, mm: number) =>
+      `${m}/${d}（${w}）${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+    count: (n: number, cap: number) => `${n}/${cap} 人`,
+    full: '額滿',
+    hostBy: (name: string) => `${name}揪的`,
+    phase: { upcoming: '', started: '進行中', past: '已結束' },
+    cancelled: '已取消',
+    done: '已上傳團體照',
+    joined: '已加入',
+    visibility: { friends: '好友', public: '公開' },
+    join: '加入',
+    leave: '退出',
+    cancel: '取消活動',
+    cancelConfirm: '確定要取消這個活動嗎？參加的人會看到「已取消」。',
+    keep: '先不要',
+    invite: '邀請',
+    inviteA11y: (name: string, debt: boolean) => (debt ? `揪${name}一起還債` : `開一團找${name}`),
+    statusNone: '不在雷達上',
+    members: (n: number) => `參加的人（${n}）`,
+    moreMembers: (n: number) => `還有 ${n} 位`,
+    note: '備註',
+    report: '檢舉這個活動',
+    reportTitle: '檢舉活動',
+    reportReasons: ['不是公共場所', '內容不當', '騷擾或詐騙', '其他'],
+    reportSend: '送出檢舉',
+    reportDone: '收到了，我們會看一下。也可以封鎖主辦人，之後互相看不到。',
+    blockHost: (name: string) => `封鎖${name}`,
+    photo: '上傳團體照',
+    photoSample: '用示範照片',
+    photoHint: '活動開始後 24 小時內，參加的人都能各拿 +25 EXP（每個活動一次）',
+    photoDone: (exp: number) => `團體照上傳好了！參加的人各 +${exp} EXP`,
+    errors: {
+      full: '人數已經滿了',
+      closed: '活動已經開始超過 1 小時，或已經取消',
+      not_found: '找不到這個活動，可能被取消了',
+    } as Record<EventErrorCode, string>,
+    // 建立
+    newTitle: '揪團',
+    sportLabel: '項目',
+    titleLabel: '活動名稱（選填）',
+    dayLabel: '哪一天',
+    today: '今天',
+    tomorrow: '明天',
+    day: (m: number, d: number, w: string) => `${m}/${d}（${w}）`,
+    timeLabel: '幾點開始',
+    earlier: '提早 30 分鐘',
+    later: '延後 30 分鐘',
+    placeLabel: '地點（公共場所）',
+    placeHint: '只約公共場所，例如學校操場、運動中心',
+    placeSuggest: '常用地點',
+    capacityLabel: '人數上限（含你）',
+    capacityValue: (n: number) => `${n} 人`,
+    fewer: '少一人',
+    more: '多一人',
+    visibilityLabel: '誰看得到',
+    publicHint: '公開活動陌生人也看得到（只有活動資訊，沒有任何人的位置）',
+    noteLabel: '備註（選填）',
+    noteHint: '最多 200 字，例如要帶什麼',
+    submit: '發起揪團',
+    submitting: '建立中…',
+    inputErrors: {
+      bad_sport: '選一個項目',
+      no_place: '寫一下在哪裡（公共場所）',
+      place_too_long: '地點最多 60 字',
+      title_too_long: '名稱最多 40 字',
+      note_too_long: '備註最多 200 字',
+      bad_capacity: '人數要在 2–30 人之間',
+      too_soon: '至少要 15 分鐘後開始',
+      too_far: '只能揪 14 天內的活動',
+    } as Record<EventInputError, string>,
+    a11yCard: (title: string, when: string, place: string, count: string) =>
+      `${title}，${when}，${place}，${count}`,
+  },
   // S13 證明拍攝
   proof: {
     title: '還債證明（選填）',
@@ -588,7 +693,8 @@ export const zhTW = {
           : `距離約 ${(m / 1000).toFixed(1)} 公里`,
     updated: (ago: string) => `${ago}更新`,
     invite: '揪他一起動',
-    noDebt: '你現在沒有要還的債；有債的時候可以從這裡揪他一起還',
+    noDebt: '你現在沒有要還的債，可以開一團約他一起動',
+    newEvent: '開一團約他',
     a11yFriend: (name: string, status: string) => `${name}，${status}，點兩下看詳情`,
     a11yMe: '我的位置',
     a11yStrip: '雷達上的好友',
@@ -597,7 +703,6 @@ export const zhTW = {
     segments: { feed: '動態', ranking: '排行', buddies: '動友' },
     segmentsLabel: '好友頁分類',
     addFriend: '加好友',
-    buddiesSoon: '動友（揪團、公開活動）在 M5 製作',
   },
 
   // S09 分享到動態

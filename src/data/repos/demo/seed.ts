@@ -3,8 +3,12 @@
  * 動態、活動、餐點樣本在 M3–M5 補上（docs/02 §6）。
  * 好友只存公開欄位：頭像、暱稱、等級（不存身高體重）。
  */
+import { startTimeAt } from '@/domain/events';
 import {
   DEFAULT_AVATAR,
+  type EventSport,
+  type EventStatus,
+  type EventVisibility,
   type PostBadge,
   type PostKind,
   type PostMedia,
@@ -89,8 +93,24 @@ export const DEMO_OTHERS: Profile[] = [
   },
 ];
 
-/** Demo 裡所有「別人」（好友＋還不是好友的） */
-export const DEMO_PEOPLE: Profile[] = [...DEMO_FRIENDS, ...DEMO_OTHERS];
+/** 陌生人（不是好友、也沒送邀請）：只會在「動友 → 陌生人」的公開活動裡出現 */
+export const DEMO_STRANGERS: Profile[] = [
+  {
+    id: '00000000-0000-4000-8000-000000000007',
+    handle: 'morning_run_club',
+    displayName: '晨跑社',
+    avatar: { ...DEFAULT_AVATAR, character: '03_pineapple' },
+    level: 8,
+    exp: 640,
+    roastLevel: 0,
+    sharePuff: false,
+    joinPuffBoard: false,
+    createdAt: created,
+  },
+];
+
+/** Demo 裡所有「別人」（好友＋還不是好友的＋陌生人） */
+export const DEMO_PEOPLE: Profile[] = [...DEMO_FRIENDS, ...DEMO_OTHERS, ...DEMO_STRANGERS];
 
 export const TAKEN_HANDLES = new Set(DEMO_PEOPLE.map((f) => f.handle));
 
@@ -330,6 +350,103 @@ export const DEMO_PRESENCE: readonly {
     agoMin: 15,
   },
 ];
+
+/**
+ * 示範活動（時間相對於建立 Demo 資料的當下）：好友的籃球（好友可見）、晨跑社與布丁的公開活動、
+ * 已經額滿的羽球、還有「1 小時前開始、我也有參加」的飯後散步（可以直接試上傳團體照）。
+ * extraMembers＝看不到是誰的其他參加者（模擬陌生人）。
+ */
+/** 對齊到整點或半點（示範活動的時間看起來比較真） */
+const halfHour = (ms: number, round: (n: number) => number): string =>
+  new Date(round(ms / 1_800_000) * 1_800_000).toISOString();
+
+export const initialDemoEvents = (nowMs: number = Date.now()): DemoEventSeed[] => [
+  {
+    id: 'demo-event-1',
+    hostId: DEMO_FRIENDS[1]?.id ?? '',
+    sport: 'basketball',
+    title: '3 對 3 鬥牛',
+    startsAt: startTimeAt(nowMs, 1, 19 * 60),
+    placeName: '大同大學體育館',
+    capacity: 6,
+    visibility: 'friends',
+    note: '自備水壺，打完一起吃飯',
+    status: 'open',
+    memberIds: [DEMO_FRIENDS[1]?.id ?? '', DEMO_FRIENDS[0]?.id ?? ''],
+    extraMembers: 0,
+  },
+  {
+    id: 'demo-event-2',
+    hostId: DEMO_STRANGERS[0]?.id ?? '',
+    sport: 'jogging',
+    title: '河濱晨跑 5K',
+    startsAt: startTimeAt(nowMs, 2, 6 * 60 + 30),
+    placeName: '大佳河濱公園',
+    capacity: 8,
+    visibility: 'public',
+    note: '配速每公里 7 分，新手友善',
+    status: 'open',
+    memberIds: [DEMO_STRANGERS[0]?.id ?? ''],
+    extraMembers: 4,
+  },
+  {
+    id: 'demo-event-3',
+    hostId: DEMO_OTHERS[0]?.id ?? '',
+    sport: 'yoga',
+    title: '睡前伸展',
+    startsAt: halfHour(nowMs + 3 * 3_600_000, Math.ceil),
+    placeName: '中山運動中心',
+    capacity: 10,
+    visibility: 'public',
+    note: null,
+    status: 'open',
+    memberIds: [DEMO_OTHERS[0]?.id ?? ''],
+    extraMembers: 2,
+  },
+  {
+    id: 'demo-event-4',
+    hostId: DEMO_FRIENDS[2]?.id ?? '',
+    sport: 'badminton',
+    title: '雙打缺一',
+    startsAt: halfHour(nowMs + 5 * 3_600_000, Math.ceil),
+    placeName: '大同大學體育館',
+    capacity: 4,
+    visibility: 'friends',
+    note: null,
+    status: 'open',
+    memberIds: [DEMO_FRIENDS[2]?.id ?? '', DEMO_FRIENDS[0]?.id ?? '', DEMO_FRIENDS[1]?.id ?? ''],
+    extraMembers: 1,
+  },
+  {
+    id: 'demo-event-5',
+    hostId: DEMO_FRIENDS[0]?.id ?? '',
+    sport: 'walking',
+    title: '飯後散步',
+    startsAt: halfHour(nowMs - 3_600_000, Math.floor),
+    placeName: '大同大學操場',
+    capacity: 4,
+    visibility: 'friends',
+    note: null,
+    status: 'open',
+    memberIds: [DEMO_FRIENDS[0]?.id ?? '', DEMO_USER_ID],
+    extraMembers: 0,
+  },
+];
+
+export type DemoEventSeed = {
+  id: string;
+  hostId: string;
+  sport: EventSport;
+  title: string | null;
+  startsAt: string;
+  placeName: string;
+  capacity: number;
+  visibility: EventVisibility;
+  note: string | null;
+  status: EventStatus;
+  memberIds: string[];
+  extraMembers: number;
+};
 
 export const initialDemoSocial = () => ({
   friends: DEMO_FRIENDS.map((f, i) => ({ userId: f.id, isClose: i === 0, since: created })),

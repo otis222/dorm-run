@@ -41,5 +41,8 @@ export const qk = {
   board: (kind: string) => ['social', 'board', kind] as const,
   // M5：雷達
   myPresence: ['presence', 'me'] as const,
+  // M5：揪團
+  events: ['events'] as const,
+  event: (id: string) => ['events', 'detail', id] as const,
   friendPresence: ['presence', 'friends'] as const,
 };

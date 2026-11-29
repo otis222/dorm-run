@@ -367,6 +367,20 @@ r = await db.query(`select id, file_size_limit, allowed_mime_types from storage.
 check('proof: post-media capped at 5 MB with image/video types', r.rows.find((b) => b.id === 'post-media')?.file_size_limit == 5242880 && r.rows.find((b) => b.id === 'post-media')?.allowed_mime_types?.includes('video/mp4'), JSON.stringify(r.rows));
 check('proof: meal-photos bucket unchanged', r.rows.find((b) => b.id === 'meal-photos')?.file_size_limit == null, JSON.stringify(r.rows));
 
+// 15e event photo（0010）：團體照貼文綁活動；EXP 只有伺服器能發
+r = await as(B, `insert into public.events (host_id, sport, starts_at, place_name, capacity) values ('${B}','walking', now() - interval '1 hour','大同大學操場', 4) returning id`);
+check('event: host creates an event', r.ok, r.err); const photoEv = r.rows?.[0]?.id;
+r = await as(B, `insert into public.posts (user_id, kind, visibility, media_bucket, media_path, media_type, event_id) values ('${B}','event_photo','friends','post-media','${B}/group.jpg','image','${photoEv}') returning id`);
+check('event: member posts an event_photo linked to the event', r.ok, r.err);
+r = await as(C, `select kind, event_id from public.posts where kind = 'event_photo'`);
+check('event: friend sees the group photo post', r.ok && r.rows.length === 1 && r.rows[0].event_id === photoEv, JSON.stringify(r));
+r = await as(B, `insert into public.exp_ledger (user_id, amount, reason, ref_id) values ('${B}', 25, 'event_joined', '${photoEv}')`);
+check('event: client cannot award event_joined EXP', !r.ok, JSON.stringify(r));
+r = await as(B, `update public.events set status = 'cancelled' where id = '${photoEv}'`);
+check('event: host can cancel', r.ok, r.err);
+r = await as(C, `update public.events set status = 'open' where id = '${photoEv}' returning id`);
+check('event: non-host cannot change the event', r.ok && r.rows.length === 0, JSON.stringify(r));
+
 // 16 anon has nothing
 await db.exec('begin');
 let anonErr = null;

@@ -16,10 +16,12 @@ import type {
 
 import {
   initialDemoComments,
+  initialDemoEvents,
   initialDemoPosts,
   initialDemoReactions,
   initialDemoSocial,
   type DemoComment,
+  type DemoEventSeed,
   type DemoPostSeed,
   type DemoReaction,
 } from './seed';
@@ -74,7 +76,11 @@ export type DemoState = {
   duos: DemoDuo[];
   /** M5：我正在分享的位置（已模糊；過期就當作沒有） */
   presence: Presence | null;
+  /** M5：揪團活動（示範活動＋我建立的） */
+  events: DemoEvent[];
 };
+
+export type DemoEvent = DemoEventSeed;
 
 export type DemoInvite = {
   id: string;
@@ -127,6 +133,7 @@ export const emptyDemoState = (): DemoState => ({
   invites: [],
   duos: [],
   presence: null,
+  events: initialDemoEvents(),
 });
 
 let state: DemoState | null = null;

@@ -78,26 +78,32 @@ const TASK_COLUMNS =
  * 遊戲寫入：一律呼叫 Edge Function `game`（App 只送意圖，伺服器用 rules.ts 計算）。
  * 讀取：直接查表（RLS：本人＋雙人夥伴）。
  */
+/** 呼叫 Edge Function game；規則錯誤（409 { error: code }）→ GameRuleError（揪團團體照也用） */
+export async function callGameFunction<T>(
+  db: () => SupabaseClient,
+  action: string,
+  payload: Record<string, unknown>,
+): Promise<T> {
+  const { data, error } = await db().functions.invoke<T>('game', {
+    body: { action, ...payload },
+  });
+  if (error) {
+    // FunctionsHttpError.context 是 Response：伺服器回 { error: code }
+    const ctx = (error as { context?: Response }).context;
+    const body = ctx ? ((await ctx.json().catch(() => null)) as { error?: unknown } | null) : null;
+    if (isGameError(body?.error)) throw new GameRuleError(body.error);
+    throw error;
+  }
+  if (data === null) throw new Error('game: empty response');
+  return data;
+}
+
 export function createSupabaseGame(
   db: () => SupabaseClient,
   userId: () => Promise<string>,
 ): { game: GameRepo; activity: ActivityRepo } {
-  async function callGame<T>(action: string, payload: Record<string, unknown>): Promise<T> {
-    const { data, error } = await db().functions.invoke<T>('game', {
-      body: { action, ...payload },
-    });
-    if (error) {
-      // FunctionsHttpError.context 是 Response：伺服器回 { error: code }
-      const ctx = (error as { context?: Response }).context;
-      const body = ctx
-        ? ((await ctx.json().catch(() => null)) as { error?: unknown } | null)
-        : null;
-      if (isGameError(body?.error)) throw new GameRuleError(body.error);
-      throw error;
-    }
-    if (data === null) throw new Error('game: empty response');
-    return data;
-  }
+  const callGame = <T>(action: string, payload: Record<string, unknown>) =>
+    callGameFunction<T>(db, action, payload);
 
   const game: GameRepo = {
     async getState() {

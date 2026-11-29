@@ -4,6 +4,7 @@ import {
   startOfTaipeiDay,
   startOfTaipeiWeek,
   taipeiDayString,
+  taipeiParts,
   timeAgo,
 } from './time';
 
@@ -56,5 +57,18 @@ describe('startOfTaipeiWeek', () => {
       '2026-11-29T16:00:00.000Z',
     );
     expect(taipeiDayString(new Date('2026-11-22T16:00:00.000Z'))).toBe('2026-11-23');
+  });
+});
+
+describe('taipeiParts', () => {
+  it('reads Taipei wall-clock parts', () => {
+    expect(taipeiParts('2026-12-01T11:30:00Z')).toEqual({
+      month: 12,
+      day: 1,
+      weekday: 2,
+      hours: 19,
+      minutes: 30,
+    });
+    expect(taipeiParts('2026-12-31T16:05:00Z')).toMatchObject({ month: 1, day: 1, hours: 0 });
   });
 });
