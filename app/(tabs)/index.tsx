@@ -32,6 +32,7 @@ import type { Task } from '@/domain/types';
 import { useTodaySteps } from '@/features/activity/hooks';
 import { useMyBodyBase } from '@/features/body/hooks';
 import { useActiveTasks, useGameState, useMyProfile, useNow } from '@/features/game/hooks';
+import { useInboxUnread } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { formatCountdown, formatNumber } from '@/lib/time';
 import { colors, layout, lip, radius, space, stroke } from '@/theme/tokens';
@@ -172,7 +173,7 @@ function Hud({
   needed: number;
   health: number;
 }) {
-  const [hint, setHint] = useState(false);
+  const unread = useInboxUnread();
   return (
     <View style={styles.hud}>
       <View style={styles.levelBadge} accessible accessibilityLabel={t.home.levelLabel(level)}>
@@ -201,18 +202,12 @@ function Hud({
           thin
         />
       </View>
-      <View>
-        <IconButton
-          icon="bell-outline"
-          accessibilityLabel={t.home.inbox}
-          onPress={() => setHint((v) => !v)}
-        />
-        {hint ? (
-          <View style={styles.hint}>
-            <Text variant="caption">{t.home.inboxSoon}</Text>
-          </View>
-        ) : null}
-      </View>
+      <IconButton
+        icon="bell-outline"
+        accessibilityLabel={t.home.inbox}
+        dot={unread}
+        onPress={() => router.push('/inbox' as Href)}
+      />
     </View>
   );
 }
@@ -405,18 +400,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hudBars: { flex: 1, gap: space.xs },
-  hint: {
-    position: 'absolute',
-    right: 0,
-    top: 52,
-    width: 180,
-    zIndex: 10,
-    padding: space.sm,
-    borderRadius: radius.md,
-    borderWidth: stroke,
-    borderColor: colors.ink,
-    backgroundColor: colors.surface,
-  },
   stage: {
     alignItems: 'center',
     justifyContent: 'flex-end',

@@ -129,11 +129,12 @@ export function createSupabaseGame(
       return data ? toTask(data) : null;
     },
 
-    async acceptTasks({ kinds, deadlineHours, mealId }) {
+    async acceptTasks({ kinds, deadlineHours, mealId, partnerId }) {
       const r = await callGame<{ tasks: TaskRow[] }>('acceptTasks', {
         kinds,
         deadlineHours,
         mealId,
+        partnerId,
       });
       return r.tasks.map(toTask);
     },
@@ -170,6 +171,11 @@ export function createSupabaseGame(
 
     claimDailySteps(day) {
       return callGame<{ exp: number }>('claimDailySteps', { day });
+    },
+
+    async respondInvite(inviteId, accept) {
+      const r = await callGame<{ task: TaskRow | null }>('respondInvite', { inviteId, accept });
+      return r.task ? toTask(r.task) : null;
     },
   };
 

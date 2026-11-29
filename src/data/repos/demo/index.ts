@@ -77,6 +77,8 @@ export function createDemoRepos(): Repos {
           reactions: initialDemoReactions(),
           comments: initialDemoComments(),
           responded: [],
+          invites: [],
+          duos: [],
         }));
         return signInDemo(email);
       },

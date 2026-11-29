@@ -3,7 +3,8 @@
 // 寫入用 service role（tasks、game_state、debt_ledger、exp_ledger、profiles.level/exp 只有伺服器能寫）。
 //
 // 部署：npx supabase functions deploy game
-// 注意：supabase-js 沒有多表交易；M2 依序寫入，失敗時回 500 讓 App 重試（之後可改成 SQL function）。
+// 注意：supabase-js 沒有多表交易；依序寫入，失敗時回 500 讓 App 重試（之後可改成 SQL function）。
+// M4：acceptTasks 可帶 partnerId（揪 1 位好友）、respondInvite、completeTask 的雙人加成與補發。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import * as R from '../_shared/rules.ts';
@@ -29,7 +30,7 @@ class RuleError extends Error {
 class BadRequest extends Error {}
 
 const TASK_COLUMNS =
-  'id, kind, title, target, progress, repay_points, status, source_meal_id, partner_id, accepted_at, deadline_at, postponed, completed_at, user_id';
+  'id, kind, title, target, progress, repay_points, status, source_meal_id, partner_id, pair_task_id, accepted_at, deadline_at, postponed, completed_at, user_id';
 
 type TaskRow = {
   id: string;
@@ -42,6 +43,7 @@ type TaskRow = {
   status: string;
   source_meal_id: string | null;
   partner_id: string | null;
+  pair_task_id: string | null;
   accepted_at: string | null;
   deadline_at: string | null;
   postponed: boolean;
@@ -74,6 +76,71 @@ async function getGame(db: SupabaseClient, uid: string): Promise<GameRow> {
     .from('game_state')
     .select('debt_points, puff_level, health_score, streak_days, updated_at')
     .eq('user_id', uid)
+    .single<GameRow>();
+  if (error) throw error;
+  return data;
+}
+
+/** 任何人的任務（service role；只用在伺服器端的雙人判斷） */
+async function getTaskById(db: SupabaseClient, id: string): Promise<TaskRow | null> {
+  const { data, error } = await db.from('tasks').select(TASK_COLUMNS).eq('id', id).maybeSingle<TaskRow>();
+  if (error) throw error;
+  return data;
+}
+
+/** 已接受的好友、而且互相沒有封鎖 */
+async function isFriend(db: SupabaseClient, a: string, b: string): Promise<boolean> {
+  const { data, error } = await db
+    .from('friendships')
+    .select('user_id')
+    .eq('user_id', a)
+    .eq('friend_id', b)
+    .eq('status', 'accepted')
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return false;
+  const { data: blocks, error: blockError } = await db
+    .from('blocks')
+    .select('blocker')
+    .or(`and(blocker.eq.${a},blocked.eq.${b}),and(blocker.eq.${b},blocked.eq.${a})`)
+    .limit(1);
+  if (blockError) throw blockError;
+  return (blocks ?? []).length === 0;
+}
+
+async function countActive(db: SupabaseClient, uid: string, now: Date): Promise<number> {
+  const { count } = await db
+    .from('tasks')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', uid)
+    .eq('status', 'accepted')
+    .gt('deadline_at', now.toISOString());
+  return count ?? 0;
+}
+
+/** 還款寫進債的流水帳＋遊戲狀態（applied ≤ 0 就不動） */
+async function applyRepay(
+  db: SupabaseClient,
+  uid: string,
+  game: GameRow,
+  s: R.Settlement,
+  ref: string,
+  now: Date,
+): Promise<GameRow> {
+  if (s.applied <= 0) return game;
+  const { error: ledgerError } = await db
+    .from('debt_ledger')
+    .insert({ user_id: uid, delta: -s.applied, reason: 'task', ref_id: ref });
+  if (ledgerError) throw ledgerError;
+  const { data, error } = await db
+    .from('game_state')
+    .update({
+      debt_points: s.newDebt,
+      puff_level: R.puffLevel(s.newDebt),
+      updated_at: now.toISOString(),
+    })
+    .eq('user_id', uid)
+    .select('debt_points, puff_level, health_score, streak_days, updated_at')
     .single<GameRow>();
   if (error) throw error;
   return data;
@@ -126,19 +193,19 @@ async function acceptTasks(db: SupabaseClient, uid: string, body: Record<string,
     const { data: meal } = await db.from('meals').select('id').eq('id', mealId).eq('user_id', uid).maybeSingle();
     if (!meal) throw new BadRequest('mealId');
   }
+  // 揪朋友一起（只配 1 位）：必須是好友；邀請綁在走路／跟練／樓梯其中一個（飲食替代不能雙人）
+  const partnerId = typeof body.partnerId === 'string' ? body.partnerId : null;
+  const duoKind = partnerId ? R.duoTaskKind(kinds as R.TaskKind[]) : null;
+  if (partnerId && (partnerId === uid || !duoKind || !(await isFriend(db, uid, partnerId)))) {
+    throw new RuleError('bad_partner');
+  }
   const now = new Date();
   const game = await getGame(db, uid);
-  const { count } = await db
-    .from('tasks')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', uid)
-    .eq('status', 'accepted')
-    .gt('deadline_at', now.toISOString());
   const plan = R.planTasks({
     debt: game.debt_points,
     kinds: kinds as R.TaskKind[],
     deadlineHours: Number(body.deadlineHours),
-    activeCount: count ?? 0,
+    activeCount: await countActive(db, uid, now),
     now,
   });
   if (!plan.ok) throw new RuleError(plan.error);
@@ -162,7 +229,108 @@ async function acceptTasks(db: SupabaseClient, uid: string, body: Record<string,
     .select(TASK_COLUMNS)
     .returns<TaskRow[]>();
   if (error) throw error;
+  const duoTask = duoKind ? data.find((t) => t.kind === duoKind) : undefined;
+  if (partnerId && duoTask) {
+    const { error: inviteError } = await db.from('invites').insert({
+      from_user: uid,
+      to_user: partnerId,
+      kind: 'move_together',
+      task_id: duoTask.id,
+      status: 'pending',
+    });
+    if (inviteError) throw inviteError;
+  }
   return { tasks: data };
+}
+
+type InviteRow = {
+  id: string;
+  from_user: string;
+  to_user: string;
+  kind: string;
+  task_id: string | null;
+  status: string;
+};
+
+/**
+ * 回覆「一起動」邀請：接受 → 幫受邀者建立同內容、同期限的任務，兩份任務互指（partner_id、pair_task_id）；
+ * 任務已結束、已經有人一起、不是好友了 → invite_gone。同一個任務的其他邀請一起失效（只配 1 位）。
+ */
+async function respondInvite(db: SupabaseClient, uid: string, body: Record<string, unknown>) {
+  if (typeof body.inviteId !== 'string') throw new BadRequest('inviteId');
+  const { data: invite, error } = await db
+    .from('invites')
+    .select('id, from_user, to_user, kind, task_id, status')
+    .eq('id', body.inviteId)
+    .eq('to_user', uid)
+    .maybeSingle<InviteRow>();
+  if (error) throw error;
+  if (!invite || invite.status !== 'pending' || invite.kind !== 'move_together') {
+    throw new RuleError('invite_gone');
+  }
+  const setStatus = async (status: string) => {
+    const { error: e } = await db.from('invites').update({ status }).eq('id', invite.id);
+    if (e) throw e;
+  };
+  if (body.accept !== true) {
+    await setStatus('declined');
+    return { task: null };
+  }
+  const now = new Date();
+  const original = invite.task_id ? await getTaskById(db, invite.task_id) : null;
+  const open =
+    original !== null &&
+    original.user_id === invite.from_user &&
+    original.partner_id === null &&
+    R.isTaskActive(taskLike(original), now) &&
+    (await isFriend(db, uid, invite.from_user));
+  if (!open || !original) {
+    await setStatus('expired');
+    throw new RuleError('invite_gone');
+  }
+  if ((await countActive(db, uid, now)) >= R.MAX_ACTIVE_TASKS) {
+    throw new RuleError('too_many_tasks');
+  }
+  const { data: mine, error: insertError } = await db
+    .from('tasks')
+    .insert({
+      user_id: uid,
+      kind: original.kind,
+      title: original.title,
+      target: original.target,
+      progress: {},
+      repay_points: original.repay_points,
+      status: 'accepted',
+      partner_id: invite.from_user,
+      pair_task_id: original.id,
+      offered_at: now.toISOString(),
+      accepted_at: now.toISOString(),
+      deadline_at: original.deadline_at,
+    })
+    .select(TASK_COLUMNS)
+    .single<TaskRow>();
+  if (insertError) throw insertError;
+  // 搶「一起」的位置：兩個人同時接受時只有一個成功
+  const { data: claimed, error: claimError } = await db
+    .from('tasks')
+    .update({ partner_id: uid, pair_task_id: mine.id })
+    .eq('id', original.id)
+    .is('partner_id', null)
+    .select('id')
+    .maybeSingle();
+  if (claimError) throw claimError;
+  if (!claimed) {
+    await db.from('tasks').delete().eq('id', mine.id);
+    await setStatus('expired');
+    throw new RuleError('invite_gone');
+  }
+  await setStatus('accepted');
+  await db
+    .from('invites')
+    .update({ status: 'expired' })
+    .eq('task_id', original.id)
+    .eq('status', 'pending');
+  return { task: mine };
 }
 
 async function postponeTask(db: SupabaseClient, uid: string, body: Record<string, unknown>) {
@@ -203,12 +371,18 @@ async function completeTask(db: SupabaseClient, uid: string, body: Record<string
   const task = await getOwnTask(db, uid, body.taskId);
   const game = await getGame(db, uid);
   const now = new Date();
-  // 雙人加成（partner 也完成）在 M4 加入；M2 一律單人結算
+  // 雙人加成：這次完整完成，而且夥伴那一份已經完整完成 → 這次用 ×1.5 結算，並補發給夥伴
+  const partial = body.partial === true;
+  const pair = task.pair_task_id ? await getTaskById(db, task.pair_task_id) : null;
+  const fullNow =
+    !partial &&
+    R.earnedPoints(task.kind, task.progress ?? {}, task.repay_points) >= task.repay_points;
+  const duo = fullNow && pair !== null && R.isFullCompletion(taskLike(pair));
   const plan = R.completionPlan({
     task: taskLike(task),
-    partial: body.partial === true,
+    partial,
     debt: game.debt_points,
-    duo: false,
+    duo,
     now,
   });
   if (!plan.ok) throw new RuleError(plan.error);
@@ -224,30 +398,25 @@ async function completeTask(db: SupabaseClient, uid: string, body: Record<string
   if (!doneTask) throw new RuleError('not_active');
 
   const s = plan.settlement;
-  let gameState = game;
-  if (s.applied > 0) {
-    const { error: ledgerError } = await db
-      .from('debt_ledger')
-      .insert({ user_id: uid, delta: -s.applied, reason: 'task', ref_id: task.id });
-    if (ledgerError) throw ledgerError;
-    const { data, error } = await db
-      .from('game_state')
-      .update({
-        debt_points: s.newDebt,
-        puff_level: R.puffLevel(s.newDebt),
-        updated_at: now.toISOString(),
-      })
-      .eq('user_id', uid)
-      .select('debt_points, puff_level, health_score, streak_days, updated_at')
-      .single<GameRow>();
-    if (error) throw error;
-    gameState = data;
-  }
+  const gameState = await applyRepay(db, uid, game, s, task.id, now);
   const exp = await addExp(db, uid, [
     { amount: s.breakdown.task, reason: 'task_completed', ref: task.id },
     { amount: s.breakdown.duo, reason: 'duo_bonus', ref: task.id },
     { amount: s.breakdown.over, reason: 'over_repay', ref: task.id },
   ]);
+  if (duo && pair) {
+    // 先完成的夥伴：補上 ×1.5 的差額與 30 EXP（跟一次用 duo 結算的總數一樣）
+    const partnerGame = await getGame(db, pair.user_id);
+    const top = R.duoTopUp({
+      debt: partnerGame.debt_points,
+      earned: R.earnedPoints(pair.kind, pair.progress ?? {}, pair.repay_points),
+    });
+    await applyRepay(db, pair.user_id, partnerGame, top, pair.id, now);
+    await addExp(db, pair.user_id, [
+      { amount: top.breakdown.task + top.breakdown.duo, reason: 'duo_bonus', ref: pair.id },
+      { amount: top.breakdown.over, reason: 'over_repay', ref: pair.id },
+    ]);
+  }
   return { task: doneTask, settlement: s, gameState, ...exp };
 }
 
@@ -316,7 +485,8 @@ Deno.serve(async (req) => {
         return json(await completeTask(db, user.id, body));
       case 'claimDailySteps':
         return json(await claimDailySteps(db, user.id, body));
-      // respondInvite（揪他一起動）在 M4 加入
+      case 'respondInvite':
+        return json(await respondInvite(db, user.id, body));
       default:
         return json({ error: 'unknown_action' }, 400);
     }

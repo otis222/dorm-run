@@ -205,6 +205,9 @@ export const repos: Repos = DEMO_MODE ? createDemoRepos() : createSupabaseRepos(
 | `remove_friend(other uuid)`、`set_close_friend(friend uuid, make_close bool)` | |
 | `join_event(e uuid)`、`leave_event(e uuid)` | 檢查可見性、狀態、名額 |
 | `weekly_board(board text)` | `'repay'`／`'steps'`／`'puff'`；自己＋好友；週一 00:00（台北）起算 |
+| `feed_page(before timestamptz, page_size int)` | S16 一頁動態（M4，0004）：沿用 posts RLS，帶作者公開資料、徽章（`private.post_badge`：依這餐的任務算，發文者關 share_puff 時別人看到 null）、反應數、我的反應、留言數 |
+| `my_invites()` | S23（M4，0005）：送給我、還沒回覆的「一起動」邀請＋對方任務的種類／目標／點數／期限（接受前讀不到對方的任務） |
+| `inbox_activity(lim int)` | S23（M4，0005）：別人對我動態的反應與留言（新到舊，封鎖的人不列） |
 
 `private.apply_daily_debt_decay()`、`private.expire_overdue_tasks()` 只給 cron，App 不能呼叫。
 
@@ -267,11 +270,11 @@ export const repos: Repos = DEMO_MODE ? createDemoRepos() : createSupabaseRepos(
 
 | action | payload | 做什麼 |
 |---|---|---|
-| `acceptTasks` | `{ mealId?, options: TaskOption[], deadlineHours: 3\|6\|12\|24, partnerIds?: string[] }` | 建立 tasks（accepted、deadline）；有夥伴就建立 invites（move_together） |
+| `acceptTasks` | `{ mealId?, kinds: TaskKind[], deadlineHours: 3\|6\|12\|24, partnerId?: string }` | 建立 tasks（accepted、deadline）；有夥伴（M4：只配 1 位好友）就建立 invite（move_together），綁在走路＞跟練＞樓梯其中一個，飲食替代不能雙人 |
 | `postponeTask` | `{ taskId }` | 只能一次，deadline +12h |
 | `reportProgress` | `{ taskId, progress }` | 存進度（步數、完成組數、樓層）；`progress` 單調遞增 |
-| `completeTask` | `{ taskId, proofPostId? }` | 用 rules 檢查達標 → completed → 還債（不能變負；超額轉 EXP）→ EXP → 升級 → 成就；雙人：兩人都完成時各補 duo 加成 |
-| `respondInvite` | `{ inviteId, accept }` | 接受 move_together → 幫受邀者建立同內容任務（partner_id 互指） |
+| `completeTask` | `{ taskId, partial?, proofPostId? }` | 用 rules 檢查達標 → completed → 還債（不能變負；超額轉 EXP）→ EXP → 升級 → 成就；雙人：兩人都完整完成（「先還這些」不算）→ 後完成的人這次 ×1.5，先完成的人由 `duoTopUp` 補發差額＋30 EXP |
+| `respondInvite` | `{ inviteId, accept }` | 接受 move_together → 幫受邀者建立同內容、同期限的任務（partner_id、pair_task_id 互指）；已經有人一起／任務結束／不是好友 → `invite_gone` |
 | `claimDailySteps` | `{ day }` | 讀 activity_daily，≥ 6,000 步給 +15 EXP（每日一次） |
 
 所有規則數字來自 `_shared/rules.ts`（由 `src/domain/rules.ts` 同步）。CI／收尾檢查：`npm run sync:rules && git diff --exit-code supabase/functions/_shared`。

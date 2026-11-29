@@ -8,6 +8,8 @@ import type {
   Profile,
   Session,
   Task,
+  TaskKind,
+  TaskTarget,
   WeightLog,
 } from '@/domain/types';
 
@@ -65,6 +67,37 @@ export type DemoState = {
   comments: DemoComment[];
   /** M4：已經模擬過的好友回應（postId:序號；刪掉留言後不會再冒出來） */
   responded: string[];
+  /** M4：一起動的邀請（我送出的、別人送來的） */
+  invites: DemoInvite[];
+  /** M4：雙人任務（我的那一份 ↔ 夥伴）；夥伴那一份 Demo 不存，只記他什麼時候完成 */
+  duos: DemoDuo[];
+};
+
+export type DemoInvite = {
+  id: string;
+  fromId: string;
+  toId: string;
+  /** 我送出的：我的任務 id；別人送來的：null（任務內容在 task） */
+  taskId: string | null;
+  task: {
+    kind: TaskKind;
+    title: string;
+    target: TaskTarget;
+    repayPoints: number;
+    deadlineAt: string | null;
+  } | null;
+  status: 'pending' | 'accepted' | 'declined' | 'expired';
+  createdAt: string;
+};
+
+export type DemoDuo = {
+  /** 我的那一份任務 */
+  taskId: string;
+  partnerId: string;
+  /** 夥伴完整完成的時間（模擬：一起之後 DEMO_PARTNER_FINISH_MS） */
+  partnerDoneAt: string;
+  /** 雙人加成已經算過（我後完成＝結算時算；我先完成＝夥伴完成時補發） */
+  settled: boolean;
 };
 
 export type DemoPost = DemoPostSeed;
@@ -88,6 +121,8 @@ export const emptyDemoState = (): DemoState => ({
   reactions: initialDemoReactions(),
   comments: initialDemoComments(),
   responded: [],
+  invites: [],
+  duos: [],
 });
 
 let state: DemoState | null = null;

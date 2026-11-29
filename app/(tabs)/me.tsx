@@ -3,7 +3,12 @@ import { StyleSheet, View } from 'react-native';
 
 import { AvatarHead } from '@/components/avatar';
 import { Button, Card, Chip, Icon, Pill, Screen, Text } from '@/components/ui';
-import { useDevAddDebt, useGameState, useMyProfile } from '@/features/game/hooks';
+import {
+  useDevAddDebt,
+  useDevSimulateInvite,
+  useGameState,
+  useMyProfile,
+} from '@/features/game/hooks';
 import { useDemoReset, useSignOut } from '@/features/session/hooks';
 import { t } from '@/i18n/zh-TW';
 import { addDemoSteps } from '@/lib/activity';
@@ -20,6 +25,7 @@ export default function MeScreen() {
   const signOut = useSignOut();
   const reset = useDemoReset();
   const addDebt = useDevAddDebt();
+  const simulateInvite = useDevSimulateInvite();
   const { timeScale, realPedometer, mealSample, setTimeScale, setRealPedometer, setMealSample } =
     useDevSettings();
   // 拍照時假 AI 回傳哪一種：點一下換下一個
@@ -77,6 +83,13 @@ export default function MeScreen() {
               addDemoSteps(1000);
               void client.invalidateQueries({ queryKey: ['activity'] });
             }}
+          />
+          <Button
+            kind="secondary"
+            icon="account-multiple-plus-outline"
+            label={simulateInvite.isSuccess ? t.me.devInviteSent : t.me.devInvite}
+            disabled={simulateInvite.isPending}
+            onPress={() => simulateInvite.mutate()}
           />
           <View style={styles.chips}>
             <Chip

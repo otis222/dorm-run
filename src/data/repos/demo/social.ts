@@ -2,7 +2,9 @@ import { mealAssets, type MealAssetName } from '@/components/avatar/assetMap';
 import { normalizeAvatar } from '@/domain/avatar';
 import type {
   Friend,
+  InboxActivity,
   MealShare,
+  MoveInvite,
   Post,
   PostBadge,
   PostComment,
@@ -12,6 +14,7 @@ import type {
 } from '@/domain/types';
 
 import { SocialError } from '../errors';
+import { isDemoFriend } from './duo';
 import type { SocialRepo } from '../types';
 import {
   DEMO_AUTO_ACCEPT_MS,
@@ -480,6 +483,81 @@ export function createDemoSocial(): SocialRepo {
         if (!comment) throw new Error('profile missing');
         return { state: { ...state, comments: [...state.comments, c] }, value: comment };
       });
+    },
+
+    async listInvites() {
+      await tick();
+      const s = await settled();
+      const me = s.session?.userId;
+      const now = Date.now();
+      return s.invites
+        .filter((i) => i.toId === me && i.status === 'pending' && isDemoFriend(s, i.fromId))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .flatMap((i): MoveInvite[] => {
+          const from = demoPerson(i.fromId);
+          if (!from) return [];
+          const deadline = i.task?.deadlineAt ?? null;
+          return [
+            {
+              id: i.id,
+              from: toPublic(from),
+              createdAt: i.createdAt,
+              message: null,
+              task: i.task
+                ? {
+                    kind: i.task.kind,
+                    target: i.task.target,
+                    repayPoints: i.task.repayPoints,
+                    deadlineAt: deadline,
+                  }
+                : null,
+              open: deadline !== null && Date.parse(deadline) > now,
+            },
+          ];
+        });
+    },
+
+    async inboxActivity() {
+      await tick();
+      const s = await settled();
+      const me = s.session?.userId;
+      const mine = new Set(s.posts.filter((p) => p.authorId === me).map((p) => p.id));
+      const blocked = new Set(s.social.blocked.map((b) => b.userId));
+      const items: InboxActivity[] = [];
+      for (const r of s.reactions) {
+        if (!mine.has(r.postId) || r.userId === me || blocked.has(r.userId)) continue;
+        const actor = demoPerson(r.userId);
+        if (actor) {
+          items.push({
+            kind: 'reaction',
+            postId: r.postId,
+            actor: toPublic(actor),
+            reaction: r.kind,
+            body: null,
+            createdAt: r.createdAt,
+          });
+        }
+      }
+      for (const c of s.comments) {
+        if (!mine.has(c.postId) || c.userId === me || blocked.has(c.userId)) continue;
+        const actor = demoPerson(c.userId);
+        if (actor) {
+          items.push({
+            kind: 'comment',
+            postId: c.postId,
+            actor: toPublic(actor),
+            reaction: null,
+            body: c.body,
+            createdAt: c.createdAt,
+          });
+        }
+      }
+      return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30);
+    },
+
+    subscribeInbox() {
+      // Demo 沒有即時推送：收件匣與鈴鐺定時重抓（好友的模擬回應是讀取時補上的）
+      return () => undefined;
     },
 
     async deleteComment(commentId) {

@@ -1,7 +1,7 @@
 import { goBack } from '@/lib/nav';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Sprite } from '@/components/avatar';
+import { PersonRow } from '@/components/social/PersonRow';
 import {
   Button,
   Card,
@@ -20,6 +21,7 @@ import {
   IconButton,
   Pill,
   Screen,
+  Sheet,
   Text,
   type IconName,
 } from '@/components/ui';
@@ -27,13 +29,16 @@ import { GameRuleError } from '@/data/repos/errors';
 import {
   DEADLINE_HOURS,
   DEFAULT_DEADLINE_HOURS,
+  duoTaskKind,
   repayOptions,
   targetAmount,
   type DeadlineHours,
   type TaskKind,
   type TaskOption,
 } from '@/domain/rules';
+import type { Friend } from '@/domain/types';
 import { useAcceptTasks, useGameState } from '@/features/game/hooks';
+import { useFriends } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { formatNumber } from '@/lib/time';
 import { colors, radius, space, stroke } from '@/theme/tokens';
@@ -65,6 +70,10 @@ export default function RepayScreen() {
   const [hours, setHours] = useState<DeadlineHours>(DEFAULT_DEADLINE_HOURS);
   const [showMore, setShowMore] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
+  // 揪朋友一起（只配 1 位）：邀請綁在走路／跟練／樓梯其中一個
+  const [partner, setPartner] = useState<Friend | null>(null);
+  const [picking, setPicking] = useState(false);
+  const duoKind = duoTaskKind(selected);
 
   const main = options.filter((o) => o.kind !== 'stairs');
   const more = options.filter((o) => o.kind === 'stairs');
@@ -80,11 +89,20 @@ export default function RepayScreen() {
       return;
     }
     accept.mutate(
-      { kinds: selected, deadlineHours: hours, mealId },
+      {
+        kinds: selected,
+        deadlineHours: hours,
+        mealId,
+        partnerId: partner && duoKind ? partner.id : undefined,
+      },
       {
         onSuccess: (tasks) => {
-          const first = tasks[0];
-          router.replace((first ? `/task/${first.id}` : '/') as Href);
+          // 有揪朋友 → 直接打開綁了邀請的那個任務，並顯示「已邀請，等對方接受」
+          const duoTask = partner && duoKind ? tasks.find((x) => x.kind === duoKind) : undefined;
+          const first = duoTask ?? tasks[0];
+          const invited =
+            duoTask && partner ? `?invited=${encodeURIComponent(partner.displayName)}` : '';
+          router.replace((first ? `/task/${first.id}${invited}` : '/') as Href);
         },
       },
     );
@@ -156,20 +174,28 @@ export default function RepayScreen() {
         ))}
       </View>
 
-      <View
-        style={styles.friendRow}
-        accessible
-        accessibilityLabel={`${t.repay.friend}，${t.repay.friendSoon}`}
-      >
-        <Icon name="account-multiple-plus-outline" size={22} color={colors.textMuted} />
-        <View style={styles.flex}>
-          <Text color="textMuted">{t.repay.friend}</Text>
-          <Text variant="caption" color="textMuted">
-            {t.repay.friendSoon}
-          </Text>
-        </View>
-        <Icon name="lock-outline" size={18} color={colors.textMuted} />
-      </View>
+      <FriendPick
+        partner={partner}
+        duoTask={
+          duoKind
+            ? t.repay.optionTitle[duoKind](
+                formatNumber(
+                  targetAmount(options.find((o) => o.kind === duoKind)?.target ?? { steps: 0 }),
+                ),
+              )
+            : null
+        }
+        onPick={() => setPicking(true)}
+        onClear={() => setPartner(null)}
+      />
+      <FriendSheet
+        visible={picking}
+        onClose={() => setPicking(false)}
+        onPick={(f) => {
+          setPartner(f);
+          setPicking(false);
+        }}
+      />
 
       {hint || errorCode ? (
         <View style={styles.note}>
@@ -193,6 +219,101 @@ export default function RepayScreen() {
         </Text>
       </View>
     </Screen>
+  );
+}
+
+/** 「找朋友一起」：選了誰、邀請綁在哪個任務；只選飲食替代時說明不能一起 */
+function FriendPick({
+  partner,
+  duoTask,
+  onPick,
+  onClear,
+}: {
+  partner: Friend | null;
+  /** 邀請會綁的任務名稱（null＝只選了飲食替代，不能一起） */
+  duoTask: string | null;
+  onPick: () => void;
+  onClear: () => void;
+}) {
+  if (partner && duoTask) {
+    return (
+      <Card tone="alt">
+        <PersonRow person={partner} detail={t.repay.friendBound(duoTask)}>
+          <Chip label={t.repay.friendChange} onPress={onPick} />
+        </PersonRow>
+        <Button kind="ghost" icon="close" label={t.repay.friendRemove} onPress={onClear} />
+        <Text variant="footnote" color="textMuted">
+          {t.repay.friendPicked(partner.displayName)}・{t.repay.friendHint}
+        </Text>
+      </Card>
+    );
+  }
+  return (
+    <Card
+      onPress={duoTask ? onPick : undefined}
+      accessibilityRole="button"
+      accessibilityLabel={`${t.repay.friend}，${duoTask ? t.repay.friendHint : t.repay.friendNoDuo}`}
+    >
+      <View style={styles.optionRow}>
+        <View style={[styles.iconCircle, { backgroundColor: colors.roseSoft }]}>
+          <Icon name="account-multiple-plus-outline" size={24} />
+        </View>
+        <View style={styles.flex}>
+          <Text variant="headline" color={duoTask ? 'text' : 'textMuted'}>
+            {t.repay.friend}
+          </Text>
+          <Text variant="footnote" color="textMuted">
+            {duoTask ? t.repay.friendHint : t.repay.friendNoDuo}
+          </Text>
+        </View>
+        {duoTask ? <Icon name="chevron-right" size={24} /> : null}
+      </View>
+    </Card>
+  );
+}
+
+/** 選一位好友（只能 1 位） */
+function FriendSheet({
+  visible,
+  onClose,
+  onPick,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onPick: (friend: Friend) => void;
+}) {
+  const friends = useFriends();
+  const list = friends.data ?? [];
+  return (
+    <Sheet visible={visible} title={t.repay.friendSheet} onClose={onClose}>
+      {list.length === 0 && !friends.isPending ? (
+        <>
+          <Text color="textMuted">{t.repay.friendNone}</Text>
+          <Button
+            kind="secondary"
+            icon="account-plus-outline"
+            label={t.repay.friendAdd}
+            onPress={() => {
+              onClose();
+              router.push('/friends' as Href);
+            }}
+          />
+        </>
+      ) : (
+        <ScrollView style={styles.sheetList} contentContainerStyle={styles.sheetListContent}>
+          {list.map((f) => (
+            <PersonRow key={f.id} person={f} close={f.isClose}>
+              <Chip
+                label={t.repay.friendPick(f.displayName)}
+                icon="account-multiple"
+                tone="rose"
+                onPress={() => onPick(f)}
+              />
+            </PersonRow>
+          ))}
+        </ScrollView>
+      )}
+    </Sheet>
   );
 }
 
@@ -298,16 +419,8 @@ const styles = StyleSheet.create({
     borderColor: colors.ink,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  friendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.md,
-    borderRadius: radius.lg,
-    borderWidth: stroke,
-    borderStyle: 'dashed',
-    borderColor: colors.border,
-  },
+  sheetList: { maxHeight: 360 },
+  sheetListContent: { gap: space.md, paddingVertical: space.xs },
   note: {
     flexDirection: 'row',
     alignItems: 'center',

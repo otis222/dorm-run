@@ -253,11 +253,32 @@ check('A invites friend B', r.ok, r.err);
 r = await as(A, `insert into public.invites (from_user, to_user, kind) values ('${A}','${C}','move_together')`);
 check('A cannot invite stranger C', !r.ok, JSON.stringify(r));
 
+// 14b duo + inbox（0005）
+await db.exec(`insert into public.tasks (id, user_id, kind, title, target, repay_points, status, accepted_at, deadline_at) values ('44444444-4444-4444-4444-444444444444','${A}','steps','走路','{"steps":4000}', 4, 'accepted', now(), now() + interval '12 hours')`);
+r = await as(A, `update public.tasks set pair_task_id = null where user_id = '${A}'`);
+check('client cannot write tasks.pair_task_id', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+r = await as(A, `insert into public.invites (from_user, to_user, kind, task_id) values ('${A}','${B}','move_together','44444444-4444-4444-4444-444444444444')`);
+check('A invites B to move together with a task', r.ok, r.err);
+r = await as(B, `select from_name, task_kind, task_points, task_open from public.my_invites() where task_kind is not null`);
+check('my_invites: B sees the task summary', r.ok && r.rows.length === 1 && r.rows[0].task_kind === 'steps' && r.rows[0].task_points === 4 && r.rows[0].task_open === true, JSON.stringify(r));
+r = await as(C, `select id from public.my_invites()`);
+check('my_invites: stranger sees nothing', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select * from public.tasks where id = '44444444-4444-4444-4444-444444444444'`);
+check('invitee cannot read the task before accepting', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select kind, reaction, actor_name from public.inbox_activity()`);
+check('inbox_activity: A sees B reactions and comment', r.ok && r.rows.length >= 3 && r.rows.every((x) => x.actor_name === 'Bob'), JSON.stringify(r));
+r = await as(B, `select kind from public.inbox_activity()`);
+check('inbox_activity: B has nothing on own posts', r.ok && r.rows.length === 0, JSON.stringify(r));
+
 // 15 blocks
 r = await as(B, `insert into public.blocks (blocker, blocked) values ('${B}','${A}')`);
 check('B blocks A', r.ok, r.err);
 r = await as(B, `select id from public.posts where user_id = '${A}'`);
 check('blocked: B no longer sees A posts', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select id from public.my_invites()`);
+check('blocked: invites from A disappear', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select kind from public.inbox_activity()`);
+check('blocked: A no longer sees B activity', r.ok && r.rows.length === 0, JSON.stringify(r));
 r = await as(B, `select public.send_friend_request('carol_h') as s`);
 check('B -> C request', r.ok, r.err);
 

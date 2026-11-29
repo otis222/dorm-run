@@ -25,6 +25,8 @@ export function useTask(id: string | undefined) {
     queryKey: qk.task(id ?? ''),
     queryFn: () => repos.game.getTask(id ?? ''),
     enabled: !!id,
+    // 揪的朋友接受了 → 任務上會出現夥伴（Demo 是 4 秒後模擬接受）
+    refetchInterval: 10_000,
   });
 }
 
@@ -82,6 +84,33 @@ export function useCompleteTask() {
       await cancelTaskReminders(result.task.id);
       await refresh();
     },
+  });
+}
+
+/** S23 回覆「一起動」邀請：接受 → 多一份任務（排提醒）；收件匣與任務列表重抓 */
+export function useRespondInvite() {
+  const client = useQueryClient();
+  const refresh = useRefreshGame();
+  return useMutation({
+    mutationFn: ({ inviteId, accept }: { inviteId: string; accept: boolean }) =>
+      repos.game.respondInvite(inviteId, accept),
+    onSuccess: async (task) => {
+      if (task) await scheduleTaskReminders(task);
+      await refresh();
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: qk.invites }),
+  });
+}
+
+/** Demo：「模擬好友揪我一起」 */
+export function useDevSimulateInvite() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => {
+      if (!repos.dev) throw new Error('demo only');
+      return repos.dev.simulateInvite();
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.invites }),
   });
 }
 

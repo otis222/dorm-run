@@ -5,7 +5,9 @@ import type {
   AvatarConfig,
   Friend,
   FriendRequestResult,
+  InboxActivity,
   MealShare,
+  MoveInvite,
   Post,
   PostBadge,
   PostKind,
@@ -14,6 +16,8 @@ import type {
   PublicProfile,
   ReactionKind,
   RoastLevel,
+  TaskKind,
+  TaskTarget,
   Visibility,
 } from '@/domain/types';
 
@@ -106,6 +110,39 @@ type CommentRow = {
   created_at: string;
 };
 const COMMENT_COLUMNS = 'id, post_id, user_id, body, sticker, created_at';
+
+/** public.my_invites 的一列（0005_duo_inbox.sql） */
+type InviteRow = {
+  id: string;
+  created_at: string;
+  message: string | null;
+  from_id: string;
+  from_handle: string;
+  from_name: string;
+  from_avatar: AvatarConfig | Record<string, never> | null;
+  from_level: number;
+  from_roast: number;
+  task_kind: TaskKind | null;
+  task_target: TaskTarget | null;
+  task_points: number | null;
+  task_deadline: string | null;
+  task_open: boolean;
+};
+
+/** public.inbox_activity 的一列 */
+type ActivityRow = {
+  kind: 'reaction' | 'comment';
+  post_id: string;
+  created_at: string;
+  reaction: ReactionKind | null;
+  body: string | null;
+  actor_id: string;
+  actor_handle: string;
+  actor_name: string;
+  actor_avatar: AvatarConfig | Record<string, never> | null;
+  actor_level: number;
+  actor_roast: number;
+};
 
 /** Postgres：重複按（主鍵衝突）／RLS 擋下 */
 const UNIQUE_VIOLATION = '23505';
@@ -405,6 +442,75 @@ export function createSupabaseSocial(
       const author = (await profilesByIds([me])).get(me);
       if (!author) throw new Error('profile missing');
       return toComment(data, author);
+    },
+
+    async listInvites() {
+      const { data, error } = await db().rpc('my_invites');
+      if (error) throw error;
+      return ((data ?? []) as InviteRow[]).map((r): MoveInvite => ({
+        id: r.id,
+        from: toPublic({
+          id: r.from_id,
+          handle: r.from_handle,
+          display_name: r.from_name,
+          avatar: r.from_avatar,
+          level: r.from_level,
+          roast_level: r.from_roast,
+        }),
+        createdAt: r.created_at,
+        message: r.message,
+        task:
+          r.task_kind && r.task_target && r.task_points !== null
+            ? {
+                kind: r.task_kind,
+                target: r.task_target,
+                repayPoints: r.task_points,
+                deadlineAt: r.task_deadline,
+              }
+            : null,
+        open: r.task_open,
+      }));
+    },
+
+    async inboxActivity() {
+      const { data, error } = await db().rpc('inbox_activity', { lim: 30 });
+      if (error) throw error;
+      return ((data ?? []) as ActivityRow[]).map((r): InboxActivity => ({
+        kind: r.kind,
+        postId: r.post_id,
+        actor: toPublic({
+          id: r.actor_id,
+          handle: r.actor_handle,
+          display_name: r.actor_name,
+          avatar: r.actor_avatar,
+          level: r.actor_level,
+          roast_level: r.actor_roast,
+        }),
+        reaction: r.reaction,
+        body: r.body,
+        createdAt: r.created_at,
+      }));
+    },
+
+    subscribeInbox(onChange) {
+      // Realtime（RLS 照常套用）：送給我的邀請、別人按的反應與留言（看得到的貼文才會收到；畫面再過濾）
+      const channel = db()
+        .channel(`inbox-${Date.now()}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'invites' }, () =>
+          onChange(),
+        )
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'post_reactions' },
+          () => onChange(),
+        )
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'post_comments' }, () =>
+          onChange(),
+        )
+        .subscribe();
+      return () => {
+        void db().removeChannel(channel);
+      };
     },
 
     async deleteComment(commentId) {

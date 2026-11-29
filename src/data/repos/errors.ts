@@ -8,6 +8,8 @@ const GAME_ERRORS: readonly GameError[] = [
   'not_active',
   'already_postponed',
   'not_done',
+  'bad_partner',
+  'invite_gone',
 ];
 
 /** 遊戲規則錯誤（Demo 與 Edge Function 共用 code）：畫面用 code 換成友善文案 */

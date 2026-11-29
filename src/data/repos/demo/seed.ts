@@ -111,8 +111,11 @@ export const DEMO_PEOPLE: Profile[] = [...DEMO_FRIENDS, ...DEMO_OTHERS];
 
 export const TAKEN_HANDLES = new Set(DEMO_PEOPLE.map((f) => f.handle));
 
-/** Demo 送出的好友邀請：這麼久之後對方「自動接受」（模擬朋友在另一支手機按接受） */
+/** Demo 送出的好友邀請／一起動邀請：這麼久之後對方「自動接受」（模擬朋友在另一支手機按接受） */
 export const DEMO_AUTO_ACCEPT_MS = 4000;
+
+/** 一起動：夥伴在一起之後這麼久「完整完成」他那一份（模擬；之後你完成就有 ×1.5） */
+export const DEMO_PARTNER_FINISH_MS = 30_000;
 
 /**
  * 示範動態（S16）：好友吃了什麼、還債中／還清了。時間相對於「建立 Demo 資料的當下」。

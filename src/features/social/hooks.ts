@@ -5,6 +5,7 @@ import {
   useQueryClient,
   type InfiniteData,
 } from '@tanstack/react-query';
+import { useEffect } from 'react';
 
 import { repos } from '@/data/repos';
 import { SocialError } from '@/data/repos/errors';
@@ -21,6 +22,7 @@ import type {
 } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
 import { qk } from '@/lib/queryClient';
+import { useInboxSeen } from '@/stores/inbox';
 
 // ---------------------------------------------------------------------------
 // 好友（S22）
@@ -223,6 +225,50 @@ export function useDeleteComment() {
       await client.invalidateQueries({ queryKey: qk.comments(postId) });
     },
   });
+}
+
+// ---------------------------------------------------------------------------
+// 收件匣（S23）
+// ---------------------------------------------------------------------------
+
+/** 一起動的邀請：15 秒重抓一次（Supabase 另外有 Realtime 即時通知） */
+export function useInvites() {
+  return useQuery({
+    queryKey: qk.invites,
+    queryFn: () => repos.social.listInvites(),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useInboxActivity() {
+  return useQuery({
+    queryKey: qk.inbox,
+    queryFn: () => repos.social.inboxActivity(),
+    refetchInterval: 30_000,
+  });
+}
+
+/** 主頁鈴鐺的小圓點：有沒回覆的邀請，或上次打開收件匣之後的新互動 */
+export function useInboxUnread(): boolean {
+  const invites = useInvites();
+  const activity = useInboxActivity();
+  const seenAt = useInboxSeen((s) => s.seenAt);
+  if ((invites.data?.length ?? 0) > 0) return true;
+  return (activity.data ?? []).some((a) => seenAt === null || a.createdAt > seenAt);
+}
+
+/** 收件匣有新東西（Realtime）→ 重抓邀請、互動、動態牆 */
+export function useInboxRealtime() {
+  const client = useQueryClient();
+  useEffect(
+    () =>
+      repos.social.subscribeInbox(() => {
+        void client.invalidateQueries({ queryKey: qk.invites });
+        void client.invalidateQueries({ queryKey: qk.inbox });
+        void client.invalidateQueries({ queryKey: qk.feed });
+      }),
+    [client],
+  );
 }
 
 /** 搜尋結果該顯示哪個按鈕：已是好友／已送出／對方邀請你／加好友 */

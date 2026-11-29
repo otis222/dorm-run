@@ -918,7 +918,11 @@ export type GameError =
   | 'too_many_tasks'
   | 'not_active'
   | 'already_postponed'
-  | 'not_done';
+  | 'not_done'
+  /** 揪朋友一起：對象不是好友、封鎖、自己，或只選了飲食替代 */
+  | 'bad_partner'
+  /** 邀請已經失效（任務結束、已經有人一起、不是好友了） */
+  | 'invite_gone';
 
 export const MAX_ACTIVE_TASKS = 4;
 
@@ -1039,4 +1043,57 @@ export function isExpired(task: TaskLike, now: Instant): boolean {
   return (
     task.status === 'accepted' && task.deadlineAt !== null && toMs(task.deadlineAt) <= toMs(now)
   );
+}
+
+// ---------------------------------------------------------------------------
+// 雙人（揪朋友一起還債，M4）：Demo repo 與 Edge Function `game` 共用
+// ---------------------------------------------------------------------------
+
+/** 揪朋友一起只綁一個「動得起來」的任務：走路 > 居家跟練 > 爬樓梯；飲食替代不能雙人 */
+export const DUO_KIND_ORDER: readonly TaskKind[] = ['steps', 'home_workout', 'stairs'];
+
+export function duoTaskKind(kinds: readonly TaskKind[]): TaskKind | null {
+  return DUO_KIND_ORDER.find((k) => kinds.includes(k)) ?? null;
+}
+
+/** 完整完成（達標，不是「先還這些」）：雙人加成只算兩人都完整完成 */
+export function isFullCompletion(task: {
+  status: string;
+  kind: TaskKind;
+  progress: TaskProgress;
+  repayPoints: number;
+}): boolean {
+  return (
+    task.status === 'completed' &&
+    earnedPoints(task.kind, task.progress, task.repayPoints) >= task.repayPoints
+  );
+}
+
+/**
+ * 雙人補發：先完成的人，在夥伴也完整完成時補上 ×1.5 的差額（ceil(earned × 1.5) − earned）
+ * 與 30 EXP。差額一樣不能讓債變負；抵掉的每點 +5 EXP、超出的每點 +5 EXP——
+ * 跟「一次用 duo 結算」的總數完全一樣（docs/03 §10 雙人範例：40 + 40 = 80）。
+ */
+export function duoTopUp({ debt, earned }: { debt: number; earned: number }): Settlement {
+  if (earned <= 0) {
+    return {
+      applied: 0,
+      newDebt: debt,
+      overRepay: 0,
+      exp: 0,
+      breakdown: { task: 0, duo: 0, over: 0 },
+    };
+  }
+  const extra = Math.ceil(earned * DUO_MULTIPLIER - EPS) - earned;
+  const applied = Math.min(Math.max(0, debt), extra);
+  const overRepay = extra - applied;
+  const task = EXP.taskPerPoint * applied;
+  const over = EXP.overRepayPerPoint * overRepay;
+  return {
+    applied,
+    newDebt: debt - applied,
+    overRepay,
+    exp: task + EXP.duoBonus + over,
+    breakdown: { task, duo: EXP.duoBonus, over },
+  };
 }

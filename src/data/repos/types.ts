@@ -16,11 +16,13 @@ import type {
   FriendRequest,
   FriendRequestResult,
   GameState,
+  InboxActivity,
   Meal,
   MealItem,
   MealResult,
   MealShare,
   MealSlot,
+  MoveInvite,
   NewMeal,
   PhotoSource,
   Post,
@@ -68,6 +70,8 @@ export type AcceptTasksInput = {
   kinds: TaskKind[];
   deadlineHours: DeadlineHours;
   mealId?: string;
+  /** 揪 1 位好友一起（邀請綁在走路／跟練／樓梯其中一個；兩人都完整完成 → 各自還款 ×1.5） */
+  partnerId?: string;
 };
 
 /**
@@ -87,6 +91,8 @@ export interface GameRepo {
   completeTask(taskId: string, opts?: { partial?: boolean }): Promise<TaskResult>;
   /** 單日 ≥ 6,000 步 +15 EXP（每日一次；回傳這次拿到的 EXP，已領過就是 0） */
   claimDailySteps(day: string): Promise<{ exp: number }>;
+  /** 回覆「一起動」邀請：接受 → 回傳我的那一份任務；拒絕 → null；失效 → GameRuleError('invite_gone') */
+  respondInvite(inviteId: string, accept: boolean): Promise<Task | null>;
 }
 
 export interface ActivityRepo {
@@ -167,6 +173,13 @@ export interface SocialRepo {
   addComment(postId: string, body: string): Promise<PostComment>;
   /** 刪除：自己的留言，或自己貼文下的任何留言 */
   deleteComment(commentId: string): Promise<void>;
+
+  /** S23：別人送給我、還沒回覆的「一起動」邀請 */
+  listInvites(): Promise<MoveInvite[]>;
+  /** S23：別人對我的動態按的反應與留言（新到舊，最多 30 則） */
+  inboxActivity(): Promise<InboxActivity[]>;
+  /** 收件匣有新東西時通知（Supabase：Realtime；Demo：不需要，畫面定時重抓）；回傳取消訂閱 */
+  subscribeInbox(onChange: () => void): () => void;
 }
 
 /** 只有 Demo 模式有：重置假資料、製造債、補跑排程 */
@@ -176,6 +189,8 @@ export interface DevRepo {
   addDebt(points: number): Promise<GameState>;
   /** 補做 App 關著期間的 04:00 減半與任務到期（正式版由 Supabase Cron 做） */
   runSchedules(): Promise<void>;
+  /** 「模擬好友揪我一起」：小星星送來一個走路的一起動邀請（測收件匣） */
+  simulateInvite(): Promise<void>;
 }
 
 export interface Repos {

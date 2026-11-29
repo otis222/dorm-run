@@ -35,6 +35,7 @@ import {
   useReportProgress,
   useTask,
 } from '@/features/game/hooks';
+import { useFriends } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { addDemoSteps, getActivityProvider } from '@/lib/activity';
 import { env } from '@/lib/env';
@@ -45,7 +46,7 @@ const POLL_MS = 4000;
 
 /** S12 任務進行中：倒數環、已還／應還、依類型的進度面板、延後／先還這些／完成 */
 export default function TaskScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, invited } = useLocalSearchParams<{ id: string; invited?: string }>();
   const task = useTask(id);
   const game = useGameState();
   const now = useNow();
@@ -53,8 +54,19 @@ export default function TaskScreen() {
   const postpone = usePostponeTask();
   const [confirmPartial, setConfirmPartial] = useState(false);
   const [result, setResult] = useState<{ r: TaskResult; puffBefore: number } | null>(null);
+  const friends = useFriends();
+  const partnerName = (id: string) => friends.data?.find((f) => f.id === id)?.displayName ?? '';
 
-  if (result) return <DoneView result={result.r} puffBefore={result.puffBefore} />;
+  if (result) {
+    const partner = result.r.task.partnerId;
+    return (
+      <DoneView
+        result={result.r}
+        puffBefore={result.puffBefore}
+        partnerName={partner ? partnerName(partner) : null}
+      />
+    );
+  }
   if (task.isPending) {
     return (
       <Screen scroll={false} contentStyle={styles.center}>
@@ -176,9 +188,17 @@ export default function TaskScreen() {
         </View>
       </View>
       <View style={styles.lockedRow}>
-        <Icon name="account-multiple-plus-outline" size={20} color={colors.textMuted} />
-        <Text variant="footnote" color="textMuted" style={styles.flex}>
-          {`${t.task.friend}・${t.repay.friendSoon}`}
+        <Icon
+          name={tk.partnerId ? 'account-multiple' : 'account-multiple-plus-outline'}
+          size={20}
+          color={tk.partnerId ? colors.ink : colors.textMuted}
+        />
+        <Text variant="footnote" color={tk.partnerId ? 'text' : 'textMuted'} style={styles.flex}>
+          {tk.partnerId
+            ? t.task.partner(partnerName(tk.partnerId))
+            : invited
+              ? t.task.invited(invited)
+              : t.task.partnerHint}
         </Text>
       </View>
     </Screen>
@@ -371,7 +391,18 @@ function EndedView({ mood, line }: { mood: 'sleepy' | 'ok' | 'cheer'; line: stri
 }
 
 /** 完成：消風（先 squash 再回彈）＋ EXP 跳字；升級時顯示徽章（S14 特效在 M6） */
-function DoneView({ result, puffBefore }: { result: TaskResult; puffBefore: number }) {
+function DoneView({
+  result,
+  puffBefore,
+  partnerName,
+}: {
+  result: TaskResult;
+  puffBefore: number;
+  /** 一起動的夥伴（沒有＝單人任務） */
+  partnerName: string | null;
+}) {
+  const duo = result.settlement.breakdown.duo > 0;
+  const full = result.task.status === 'completed' && result.settlement.exp > 0;
   const profile = useMyProfile();
   const base = useMyBodyBase();
   const reduceMotion = useReducedMotion();
@@ -428,6 +459,9 @@ function DoneView({ result, puffBefore }: { result: TaskResult; puffBefore: numb
           size="md"
           strong
         />
+        {duo ? (
+          <Pill label={t.task.doneDuo} tone="sky" icon="account-multiple" size="md" strong />
+        ) : null}
         {result.leveledUp ? (
           <Pill
             label={t.task.levelUp(result.level)}
@@ -438,6 +472,11 @@ function DoneView({ result, puffBefore }: { result: TaskResult; puffBefore: numb
           />
         ) : null}
       </View>
+      {partnerName !== null && !duo && full ? (
+        <Text variant="footnote" color="textMuted" align="center">
+          {t.task.doneDuoLater(partnerName)}
+        </Text>
+      ) : null}
       <Button
         label={t.task.backHome}
         size="lg"

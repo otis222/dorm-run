@@ -3,10 +3,13 @@
  * 只是資料存在本機。正式版邏輯在 supabase/functions/game/index.ts。
  */
 import {
+  MAX_ACTIVE_TASKS,
   addDebt,
   dailyDecay,
   dailyStepsExp,
   decaysBetween,
+  duoTaskKind,
+  earnedPoints,
   isExpired,
   isTaskActive,
   levelFromExp,
@@ -21,7 +24,9 @@ import { useDevSettings } from '@/stores/dev';
 
 import { GameRuleError } from '../errors';
 import type { ActivityRepo, DevRepo, GameRepo } from '../types';
-import { loadDemoState, updateDemoState, type DemoState } from './store';
+import { incomingDemoInvite, isDemoFriend, settleDuos } from './duo';
+import { DEMO_PARTNER_FINISH_MS } from './seed';
+import { loadDemoState, updateDemoState, type DemoInvite, type DemoState } from './store';
 
 const HOUR = 3_600_000;
 const MAX_KEPT_TASKS = 50;
@@ -60,6 +65,14 @@ async function mutate<T>(fn: (s: DemoState) => { state: DemoState; value: T }): 
   return value;
 }
 
+/** 讀之前先補上雙人的模擬（好友接受、好友完成 → 補發），存回本機 */
+function settled(): Promise<DemoState> {
+  return mutate((s) => {
+    const next = settleDuos(s);
+    return { state: next, value: next };
+  });
+}
+
 export function createDemoGame(): {
   game: GameRepo;
   activity: ActivityRepo;
@@ -67,26 +80,31 @@ export function createDemoGame(): {
 } {
   const game: GameRepo = {
     async getState() {
-      const s = await loadDemoState();
+      const s = await settled();
       return s.session ? s.game : null;
     },
 
     async listActiveTasks() {
-      const s = await loadDemoState();
+      const s = await settled();
       if (!s.session) return [];
       const now = Date.now();
       return s.tasks.filter((t) => isTaskActive(t, now));
     },
 
     async getTask(id) {
-      const s = await loadDemoState();
+      const s = await settled();
       return s.tasks.find((t) => t.id === id) ?? null;
     },
 
-    acceptTasks({ kinds, deadlineHours, mealId }) {
+    acceptTasks({ kinds, deadlineHours, mealId, partnerId }) {
       return mutate((s) => {
         const g = requireGame(s);
         const now = Date.now();
+        // 揪 1 位好友：邀請綁在走路／跟練／樓梯其中一個（飲食替代不能雙人）
+        const duoKind = partnerId ? duoTaskKind(kinds) : null;
+        if (partnerId && (!duoKind || !isDemoFriend(s, partnerId))) {
+          throw new GameRuleError('bad_partner');
+        }
         const plan = planTasks({
           debt: g.debtPoints,
           kinds,
@@ -111,8 +129,25 @@ export function createDemoGame(): {
           postponed: false,
           completedAt: null,
         }));
+        const duoTask = duoKind ? created.find((t) => t.kind === duoKind) : undefined;
+        const invite: DemoInvite | null =
+          partnerId && duoTask && s.session
+            ? {
+                id: `demo-invite-${now}`,
+                fromId: s.session.userId,
+                toId: partnerId,
+                taskId: duoTask.id,
+                task: null,
+                status: 'pending',
+                createdAt: new Date(now).toISOString(),
+              }
+            : null;
         return {
-          state: { ...s, tasks: [...created, ...s.tasks].slice(0, MAX_KEPT_TASKS) },
+          state: {
+            ...s,
+            tasks: [...created, ...s.tasks].slice(0, MAX_KEPT_TASKS),
+            invites: invite ? [...s.invites, invite] : s.invites,
+          },
           value: created,
         };
       });
@@ -138,14 +173,22 @@ export function createDemoGame(): {
     },
 
     completeTask(taskId, opts) {
-      return mutate((s) => {
+      return mutate((s0) => {
+        const s = settleDuos(s0);
         const g = requireGame(s);
         if (!s.me) throw new Error('尚未登入');
         const task = findTask(s, taskId);
+        const partial = opts?.partial ?? false;
+        // 雙人：這次完整完成、而且好友已經完成 → ×1.5（好友還沒完成 → 先單人結算，好友完成時補發）
+        const pair = s.duos.find((d) => d.taskId === task.id && !d.settled);
+        const fullNow =
+          !partial && earnedPoints(task.kind, task.progress, task.repayPoints) >= task.repayPoints;
+        const duo = !!pair && fullNow && Date.parse(pair.partnerDoneAt) <= Date.now();
         const plan = completionPlan({
           task,
-          partial: opts?.partial ?? false,
+          partial,
           debt: g.debtPoints,
+          duo,
           now: Date.now(),
         });
         if (!plan.ok) throw new GameRuleError(plan.error);
@@ -167,8 +210,65 @@ export function createDemoGame(): {
             game: gameState,
             me: { ...s.me, exp, level },
             tasks: replaceTask(s, doneTask),
+            duos: duo ? s.duos.map((d) => (d === pair ? { ...d, settled: true } : d)) : s.duos,
           },
           value: result,
+        };
+      });
+    },
+
+    respondInvite(inviteId, accept) {
+      return mutate((s0) => {
+        const s = settleDuos(s0);
+        const me = s.session?.userId;
+        const inv = s.invites.find((i) => i.id === inviteId && i.toId === me);
+        if (!me || !inv || inv.status !== 'pending') throw new GameRuleError('invite_gone');
+        const setStatus = (status: DemoInvite['status']) =>
+          s.invites.map((i) => (i.id === inv.id ? { ...i, status } : i));
+        if (!accept) return { state: { ...s, invites: setStatus('declined') }, value: null };
+        const now = Date.now();
+        const snap = inv.task;
+        if (
+          !snap?.deadlineAt ||
+          Date.parse(snap.deadlineAt) <= now ||
+          !isDemoFriend(s, inv.fromId)
+        ) {
+          throw new GameRuleError('invite_gone');
+        }
+        if (s.tasks.filter((t) => isTaskActive(t, now)).length >= MAX_ACTIVE_TASKS) {
+          throw new GameRuleError('too_many_tasks');
+        }
+        const task: Task = {
+          id: uuid(),
+          kind: snap.kind,
+          title: snap.title,
+          target: snap.target,
+          progress: {},
+          repayPoints: snap.repayPoints,
+          status: 'accepted',
+          sourceMealId: null,
+          partnerId: inv.fromId,
+          acceptedAt: new Date(now).toISOString(),
+          deadlineAt: snap.deadlineAt,
+          postponed: false,
+          completedAt: null,
+        };
+        return {
+          state: {
+            ...s,
+            tasks: [task, ...s.tasks].slice(0, MAX_KEPT_TASKS),
+            invites: setStatus('accepted'),
+            duos: [
+              ...s.duos,
+              {
+                taskId: task.id,
+                partnerId: inv.fromId,
+                partnerDoneAt: new Date(now + DEMO_PARTNER_FINISH_MS).toISOString(),
+                settled: false,
+              },
+            ],
+          },
+          value: task,
         };
       });
     },
@@ -233,7 +333,14 @@ export function createDemoGame(): {
           isExpired(t, now) ? { ...t, status: 'expired' as const } : t,
         );
         const game = debt === s.game.debtPoints ? s.game : withDebt(s.game, debt);
-        return { ...s, game, tasks, lastScheduleAt: now };
+        return settleDuos({ ...s, game, tasks, lastScheduleAt: now }, now);
+      });
+    },
+
+    async simulateInvite() {
+      await updateDemoState((s) => {
+        const invite = incomingDemoInvite(s, Date.now(), hourMs());
+        return invite ? { ...s, invites: [...s.invites, invite] } : s;
       });
     },
   };

@@ -292,6 +292,33 @@ export type FeedPage = { posts: Post[]; nextCursor: string | null };
 /** S09：這餐分享成的動態（每餐最多一則） */
 export type MealShare = { postId: string; visibility: Visibility; caption: string | null };
 
+/** S23：別人送給我的「一起動」邀請（接受 → 我也有一份同內容、同期限的任務） */
+export type MoveInvite = {
+  id: string;
+  from: PublicProfile;
+  createdAt: string;
+  message: string | null;
+  /** 對方要一起還的任務（種類、目標、點數、期限） */
+  task: {
+    kind: TaskKind;
+    target: TaskTarget;
+    repayPoints: number;
+    deadlineAt: string | null;
+  } | null;
+  /** 還能不能接（任務進行中、沒過期、還沒有人一起） */
+  open: boolean;
+};
+
+/** S23：別人對我的動態按的反應、留言 */
+export type InboxActivity = {
+  kind: 'reaction' | 'comment';
+  postId: string;
+  actor: PublicProfile;
+  reaction: ReactionKind | null;
+  body: string | null;
+  createdAt: string;
+};
+
 /** 留言（文字；貼圖在完整版） */
 export type PostComment = {
   id: string;
