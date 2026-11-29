@@ -1,153 +1,87 @@
 import {
-  AVATAR_OPTIONS,
-  BLINK_EYES,
-  EXPRESSIONS,
-  buildLayer,
-  expressionLayers,
-  extraLayer,
-  extraSlot,
-  hairIndex,
+  CHARACTERS,
+  characterImage,
+  displayBuild,
   isAvatarConfig,
   normalizeAvatar,
   randomAvatar,
-  withPart,
 } from './avatar';
-import catalog from './avatarCatalog.json';
 import { DEFAULT_AVATAR } from './types';
 
-describe('avatar catalog (v2 3D 公仔)', () => {
-  it('DEFAULT_AVATAR matches the catalog default and is valid', () => {
-    expect(DEFAULT_AVATAR).toMatchObject(catalog.default);
+describe('characters (v3 整隻斜側面公仔)', () => {
+  it('has 12 characters and a valid default', () => {
+    expect(CHARACTERS).toHaveLength(12);
+    expect(CHARACTERS).toContain(DEFAULT_AVATAR.character);
     expect(isAvatarConfig(DEFAULT_AVATAR)).toBe(true);
-    expect(DEFAULT_AVATAR.hood).toBeNull();
-    expect(DEFAULT_AVATAR.extra).toBeNull();
   });
 
-  it('expressions point at eyes/mouth layers that exist in the catalog', () => {
-    for (const e of Object.values(EXPRESSIONS)) {
-      expect(catalog.eyes).toContain(e.eyes);
-      expect(catalog.mouths).toContain(e.mouth);
+  it('names images <id>_<build>', () => {
+    expect(characterImage('11_kiwi', 'round')).toBe('11_kiwi_round');
+  });
+
+  it('randomAvatar always switches to another character and keeps the platform', () => {
+    const base = { ...DEFAULT_AVATAR, platform: 'platform_gold' };
+    for (const r of [0, 0.3, 0.99, 1]) {
+      const next = randomAvatar(base, () => r);
+      expect(next.character).not.toBe(base.character);
+      expect(CHARACTERS).toContain(next.character);
+      expect(next.platform).toBe('platform_gold');
     }
-    expect(catalog.eyes).toContain(BLINK_EYES);
-    // 閉著眼睛的表情不眨眼
-    expect(expressionLayers('expr_laugh').blink).toBe(false);
-    expect(expressionLayers('expr_smile').blink).toBe(true);
-    expect(expressionLayers('nope')).toEqual(expressionLayers(DEFAULT_AVATAR.expression));
-  });
-
-  it('every extra has a known slot; body extras are per body type', () => {
-    for (const id of Object.keys(catalog.extras)) expect(extraSlot(id)).not.toBeNull();
-    expect(extraSlot('extra_glasses')).toBe('face');
-    expect(extraSlot('extra_cap')).toBe('head');
-    expect(extraLayer('extra_towel', 'round')).toBe('extra_towel_round');
-    expect(extraLayer('extra_headphones', 'round')).toBe('extra_headphones');
-    expect(extraSlot('acc_crown')).toBeNull();
-  });
-
-  it('layer names', () => {
-    expect(buildLayer('top_raglan', 'chubby')).toBe('top_raglan_chubby');
-    expect(hairIndex('hair_14')).toBe('14');
-  });
-
-  it('option lists: hood and extra can be off, others cannot', () => {
-    expect(AVATAR_OPTIONS.hood[0]).toBeNull();
-    expect(AVATAR_OPTIONS.extra[0]).toBeNull();
-    expect(AVATAR_OPTIONS.hood).toHaveLength(13);
-    expect(AVATAR_OPTIONS.hair).toHaveLength(19);
-    expect(AVATAR_OPTIONS.top).not.toContain(null);
   });
 });
 
-describe('editing', () => {
-  it('withPart updates one part immutably; hood/extra can be cleared', () => {
-    const next = withPart(DEFAULT_AVATAR, 'top', 'top_hoodie');
-    expect(next.top).toBe('top_hoodie');
-    expect(DEFAULT_AVATAR.top).toBe('top_raglan');
-    const hooded = withPart(DEFAULT_AVATAR, 'hood', 'hood_strawberry');
-    expect(hooded.hood).toBe('hood_strawberry');
-    expect(withPart(hooded, 'hood', null).hood).toBeNull();
-    // 必填的部位不能清空
-    expect(withPart(DEFAULT_AVATAR, 'shoes', null)).toEqual(DEFAULT_AVATAR);
-  });
-
-  it('randomAvatar picks only catalog options and keeps hood/extra/platform', () => {
-    let seed = 0.123;
-    const rand = () => {
-      seed = (seed * 9301 + 0.49297) % 1;
-      return seed;
-    };
-    const base = {
-      ...DEFAULT_AVATAR,
-      hood: 'hood_kiwi',
-      extra: 'extra_glasses',
-      platform: 'platform_gold',
-    };
-    for (let i = 0; i < 50; i++) {
-      const a = randomAvatar(base, rand);
-      expect(isAvatarConfig(a)).toBe(true);
-      expect(a.hood).toBe('hood_kiwi');
-      expect(a.extra).toBe('extra_glasses');
-      expect(a.platform).toBe('platform_gold');
-    }
-    expect(AVATAR_OPTIONS.face).toContain(randomAvatar(DEFAULT_AVATAR, () => 1).face);
+describe('displayBuild（膨脹＝換胖一號的圖）', () => {
+  it('puff 0–1 keeps the body type; 2 → one rounder; 3 → two rounder (max round)', () => {
+    expect(displayBuild('normal', 0)).toBe('normal');
+    expect(displayBuild('normal', 1)).toBe('normal');
+    expect(displayBuild('normal', 2)).toBe('chubby');
+    expect(displayBuild('normal', 3)).toBe('round');
+    expect(displayBuild('chubby', 2)).toBe('round');
+    expect(displayBuild('round', 3)).toBe('round');
   });
 });
 
 describe('normalizeAvatar（讀 profiles.avatar／本機草稿）', () => {
-  const v1 = {
-    v: 1,
-    face: 'face_2',
-    eyes: 'eyes_3',
-    brows: 'brows_1',
-    mouth: 'mouth_1',
-    hair: 'hair_4',
-    hairColor: '#3A2E2B',
-    outfit: 'outfit_5',
-    acc: 'acc_duo_band',
-    platform: 'platform_star',
-  };
-
-  it('converts v1 (whole outfits, brows, achievement acc) to v2', () => {
-    expect(normalizeAvatar(v1)).toEqual({
-      v: 2,
-      face: 'face_2',
-      expression: 'expr_content',
-      hair: 'hair_4',
-      hairColor: '#3A2E2B',
-      top: 'top_vest',
-      bottom: 'bottom_skirt_cream',
-      shoes: 'shoes_white',
-      hood: null,
-      extra: 'extra_headband',
+  it('keeps valid v3 and repairs unknown values', () => {
+    expect(normalizeAvatar({ v: 3, character: '06_grape', platform: 'platform_star' })).toEqual({
+      v: 3,
+      character: '06_grape',
       platform: 'platform_star',
     });
+    expect(normalizeAvatar({ v: 3, character: '99_durian', platform: 'x' })).toEqual(
+      DEFAULT_AVATAR,
+    );
   });
 
-  it('v1 without outfit (M1 data) gets the default sports set', () => {
-    const { outfit: _drop, ...old } = v1;
-    const a = normalizeAvatar({ ...old, acc: null });
-    expect(a?.top).toBe('top_raglan');
-    expect(a?.bottom).toBe('bottom_trim_shorts');
-    expect(a?.extra).toBeNull();
-  });
-
-  it('unknown values fall back to defaults so no layer is missing', () => {
-    const a = normalizeAvatar({
-      ...DEFAULT_AVATAR,
-      top: 'top_99',
-      hood: 'hood_durian',
-      hairColor: 'red',
+  it('turns a v2 dress-up avatar into the character of its fruit hood', () => {
+    const v2 = {
+      v: 2,
+      face: 'face_1',
+      expression: 'expr_smile',
+      hair: 'hair_1',
+      hairColor: '#6B4A3A',
+      top: 'top_raglan',
+      bottom: 'bottom_trim_shorts',
+      shoes: 'shoes_classic',
+      hood: 'hood_kiwi',
+      extra: null,
+      platform: 'platform_rainbow',
+    };
+    expect(normalizeAvatar(v2)).toEqual({
+      v: 3,
+      character: '11_kiwi',
+      platform: 'platform_rainbow',
     });
-    expect(a?.top).toBe(DEFAULT_AVATAR.top);
-    expect(a?.hood).toBeNull();
-    expect(a?.hairColor).toBe(DEFAULT_AVATAR.hairColor);
+    expect(normalizeAvatar({ ...v2, hood: null })?.character).toBe(DEFAULT_AVATAR.character);
+    expect(isAvatarConfig(v2)).toBe(false);
   });
 
-  it('empty / malformed → null (還沒捏臉)', () => {
+  it('v1 becomes the default character; empty or broken values mean no avatar yet', () => {
+    expect(normalizeAvatar({ v: 1, face: 'face_1', platform: 'platform_basic' })).toEqual(
+      DEFAULT_AVATAR,
+    );
     expect(normalizeAvatar({})).toBeNull();
     expect(normalizeAvatar(null)).toBeNull();
     expect(normalizeAvatar('x')).toBeNull();
-    expect(isAvatarConfig(v1)).toBe(false);
-    expect(isAvatarConfig({ ...DEFAULT_AVATAR, top: 'top_99' })).toBe(false);
   });
 });

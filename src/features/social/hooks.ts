@@ -11,6 +11,7 @@ import { repos } from '@/data/repos';
 import { SocialError } from '@/data/repos/errors';
 import { applyReaction } from '@/domain/social';
 import type {
+  AvatarConfig,
   BoardKind,
   FeedPage,
   Friend,
@@ -298,6 +299,22 @@ export function useShareLevelUp() {
     mutationFn: (input: { level: number; visibility: Visibility; caption: string }) =>
       repos.social.shareLevelUp(input),
     onSuccess: () => refresh(),
+  });
+}
+
+/** 換角色（v3 整隻公仔）：只改 profiles.avatar */
+export function useSaveAvatar() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (avatar: AvatarConfig) => {
+      const me = await repos.profile.getMe();
+      if (!me) throw new Error('尚未登入');
+      return repos.profile.upsertMe({ handle: me.handle, displayName: me.displayName, avatar });
+    },
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: qk.profile });
+      await client.invalidateQueries({ queryKey: qk.social });
+    },
   });
 }
 

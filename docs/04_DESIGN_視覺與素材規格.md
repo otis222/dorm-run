@@ -83,7 +83,7 @@ export const minTouch = 44;
 
 | 情境 | 規格 |
 |---|---|
-| 膨脹 | 身體圖層 scaleX 最多 1.18、scaleY 1.06，spring（damping 8、stiffness 120）帶 overshoot；puff ≥ 2 疊 `cheeks_puff` |
+| 膨脹 | v3 整隻圖：膨脹 2 級換胖一號、3 級再胖一號的圖（不拉寬，頭不變形）；換圖時淡入淡出＋橫向彈一下（scaleX 1.06 → spring damping 6 回 1）；減少動態時只淡入 |
 | 消風 | 先 squash 再回彈，配「嘶～」小字特效 |
 | 小精靈 | idle 上下浮動 2 秒一循環；反應時彈跳一次 |
 | 開場漸變（S02） | 滑桿驅動體型交叉淡化、膨脹、氣色、背景色，全部用 Reanimated shared value |
@@ -122,69 +122,25 @@ export const minTouch = 44;
 
 ## 7. 角色與素材規格（美術組員看這節）
 
-### 7.1 角色圖層系統（v2：3D 公仔分件換裝）
+### 7.1 角色（v3：整隻斜側面公仔，2026-11-29 起）
 
-- **三方合約**：`src/domain/avatarCatalog.json` 是圖層名稱、表情組合、配件槽位與裁切範圍的唯一來源；App（`src/domain/avatar.ts`）、占位圖產生器（`scripts/gen-placeholders.mjs`）、AI 重畫工作包（`scripts/art/catalog.mjs`）三邊共讀，增改名稱要三邊一起動。
-- **畫布與比例**：1024 × 1536 px 透明 PNG，**所有角色圖層同畫布、同對位**（腳底中心 `x=512, y=1480`），App 直接疊圖不做位移。比例為 **3.5 頭身**（頭頂 92、下巴 489、肩 539、胸 648、腰 786、臀 885、胯下 965、膝 1203、腳踝 1401）；`AvatarHead` 裁切區與頭髮擺動支點由產生器自動寫入 `assetMap.ts` 的 `avatarLayout`（`headBox: (292.1, 68.5, 439.8)`、`headCenterY: 303.1`）。
-- **圖層順序（下 → 上，見 `src/components/avatar/Avatar.tsx`）**：
-
-| # | 圖層 | 檔名規則 | 數量 | 備註 |
-|---|---|---|---|---|
-| 1 | 後髮 | `hair_back_{1..19}_fill.png`＋`_line.png` | 19×2 | **戴水果頭套時藏起** |
-| 2 | 身體 | `body_{normal, chubby, round}.png` | 3 | 脖子、軀幹皮膚、腿、簡化光腳、素色內搭短褲；**不畫手臂** |
-| 3 | 鞋子 | `shoes_{classic, white, green, high, green_high, runner, slipon, dark}.png` | 8 | 含襪子，**三體型共用** |
-| 4 | 下裝 | `bottom_<id>_{normal, chubby, round}.png`（14 款） | 42 | 短褲、單車褲、長褲、七分褲、百褶裙 |
-| 5 | 上衣 | `top_<id>_{normal, chubby, round}.png`（14 款） | 42 | **手臂畫在上衣圖層**（袖子＋皮膚＋露出來的手），才會在軀幹前面 |
-| 6 | 身上配件 | `extra_{wristband, watch, towel, bottle}_{normal, chubby, round}.png` | 12 | 對應各體型的手腕、脖子、右手 |
-| 7 | 臉型 | `face_{1..3}.png`（圓臉、鵝蛋臉、方圓臉） | 3 | 含耳朵、小鼻子與圓形粉色腮紅（不再有獨立 `blush` 圖層） |
-| 8 | 膨脹臉頰 | `cheeks_puff.png` | 1 | `puff ≥ 2` 時淡入 |
-| 9 | 眼睛 | `eyes_{dot, laugh, wink, star, happy, closed}.png` | 6 | 表情（`expr_*` 7 種）在 `avatarCatalog.json` 對應眼睛＋嘴巴 |
-| 10 | 嘴巴 | `mouth_{smile, laugh, o, grin, smirk}.png` | 5 | — |
-| 11 | 氣色 | `overlay_tired.png`、`overlay_pimples.png`、`overlay_glow.png` | 3 | 保留半透明特效圖層 |
-| 12 | 臉上配件 | `extra_glasses.png` | 1 | 畫在臉上、瀏海下面 |
-| 13 | 前髮 | `hair_front_{1..19}_fill.png`＋`_line.png` | 19×2 | 與頭套、頭上配件一起隨 `headCenterY` 微幅擺動 |
-| 14 | 水果頭套 | `hood_{apple, strawberry, pineapple, peach, orange, grape, watermelon, lemon, dragonfruit, blueberry, kiwi, cherry}.png` | 12 | 包住整顆頭、開口露出臉與瀏海；**戴頭套時藏起後髮與頭上配件** |
-| 15 | 頭上配件 | `extra_{headphones, headband, cap}.png` | 3 | 戴頭套時不顯示 |
-
-- **哪些分體型**：身體（`body_*`）、上衣（`top_*`）、下裝（`bottom_*`）、身上配件（`extra_{wristband, watch, towel, bottle}_*`）各分 `normal`／`chubby`／`round` 三張；臉、五官、頭髮、鞋子、水果頭套與臉／頭上配件不分體型。
-- **膝蓋以下共用**：三種體型的小腿中心都是 `x=512±62`、小腿肚寬 84、腳踝寬 62，大腿從各體型臀部斜接到共用膝蓋、長褲褲口落到共用腳踝，所以**同一張鞋子（含襪子）圖**三種體型都能直接對齊。
-- **手臂在上衣**：`body_*` 不畫手臂，手臂與雙手（袖子＋皮膚＋露出來的手）統一畫在 `top_*_<體型>`，確保手臂在軀幹前面、袖長與服裝款式一致。非短版上衣下擺會蓋住所有下裝褲頭，`top_crop` 例外刻意露出軀幹皮膚的腰部。
-- **配件位置（slot）**：`avatarCatalog.json` 的 `extras` 定義三種槽位——`face`（`extra_glasses`，臉上／瀏海下）、`head`（`extra_headphones`、`extra_headband`、`extra_cap`，頭上，戴頭套時隱藏）、`body`（`extra_wristband`、`extra_watch`、`extra_towel`、`extra_bottle`，身上分三體型）。
-- **髮色可換**：頭髮拆成 `_fill`（純白剪影，App 用 `tintColor` 上色，提供 6 種髮色）＋`_line`（陰影與高光，不上色）兩層。
-- **縮圖裁切範圍（`regions`，1024×1536 畫布 px）**：寫在 `avatarCatalog.json`，換裝選項格（`LayerCrop`）裁切與占位圖／AI 重畫邊界檢查共用：
-
-| 區域 | `(x, y, w, h)` | 對應圖層 |
-|---|---|---|
-| `head` | `(292, 68, 440, 440)` | 臉型、五官、臉上配件、頭像裁切基準 |
-| `hood` | `(232, 6, 560, 580)` | 水果頭套、頭上配件（頂端 ≥ 8 px 留在畫布內） |
-| `face` | `(352, 262, 320, 250)` | 表情縮圖（眼睛＋嘴巴） |
-| `top` | `(180, 500, 664, 540)` | 全部上衣（含三體型手臂） |
-| `bottom` | `(270, 770, 484, 650)` | 全部下裝（腰到腳踝） |
-| `shoes` | `(360, 1290, 304, 200)` | 鞋子與襪子 |
-| `body` | `(180, 470, 664, 1020)` | 身體與身上配件 |
-
-- **眨眼與膨脹**：`eyes_closed` 只畫柔和的向下閉眼弧線（不用膚色補丁），收圖時自動借 `eyes_dot` 的眉毛（眨眼時眉毛不會閃掉），App 在睜眼表情時淡出睜眼、淡入閉眼；膨脹由 App 對身體群組縮放＋`puff ≥ 2` 疊 `cheeks_puff`。`round` 體型一律畫成**圓滾滾、可愛、有精神**（像吹飽的氣球），不畫邋遢。
+- **不再拆件換裝**：12 套造型，每套畫成**一整隻** 3D 公仔（斜側面約 15–20°、同一個站姿），照人類給的 12 隻參考圖（`art-work/handoff/figure3d_whole/ref_grid.jpg`）。角色 id 依參考圖順序：`01_apple`、`02_strawberry`、`03_pineapple`、`04_peach`、`05_orange`、`06_grape`、`07_watermelon`、`08_lemon`、`09_dragonfruit`、`10_blueberry`、`11_kiwi`、`12_cherry`（`src/domain/avatar.ts` 的 `CHARACTERS`）。
+- **體型**：每套 `normal`／`chubby`／`round` 三張，臉、表情、頭髮、頭套、衣服、鞋子一樣，只有身體變圓；`round` 一律畫成**圓滾滾、可愛、有精神**，不畫邋遢。檔名 `assets/characters/<id>_<體型>.png`（共 36 張）。
+- **畫布**：1024 × 1536 透明 PNG；收圖時統一成**頭頂 y=100、腳底 y=1480、左右置中**（`scripts/art/characters.mjs build`：去背、只留角色、統一身高、自動算圓形頭像的裁切框，寫進 `src/components/avatar/characterMap.ts`）。還沒畫好的那套先從參考圖裁暫時圖（chubby／round 用橫向拉寬代替，預覽表標橘色方塊）。
+- **膨脹**：不拉寬（頭會變形），改成**換胖一號的圖**——欠債膨脹 2 級胖一號、3 級再胖一號（最多 `round`；`displayBuild`）；換圖時淡入淡出＋橫向彈一下（減少動態時只淡入）。
+- **表情與氣色**：整隻圖的表情固定微笑、不眨眼；氣色改成角色周圍的特效（疲憊＝頭上一朵灰灰的小雲＋一滴汗、有活力＝頭旁邊的閃亮光點），小精靈反應時頭旁邊冒小圖示（開心＝愛心、驚訝＝驚嘆號、想睡＝zzz）。舊的 `overlay_*` 半透明圖層不再使用。
+- **頭像**：`AvatarHead` 一律裁 `normal` 那張的頭部框（頭套＋臉）。
+- **台座**：沿用 `platform_*`（1024 × 320，畫在腳底下）。
+- **舊版（v2 分件換裝）**：`avatarCatalog.json`、`assets/avatar/` 的換裝圖層與 `scripts/art/catalog.mjs` 工作包還留著（舊資料轉換用；圖層之後要刪會先問人類）。讀到 v1／v2 的 `profiles.avatar` 時，`normalizeAvatar` 把戴水果頭套的轉成同一種水果的那一隻，其他轉成預設（蘋果）。
 
 ### 7.2 好友看到的角色（隱私規則）
 
-- 好友、陌生人看到的角色**一律用 `normal` 體型**（`body_normal`、`top_*_normal`、`bottom_*_normal`、身上配件 `*_normal`），只疊膨脹與氣色（對方開 `share_puff` 時）。真實體型（由 BMI 決定）**只有本人看得到**。
-- 動態牆、排行、地圖 marker 只用 `AvatarHead`。
+- 好友、陌生人看到的角色**一律從 `normal` 起算**，只有對方開著 `share_puff` 時才跟著膨脹換圖；真實體型（由 BMI 決定）**只有本人看得到**。
+- 動態牆、排行、收件匣、地圖 marker 只用 `AvatarHead`（一律 `normal` 的頭）。
 
-`profiles.avatar`（AvatarConfig v2，見 `src/domain/types.ts` 的 `DEFAULT_AVATAR`）只存外觀選擇，不存體型與狀態；v1 舊資料讀入時由 `normalizeAvatar` 自動轉成最接近的 v2：
+`profiles.avatar`（AvatarConfig v3，見 `src/domain/types.ts` 的 `DEFAULT_AVATAR`）只存選了哪一隻與台座，不存體型與狀態：
 ```json
-{
-  "v": 2,
-  "face": "face_1",
-  "expression": "expr_smile",
-  "hair": "hair_1",
-  "hairColor": "#6B4A3A",
-  "top": "top_raglan",
-  "bottom": "bottom_trim_shorts",
-  "shoes": "shoes_classic",
-  "hood": null,
-  "extra": null,
-  "platform": "platform_basic"
-}
+{ "v": 3, "character": "01_apple", "platform": "platform_basic" }
 ```
 
 ### 7.3 其他素材清單

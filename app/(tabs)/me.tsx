@@ -141,6 +141,12 @@ function ProfileCard() {
       <Text variant="footnote" color="textMuted">
         {t.me.week(myRepay, formatNumber(mySteps))}
       </Text>
+      <Button
+        kind="secondary"
+        icon="account-convert-outline"
+        label={t.avatar.change}
+        onPress={() => router.push('/character' as Href)}
+      />
     </Card>
   );
 }

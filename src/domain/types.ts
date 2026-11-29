@@ -26,25 +26,12 @@ export type Session = {
 };
 
 /**
- * profiles.avatar（v2：3D 公仔換裝）：只存外觀選擇，不存體型與狀態（docs/04 §7.2）。
- * 選項名稱見 domain/avatarCatalog.json；v1（整套衣服）讀進來時由 normalizeAvatar 轉換。
+ * profiles.avatar（v3：整隻斜側面公仔）：只存選了哪一隻（domain/avatar.ts 的 CHARACTERS）與台座。
+ * 體型、膨脹、氣色不存（由身體資料與遊戲狀態決定）。v1／v2（拆件換裝）讀進來時由 normalizeAvatar 轉換。
  */
 export type AvatarConfig = {
-  v: 2;
-  face: string;
-  /** 表情＝眼睛＋嘴巴的組合（expr_smile…） */
-  expression: string;
-  hair: string;
-  hairColor: string;
-  /** 上衣、下裝：每件有 normal／chubby／round 三種體型的圖 */
-  top: string;
-  bottom: string;
-  /** 鞋子（含襪子）：三種體型共用 */
-  shoes: string;
-  /** 水果頭套（可關）：戴著時藏起後髮與頭上的配件 */
-  hood: string | null;
-  /** 其他配件（可關）：眼鏡、耳機、頭帶、帽子、護腕、手錶、毛巾、水壺 */
-  extra: string | null;
+  v: 3;
+  character: string;
   platform: string;
 };
 
@@ -99,18 +86,10 @@ export type GameState = {
   updatedAt: string;
 };
 
-/** 預設外觀（跟 avatarCatalog.json 的 default 一致，avatar.test.ts 有檢查） */
+/** 預設角色：蘋果（S02 開場也用它） */
 export const DEFAULT_AVATAR: AvatarConfig = {
-  v: 2,
-  face: 'face_1',
-  expression: 'expr_smile',
-  hair: 'hair_1',
-  hairColor: '#6B4A3A',
-  top: 'top_raglan',
-  bottom: 'bottom_trim_shorts',
-  shoes: 'shoes_classic',
-  hood: null,
-  extra: null,
+  v: 3,
+  character: '01_apple',
   platform: 'platform_basic',
 };
 
