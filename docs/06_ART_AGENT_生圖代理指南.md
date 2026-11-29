@@ -1,5 +1,7 @@
 # 生圖代理指南（給 GPT／Gemini 的 agent 文件）
 
+> **2026-11-29 起角色改成 v3 整隻斜側面公仔**（docs/04 §7.1）：12 套 × 3 體型整隻畫，工作包 `art-work/handoff/figure3d_whole/`，收圖用 `node scripts/art/characters.mjs build`。下面的分層換裝流程（`npm run art -- …`、`figure3d` 工作包）只剩小精靈、蘋果、台座、跟練卡這類非角色素材還能參考；**不要再 apply 換裝圖層**。
+
 > 把這份文件交給有生圖能力的 AI（ChatGPT、Gemini、Codex CLI、Gemini CLI…），它就能照提示詞把角色與素材重畫成新畫風——**專案裡不用放任何 API 金鑰**。
 > 你（AI）只負責「畫」；去背、對位、頭髮拆兩層（才能換髮色）、統一膚色，都由專案腳本 `npm run art -- import` 處理。
 > 背景知識：角色是分層紙娃娃（可換頭髮、臉型、衣服），規格在 `docs/04_DESIGN_視覺與素材規格.md` §7；提示詞來源是 `scripts/art/catalog.mjs`。

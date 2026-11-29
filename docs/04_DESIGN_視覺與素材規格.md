@@ -131,7 +131,7 @@ export const minTouch = 44;
 - **表情與氣色**：整隻圖的表情固定微笑、不眨眼；氣色改成角色周圍的特效（疲憊＝頭上一朵灰灰的小雲＋一滴汗、有活力＝頭旁邊的閃亮光點），小精靈反應時頭旁邊冒小圖示（開心＝愛心、驚訝＝驚嘆號、想睡＝zzz）。舊的 `overlay_*` 半透明圖層不再使用。
 - **頭像**：`AvatarHead` 一律裁 `normal` 那張的頭部框（頭套＋臉）。
 - **台座**：沿用 `platform_*`（1024 × 320，畫在腳底下）。
-- **舊版（v2 分件換裝）**：`avatarCatalog.json`、`assets/avatar/` 的換裝圖層與 `scripts/art/catalog.mjs` 工作包還留著（舊資料轉換用；圖層之後要刪會先問人類）。讀到 v1／v2 的 `profiles.avatar` 時，`normalizeAvatar` 把戴水果頭套的轉成同一種水果的那一隻，其他轉成預設（蘋果）。
+- **舊版（v2 分件換裝）已停用**：換裝圖層 217 張已從 `assets/avatar/` 刪除（2026-11-29 人類同意；那裡只剩台座 `platform_*`），`scripts/gen-placeholders.mjs` 也不再把它們寫進 App（`--out` 仍會輸出給舊的 AI 重畫流程當參考）。`avatarCatalog.json` 留著做舊資料轉換：讀到 v1／v2 的 `profiles.avatar` 時，`normalizeAvatar` 把戴水果頭套的轉成同一種水果的那一隻，其他轉成預設（蘋果）。**不要再跑 `npm run art -- apply --style figure3d`**（會把換裝圖層寫回來）。
 
 ### 7.2 好友看到的角色（隱私規則）
 

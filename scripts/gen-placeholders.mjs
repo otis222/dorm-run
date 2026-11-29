@@ -144,7 +144,6 @@ const HEADS = CATALOG.heads;
 const TOP_Y = 92; // 頭頂（頭髮最高點）
 const FOOT_Y = 1480; // 腳底
 const HEAD_S = (FOOT_Y - TOP_Y) / HEADS / (633 - TOP_Y);
-const headX = (x) => 512 + (x - 512) * HEAD_S;
 const headY = (y) => TOP_Y + (y - TOP_Y) * HEAD_S;
 const CHIN_Y = Math.round(headY(633));
 
@@ -2888,9 +2887,17 @@ if (REF_OUT) {
 const sha1 = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
 const manifest = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : {};
 
+// 角色 v3（2026-11-29）改成整隻斜側面公仔（assets/characters/，scripts/art/characters.mjs）：
+// v2 換裝圖層只留給 --out（舊的 AI 重畫流程當參考圖），App 的素材與 assetMap.ts 只放台座。
+const appAssets = assets.filter((a) => a.dir !== 'avatar' || a.name.startsWith('platform_'));
+const appRel = new Set(appAssets.map((a) => `${a.dir}/${a.name}.png`));
+for (const key of Object.keys(manifest)) {
+  if (key.startsWith('avatar/') && !appRel.has(key)) delete manifest[key];
+}
+
 let written = 0;
 let kept = 0;
-for (const a of assets) {
+for (const a of appAssets) {
   const dir = path.join(ROOT, a.dir);
   fs.mkdirSync(dir, { recursive: true });
   const rel = `${a.dir}/${a.name}.png`;
@@ -2908,7 +2915,7 @@ fs.writeFileSync(MANIFEST, JSON.stringify(manifest, null, 2) + '\n');
 
 // assetMap.ts：所有素材的靜態 require（Metro 只吃得懂字面量 require）
 const byDir = {};
-for (const a of assets) (byDir[a.dir] ??= []).push(a.name);
+for (const a of appAssets) (byDir[a.dir] ??= []).push(a.name);
 const lines = ['// ⚠️ 自動產生，請勿手改：node scripts/gen-placeholders.mjs', ''];
 for (const [dir, names] of Object.entries(byDir)) {
   lines.push(`export const ${dir}Assets = {`);
@@ -2928,19 +2935,8 @@ lines.push(
   'export type MealAssetName = keyof typeof mealAssets;',
   '',
 );
-// 角色比例：圓形頭像的裁切區（原稿的頭部區域 (212,60)–(812,660) 跟著頭縮放）、頭髮擺動的支點
-const r1 = (v) => Math.round(v * 10) / 10;
-lines.push(
-  `/** 角色比例（${HEADS} 頭身，1024×1536 畫布 px）：headBox＝圓形頭像裁切區，headCenterY＝頭的中心（頭髮擺動支點） */`,
-  'export const avatarLayout = {',
-  `  heads: ${HEADS},`,
-  `  headBox: { x: ${r1(headX(212))}, y: ${r1(headY(60))}, size: ${r1(600 * HEAD_S)} },`,
-  `  headCenterY: ${r1(headY(380))},`,
-  '} as const;',
-  '',
-);
 fs.writeFileSync(path.resolve('src/components/avatar/assetMap.ts'), lines.join('\n'));
 
 console.log(
-  `placeholders: ${written} written, ${kept} kept (art delivered), ${assets.length} total → assetMap.ts`,
+  `placeholders: ${written} written, ${kept} kept (art delivered), ${appAssets.length} total → assetMap.ts`,
 );
