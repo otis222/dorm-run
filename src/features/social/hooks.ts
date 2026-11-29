@@ -16,6 +16,7 @@ import type {
   Friend,
   FriendRequest,
   Post,
+  Profile,
   PublicProfile,
   ReactionKind,
   Relation,
@@ -270,6 +271,24 @@ export function useInboxRealtime() {
       }),
     [client],
   );
+}
+
+/** S21 社交與隱私：吐槽強度、讓好友看見膨脹狀態、加入膨脹榜（只改 App 能寫的欄位） */
+export function useUpdatePrivacy() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      patch: Partial<Pick<Profile, 'roastLevel' | 'sharePuff' | 'joinPuffBoard'>>,
+    ) => {
+      const me = await repos.profile.getMe();
+      if (!me) throw new Error('尚未登入');
+      return repos.profile.upsertMe({ handle: me.handle, displayName: me.displayName, ...patch });
+    },
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: qk.profile });
+      await client.invalidateQueries({ queryKey: qk.social });
+    },
+  });
 }
 
 /** S17 本週排行 */

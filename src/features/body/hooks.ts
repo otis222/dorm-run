@@ -52,6 +52,15 @@ export function useDailyBudget(): { budget: number; goalMode: GoalMode } | null 
   };
 }
 
+/** S21：更新體重（只有本人讀得到）；體型、建議熱量跟著重算 */
+export function useLogWeight() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (weightKg: number) => repos.body.logWeight(weightKg),
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.me }),
+  });
+}
+
 /** S04：寫入身體資料＋第一筆體重（只有本人讀得到） */
 export function useSaveBody() {
   const client = useQueryClient();
