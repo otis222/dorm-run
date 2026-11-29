@@ -634,6 +634,20 @@ export const zhTW = {
     visibility: { private: '私人', close_friends: '摯友', friends: '好友' },
     a11yPost: (name: string, when: string) => `${name}，${when}`,
   },
+  // S14 升級（簡易版：沒有 Lottie）
+  levelUp: {
+    title: (lv: number) => `Lv.${lv}！`,
+    line: '升級了！你的努力小精靈都有看到～',
+    weekTitle: '這週的你',
+    weekRepaid: (n: number) => `還了 ${n} 點`,
+    weekSteps: (n: string) => `走了 ${n} 步`,
+    share: (scope: string) => `分享到動態（${scope}）`,
+    shared: '分享好了！好友會來幫你加油',
+    caption: (lv: number) => `升到 Lv.${lv} 了！`,
+    ok: '好',
+    a11y: (lv: number) => `升級到等級 ${lv}`,
+  },
+
   // S17 排行榜
   board: {
     kinds: { repay: '還債王', steps: '步數', puff: '膨脹榜' },

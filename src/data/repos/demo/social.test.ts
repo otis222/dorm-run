@@ -302,3 +302,24 @@ describe('demo weekly board', () => {
     expect((await repos.social.board('repay')).some((r) => r.userId === star?.id)).toBe(false);
   });
 });
+
+describe('demo level-up sharing', () => {
+  const repos = createDemoRepos();
+
+  beforeEach(async () => {
+    await repos.dev?.reset();
+    await repos.auth.signIn({ email: 'a@b.c', password: 'x' });
+    await repos.profile.upsertMe({ handle: 'dorm_me', displayName: '我' });
+  });
+
+  it('shares a level-up post with the level-up badge and no photo', async () => {
+    await repos.social.shareLevelUp({ level: 3, visibility: 'friends', caption: '升到 Lv.3 了！' });
+    const [first] = (await repos.social.feed(null)).posts;
+    expect(first).toMatchObject({
+      kind: 'level_up',
+      badge: 'level_up',
+      media: null,
+      caption: '升到 Lv.3 了！',
+    });
+  });
+});

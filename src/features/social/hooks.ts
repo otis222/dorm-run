@@ -291,6 +291,16 @@ export function useUpdatePrivacy() {
   });
 }
 
+/** S14 升級：分享成動態 */
+export function useShareLevelUp() {
+  const refresh = useRefreshSocial();
+  return useMutation({
+    mutationFn: (input: { level: number; visibility: Visibility; caption: string }) =>
+      repos.social.shareLevelUp(input),
+    onSuccess: () => refresh(),
+  });
+}
+
 /** S17 本週排行 */
 export function useBoard(kind: BoardKind) {
   return useQuery({ queryKey: qk.board(kind), queryFn: () => repos.social.board(kind) });

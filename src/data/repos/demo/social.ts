@@ -560,6 +560,25 @@ export function createDemoSocial(): SocialRepo {
       return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30);
     },
 
+    async shareLevelUp({ visibility, caption }) {
+      await tick();
+      await mutateDemo((s) => {
+        const state = signedIn(s);
+        const post: DemoPost = {
+          id: `demo-post-${Date.now()}`,
+          authorId: state.session?.userId ?? '',
+          kind: 'level_up',
+          visibility,
+          caption: caption.trim().slice(0, 140) || null,
+          media: null,
+          mealId: null,
+          badge: 'level_up',
+          createdAt: new Date().toISOString(),
+        };
+        return { state: { ...state, posts: [post, ...state.posts] }, value: undefined };
+      });
+    },
+
     async board(kind) {
       await tick();
       const s = await settled();

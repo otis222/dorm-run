@@ -503,6 +503,20 @@ export function createSupabaseSocial(
       }));
     },
 
+    async shareLevelUp({ visibility, caption }) {
+      const me = await userId();
+      const { error } = await db()
+        .from('posts')
+        .insert({
+          user_id: me,
+          kind: 'level_up',
+          visibility,
+          caption: caption.trim().slice(0, 140) || null,
+          badge: 'level_up',
+        });
+      if (error) throw error;
+    },
+
     async board(kind) {
       const { data, error } = await db().rpc('weekly_board', { board: kind });
       if (error) throw error;

@@ -183,6 +183,9 @@ export interface SocialRepo {
   /** 收件匣有新東西時通知（Supabase：Realtime；Demo：不需要，畫面定時重抓）；回傳取消訂閱 */
   subscribeInbox(onChange: () => void): () => void;
 
+  /** S14 升級：分享成動態（kind level_up、徽章「升級了」，沒有照片） */
+  shareLevelUp(input: { level: number; visibility: Visibility; caption: string }): Promise<void>;
+
   /** S17 本週排行（自己＋好友；週一 00:00 台北重置）；名次小的在前 */
   board(kind: BoardKind): Promise<BoardEntry[]>;
 }

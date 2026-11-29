@@ -40,7 +40,7 @@ import { t } from '@/i18n/zh-TW';
 import { addDemoSteps, getActivityProvider } from '@/lib/activity';
 import { env } from '@/lib/env';
 import { formatCountdown, formatNumber } from '@/lib/time';
-import { colors, radius, space, stroke } from '@/theme/tokens';
+import { colors, motion, radius, space, stroke } from '@/theme/tokens';
 
 const POLL_MS = 4000;
 
@@ -409,6 +409,15 @@ function DoneView({
   const [puff, setPuff] = useState(puffBefore);
   const squash = useSharedValue(1);
   const squashStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: squash.get() }] }));
+
+  // 升級：消風動畫播完（約 1.5 秒）再跳升級小卡
+  useEffect(() => {
+    if (!result.leveledUp) return;
+    const id = setTimeout(() => {
+      router.push(`/level-up?level=${result.level}` as Href);
+    }, motion.celebrate);
+    return () => clearTimeout(id);
+  }, [result.leveledUp, result.level]);
 
   useEffect(() => {
     const id = setTimeout(() => {

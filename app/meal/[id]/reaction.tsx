@@ -80,10 +80,12 @@ export default function MealReactionScreen() {
   const look = complexionOf(game?.healthScore ?? 70, debtNow);
   const reaction = meal?.spriteReaction ?? 'ok';
   const leave = () => {
-    if (!energy && debtNow > 0 && (meal?.debtPoints ?? 0) > 0) {
-      router.replace(`/repay?mealId=${id}` as Href);
+    const next =
+      !energy && debtNow > 0 && (meal?.debtPoints ?? 0) > 0 ? `/repay?mealId=${id}` : '/';
+    if (result?.leveledUp) {
+      router.replace(`/level-up?level=${result.level}&then=${encodeURIComponent(next)}` as Href);
     } else {
-      router.replace('/' as Href);
+      router.replace(next as Href);
     }
   };
 
