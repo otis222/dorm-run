@@ -603,7 +603,6 @@ export const zhTW = {
     segments: { feed: '動態', ranking: '排行', buddies: '動友' },
     segmentsLabel: '好友頁分類',
     addFriend: '加好友',
-    rankingSoon: '排行榜下一步就來',
     buddiesSoon: '動友（揪團、公開活動）在 M5 製作',
   },
 
@@ -635,6 +634,28 @@ export const zhTW = {
     visibility: { private: '私人', close_friends: '摯友', friends: '好友' },
     a11yPost: (name: string, when: string) => `${name}，${when}`,
   },
+  // S17 排行榜
+  board: {
+    kinds: { repay: '還債王', steps: '步數', puff: '膨脹榜' },
+    label: '排行榜種類',
+    note: {
+      repay: '本週還了幾點；每週一 00:00 重新開始',
+      steps: '本週走了幾步；每週一 00:00 重新開始',
+      puff: '自願參加的互坑榜：只列有加入、也公開膨脹狀態的人',
+    },
+    score: {
+      repay: (n: number) => `${n} 點`,
+      steps: (n: string) => `${n} 步`,
+      puff: (lv: number) => `膨脹 ${lv} 級`,
+    },
+    me: '我',
+    myRank: (rank: number, score: string) => `我的名次：第 ${rank} 名・${score}`,
+    notJoined: '你還沒加入膨脹榜（在「我的」可以加入）',
+    alone: '加幾個好友，就能一起排名！',
+    addFriends: '加好友',
+    a11y: (rank: number, name: string, score: string) => `第 ${rank} 名，${name}，${score}`,
+  },
+
   // S23 收件匣
   inbox: {
     title: '收件匣',

@@ -14,10 +14,15 @@ import type {
 } from '@/domain/types';
 
 import { SocialError } from '../errors';
+import { rankEntries } from '@/domain/social';
+import { earnedPoints } from '@/domain/rules';
+import { startOfTaipeiWeek, taipeiDayString } from '@/lib/time';
+
 import { isDemoFriend } from './duo';
 import type { SocialRepo } from '../types';
 import {
   DEMO_AUTO_ACCEPT_MS,
+  DEMO_BOARD_SCORES,
   DEMO_FRIEND_RESPONSES,
   DEMO_FRIENDS,
   DEMO_PEOPLE,
@@ -553,6 +558,50 @@ export function createDemoSocial(): SocialRepo {
         }
       }
       return items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 30);
+    },
+
+    async board(kind) {
+      await tick();
+      const s = await settled();
+      const me = s.me;
+      if (!me || !s.game) return [];
+      const week = startOfTaipeiWeek(new Date());
+      const weekDay = taipeiDayString(week);
+      // 我的分數：還債＝本週完成的任務換算的點數（Demo 沒有流水帳，用進度換算）；步數＝本週每日步數
+      const mine =
+        kind === 'repay'
+          ? s.tasks
+              .filter(
+                (t) => t.status === 'completed' && (t.completedAt ?? '') >= week.toISOString(),
+              )
+              .reduce((sum, t) => sum + earnedPoints(t.kind, t.progress, t.repayPoints), 0)
+          : kind === 'steps'
+            ? s.activity.filter((a) => a.day >= weekDay).reduce((sum, a) => sum + a.steps, 0)
+            : me.joinPuffBoard && me.sharePuff
+              ? s.game.puffLevel * 100 + s.game.debtPoints
+              : null;
+      const people = s.social.friends.flatMap((f) => {
+        const p = demoPerson(f.userId);
+        return p && isDemoFriend(s, p.id) ? [p] : [];
+      });
+      const entries = [
+        ...(mine === null ? [] : [{ profile: me, score: mine }]),
+        ...people.flatMap((p) => {
+          const score = DEMO_BOARD_SCORES[p.id]?.[kind] ?? (kind === 'puff' ? null : 0);
+          // 膨脹榜：只列自願加入且公開膨脹狀態的人
+          if (score === null || (kind === 'puff' && !(p.joinPuffBoard && p.sharePuff))) return [];
+          return [{ profile: p, score }];
+        }),
+      ];
+      return rankEntries(
+        entries.map(({ profile, score }) => ({
+          userId: profile.id,
+          displayName: profile.displayName,
+          avatar: normalizeAvatar(profile.avatar),
+          level: profile.level,
+          score,
+        })),
+      );
     },
 
     subscribeInbox() {

@@ -1,4 +1,11 @@
-import { formatCountdown, formatNumber, startOfTaipeiDay, timeAgo } from './time';
+import {
+  formatCountdown,
+  formatNumber,
+  startOfTaipeiDay,
+  startOfTaipeiWeek,
+  taipeiDayString,
+  timeAgo,
+} from './time';
 
 describe('time helpers', () => {
   it('startOfTaipeiDay', () => {
@@ -35,5 +42,19 @@ describe('timeAgo (Taipei)', () => {
       month: 11,
       day: 27,
     });
+  });
+});
+
+describe('startOfTaipeiWeek', () => {
+  it('starts on Monday 00:00 Taipei', () => {
+    // 2026-11-29 是週日 → 本週一 11/23 00:00（台北）
+    expect(startOfTaipeiWeek(new Date('2026-11-29T12:00:00+08:00')).toISOString()).toBe(
+      '2026-11-22T16:00:00.000Z',
+    );
+    // 週一凌晨 00:30 就是新的一週
+    expect(startOfTaipeiWeek(new Date('2026-11-30T00:30:00+08:00')).toISOString()).toBe(
+      '2026-11-29T16:00:00.000Z',
+    );
+    expect(taipeiDayString(new Date('2026-11-22T16:00:00.000Z'))).toBe('2026-11-23');
   });
 });

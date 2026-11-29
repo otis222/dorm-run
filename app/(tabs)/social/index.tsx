@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'r
 import { Sprite } from '@/components/avatar';
 import { CommentsSheet } from '@/components/social/CommentsSheet';
 import { PostCard } from '@/components/social/PostCard';
+import { Ranking } from '@/components/social/Ranking';
 import { ReactionBar } from '@/components/social/ReactionBar';
 import { Button, IconButton, Screen, Segmented, Text, type SegmentOption } from '@/components/ui';
 import type { Post } from '@/domain/types';
@@ -49,6 +50,7 @@ export default function SocialScreen() {
   );
 
   if (segment === 'feed') return <Feed header={header} />;
+  if (segment === 'ranking') return <Ranking header={header} />;
 
   return (
     <Screen>
@@ -56,7 +58,7 @@ export default function SocialScreen() {
       <View style={styles.soon}>
         <Sprite size={110} mood="idle" />
         <Text color="textMuted" align="center">
-          {segment === 'ranking' ? t.social.rankingSoon : t.social.buddiesSoon}
+          {t.social.buddiesSoon}
         </Text>
       </View>
     </Screen>

@@ -1,4 +1,4 @@
-import { applyReaction, canReact } from './social';
+import { applyReaction, canReact, puffFromScore, rankEntries } from './social';
 import { DEFAULT_AVATAR, type Post } from './types';
 
 const post = (over: Partial<Post> = {}, roastLevel: 0 | 1 | 2 = 1): Post => ({
@@ -52,5 +52,30 @@ describe('applyReaction', () => {
     const p = post({ reactions: { like: 1 }, myReactions: ['like'] });
     expect(applyReaction(p, 'like', true)).toBe(p);
     expect(applyReaction(post(), 'lol', false).reactions.lol ?? 0).toBe(0);
+  });
+});
+
+describe('rankEntries', () => {
+  const e = (displayName: string, score: number) => ({
+    userId: displayName,
+    displayName,
+    avatar: null,
+    level: 1,
+    score,
+  });
+
+  it('ranks like SQL rank(): ties share a place and the next place skips', () => {
+    const ranked = rankEntries([e('乙', 5), e('甲', 9), e('丙', 9), e('丁', 1)]);
+    expect(ranked.map((r) => [r.displayName, r.rank])).toEqual([
+      ['丙', 1],
+      ['甲', 1],
+      ['乙', 3],
+      ['丁', 4],
+    ]);
+  });
+
+  it('shows the puff board as a level only', () => {
+    expect(puffFromScore(207)).toBe(2);
+    expect(puffFromScore(3)).toBe(0);
   });
 });

@@ -25,6 +25,19 @@ export function formatNumber(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
 
+/** 台北本週一 00:00（排行榜每週一重置） */
+export function startOfTaipeiWeek(now: Date = new Date()): Date {
+  const day = startOfTaipeiDay(now);
+  const weekday = new Date(day.getTime() + TAIPEI_OFFSET).getUTCDay(); // 0＝週日
+  const sinceMonday = (weekday + 6) % 7;
+  return new Date(day.getTime() - sinceMonday * 24 * HOUR);
+}
+
+/** 台北日曆日 YYYY-MM-DD */
+export function taipeiDayString(at: Date): string {
+  return new Date(at.getTime() + TAIPEI_OFFSET).toISOString().slice(0, 10);
+}
+
 export type Ago =
   | { unit: 'now' }
   | { unit: 'minutes'; n: number }

@@ -1,7 +1,7 @@
 /**
  * 動態牆的純邏輯（反應的樂觀更新、能不能按 🤨）。不可 import React Native。
  */
-import type { Post, ReactionKind } from './types';
+import type { BoardEntry, Post, ReactionKind } from './types';
 
 /** 顯示順序：👍 讚、😂 笑、🔥 加油、👀 圍觀、🤨 質疑 */
 export const REACTION_KINDS: readonly ReactionKind[] = ['like', 'lol', 'fire', 'watching', 'sus'];
@@ -26,3 +26,16 @@ export function applyReaction(post: Post, kind: ReactionKind, on: boolean): Post
     myReactions: on ? [...post.myReactions, kind] : post.myReactions.filter((k) => k !== kind),
   };
 }
+
+/**
+ * 排名（跟 SQL rank() 一樣）：分數高的在前，同分同名次、下一名跳號；同分照暱稱排。
+ */
+export function rankEntries(entries: readonly Omit<BoardEntry, 'rank'>[]): BoardEntry[] {
+  const sorted = [...entries].sort(
+    (a, b) => b.score - a.score || a.displayName.localeCompare(b.displayName, 'zh-Hant'),
+  );
+  return sorted.map((e) => ({ ...e, rank: 1 + sorted.filter((x) => x.score > e.score).length }));
+}
+
+/** 膨脹榜的分數 → 膨脹度（畫面只顯示「膨脹 N 級」，不顯示債的點數） */
+export const puffFromScore = (score: number): number => Math.floor(score / 100);

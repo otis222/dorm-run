@@ -11,6 +11,7 @@ import { repos } from '@/data/repos';
 import { SocialError } from '@/data/repos/errors';
 import { applyReaction } from '@/domain/social';
 import type {
+  BoardKind,
   FeedPage,
   Friend,
   FriendRequest,
@@ -269,6 +270,11 @@ export function useInboxRealtime() {
       }),
     [client],
   );
+}
+
+/** S17 本週排行 */
+export function useBoard(kind: BoardKind) {
+  return useQuery({ queryKey: qk.board(kind), queryFn: () => repos.social.board(kind) });
 }
 
 /** 搜尋結果該顯示哪個按鈕：已是好友／已送出／對方邀請你／加好友 */

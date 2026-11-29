@@ -319,6 +319,20 @@ export type InboxActivity = {
   createdAt: string;
 };
 
+/** S17 排行榜：還債王（本週還債點，預設）／步數（本週）／膨脹榜（只列自願加入且公開膨脹狀態的人） */
+export type BoardKind = 'repay' | 'steps' | 'puff';
+
+/** 排行的一列（weekly_board RPC）；同分同名次 */
+export type BoardEntry = {
+  userId: string;
+  displayName: string;
+  avatar: AvatarConfig | null;
+  level: number;
+  /** repay＝點數、steps＝步數、puff＝膨脹度 × 100＋債（畫面只顯示膨脹度） */
+  score: number;
+  rank: number;
+};
+
 /** 留言（文字；貼圖在完整版） */
 export type PostComment = {
   id: string;

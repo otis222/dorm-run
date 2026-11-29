@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizeAvatar } from '@/domain/avatar';
 import type {
   AvatarConfig,
+  BoardEntry,
   Friend,
   FriendRequestResult,
   InboxActivity,
@@ -142,6 +143,16 @@ type ActivityRow = {
   actor_avatar: AvatarConfig | Record<string, never> | null;
   actor_level: number;
   actor_roast: number;
+};
+
+/** public.weekly_board 的一列（0001_init.sql）；bigint 可能回字串 */
+type BoardRow = {
+  user_id: string;
+  display_name: string;
+  avatar: AvatarConfig | Record<string, never> | null;
+  level: number;
+  score: number | string;
+  rank: number | string;
 };
 
 /** Postgres：重複按（主鍵衝突）／RLS 擋下 */
@@ -489,6 +500,19 @@ export function createSupabaseSocial(
         reaction: r.reaction,
         body: r.body,
         createdAt: r.created_at,
+      }));
+    },
+
+    async board(kind) {
+      const { data, error } = await db().rpc('weekly_board', { board: kind });
+      if (error) throw error;
+      return ((data ?? []) as BoardRow[]).map((r): BoardEntry => ({
+        userId: r.user_id,
+        displayName: r.display_name,
+        avatar: normalizeAvatar(r.avatar),
+        level: r.level,
+        score: Number(r.score),
+        rank: Number(r.rank),
       }));
     },
 

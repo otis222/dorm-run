@@ -37,4 +37,5 @@ export const qk = {
   comments: (postId: string) => ['social', 'comments', postId] as const,
   invites: ['social', 'invites'] as const,
   inbox: ['social', 'inbox'] as const,
+  board: (kind: string) => ['social', 'board', kind] as const,
 };

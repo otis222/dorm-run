@@ -265,3 +265,40 @@ describe('simulated friend responses on my posts', () => {
     );
   });
 });
+
+describe('demo weekly board', () => {
+  const repos = createDemoRepos();
+  const [star, cheng, mimi] = DEMO_FRIENDS;
+
+  beforeEach(async () => {
+    await repos.dev?.reset();
+    await repos.auth.signIn({ email: 'a@b.c', password: 'x' });
+    await repos.profile.upsertMe({ handle: 'dorm_me', displayName: '我' });
+  });
+
+  it('ranks me with my friends on repay and steps', async () => {
+    const repay = await repos.social.board('repay');
+    expect(repay[0]).toMatchObject({ userId: mimi?.id, rank: 1 });
+    expect(repay.find((r) => r.displayName === '我')).toMatchObject({ score: 0, rank: 4 });
+    const today = new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
+    await repos.activity.upsertDaily({ day: today, steps: 60_000, source: 'demo' });
+    const steps = await repos.social.board('steps');
+    expect(steps[0]).toMatchObject({ displayName: '我', score: 60_000, rank: 1 });
+  });
+
+  it('puff board only lists people who joined and share their puff state', async () => {
+    let puff = await repos.social.board('puff');
+    expect(puff.map((r) => r.userId)).toEqual([cheng?.id]);
+    await repos.profile.upsertMe({ handle: 'dorm_me', displayName: '我', joinPuffBoard: true });
+    puff = await repos.social.board('puff');
+    expect(puff.some((r) => r.displayName === '我')).toBe(true);
+    await repos.profile.upsertMe({ handle: 'dorm_me', displayName: '我', sharePuff: false });
+    puff = await repos.social.board('puff');
+    expect(puff.some((r) => r.displayName === '我')).toBe(false);
+  });
+
+  it('blocked people drop off the board', async () => {
+    await repos.social.block(star?.id ?? '');
+    expect((await repos.social.board('repay')).some((r) => r.userId === star?.id)).toBe(false);
+  });
+});

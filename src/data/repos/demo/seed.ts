@@ -290,6 +290,21 @@ export const DEMO_FRIEND_RESPONSES: readonly (
   { afterMs: 15_000, friend: 1, comment: '加油！晚點一起走操場？' },
 ];
 
+/**
+ * 示範好友的本週排行分數（Demo 沒有他們的流水帳）：還債點、步數、膨脹榜分數（膨脹度 × 100＋債）。
+ * 膨脹榜只列「自願加入＋公開膨脹狀態」的人（阿誠、布丁），其他人是 null。
+ */
+export const DEMO_BOARD_SCORES: Record<
+  string,
+  { repay: number; steps: number; puff: number | null }
+> = {
+  [DEMO_FRIENDS[0]?.id ?? 'f0']: { repay: 9, steps: 38_200, puff: null },
+  [DEMO_FRIENDS[1]?.id ?? 'f1']: { repay: 6, steps: 21_500, puff: 207 },
+  [DEMO_FRIENDS[2]?.id ?? 'f2']: { repay: 12, steps: 45_800, puff: null },
+  [DEMO_OTHERS[0]?.id ?? 'o0']: { repay: 3, steps: 15_200, puff: 103 },
+  [DEMO_OTHERS[1]?.id ?? 'o1']: { repay: 4, steps: 52_300, puff: null },
+};
+
 /** 一開始的好友關係：3 位好友（小星星是摯友）、布丁送來一個邀請 */
 export const initialDemoSocial = () => ({
   friends: DEMO_FRIENDS.map((f, i) => ({ userId: f.id, isClose: i === 0, since: created })),

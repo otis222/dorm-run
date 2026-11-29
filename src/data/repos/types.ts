@@ -7,6 +7,8 @@
  */
 import type {
   ActivityDay,
+  BoardEntry,
+  BoardKind,
   ActivitySource,
   BodyInput,
   BodyProfile,
@@ -180,6 +182,9 @@ export interface SocialRepo {
   inboxActivity(): Promise<InboxActivity[]>;
   /** 收件匣有新東西時通知（Supabase：Realtime；Demo：不需要，畫面定時重抓）；回傳取消訂閱 */
   subscribeInbox(onChange: () => void): () => void;
+
+  /** S17 本週排行（自己＋好友；週一 00:00 台北重置）；名次小的在前 */
+  board(kind: BoardKind): Promise<BoardEntry[]>;
 }
 
 /** 只有 Demo 模式有：重置假資料、製造債、補跑排程 */
