@@ -5,7 +5,7 @@
 ## 現況
 - 目前里程碑：**M4 社交（基本版進行中：先讓整圈在 Demo 跑通）**；M0–M3 還沒手機驗收、M1–M3 都還沒跑 safety-review
 - 視覺：**v2「貼紙＋立體按鈕」**（jf open 粉圓字體、深棕描邊、底部色帶；占位素材改用 SVG 重畫）
-- 角色：**v3 整隻斜側面公仔**（2026-11-29 人類定案：不再拆件換裝；12 隻水果頭套造型 × normal／chubby／round）。App、收圖腳本、文件都改好了，舊的換裝圖層已刪除（`assets/avatar/` 只剩台座）；36 張中最後 7 張（藍莓 round、奇異果、櫻桃）Codex 已畫好並重收進 `assets/characters/`，**還沒 commit，等人類看過**
+- 角色：**v3 整隻斜側面公仔**（2026-11-29 人類定案：不再拆件換裝；12 隻水果頭套造型 × normal／chubby／round）。App、收圖腳本、文件都改好了，36 張全部是 Codex 畫的正式圖（人類手機看過、已 commit）；舊的換裝圖層已刪除（`assets/avatar/` 只剩台座）
 - Expo SDK：**58**（expo 58.0.26、React Native 0.88.1、expo-router 58）。技術負責人用 Android；iPhone 組員需確認 App Store 的 Expo Go 已是 SDK 58
 - Demo 模式：可用（開場 S01–S06 → 主頁 → 拍照占位的「假裝吃了雞排」或「我的 → 製造 4 點債」→ S11 選任務 → S12 走路／跟練／樓梯／飲食替代 → 完成消風＋EXP；可倒數加速、＋1,000 步）
 - 最後更新：2026-11-29（M3 T3.0：GPT 第 1 輪 3D 公仔美術 commit；第 2 輪 58 張待畫）
@@ -22,7 +22,7 @@
 - [x] 角色方向：試過 B 手遊立繪、storybook 繪本風後，改成 **3D 公仔換裝**（人類給的兩張拆件表：`art-work/handoff/figure3d/concept_*.jpg`）
 - [x] 用 GPT 畫 3D 公仔第 1 輪（145 張：臉、上衣、下裝、鞋子、五官、膨脹臉頰、頭髮）→ 已收回、套進 `assets/`
 - [x] 手機確認第 1 輪 3D 公仔 → 人類看過、已 commit
-- [ ] 整隻斜側面公仔：Codex 畫完剩下 7 張（藍莓 round、奇異果、櫻桃）後跟 Claude 說（或自己跑 `node scripts/art/characters.mjs build` → 看 `art-work/review/figure3d_whole/sheet.png` → 手機看過再 commit）
+- [x] 整隻斜側面公仔 36 張全部到齊（Codex 畫、另一個工作階段 `characters.mjs build` 收圖）→ 人類手機看過、已 commit
 - [x] 刪掉舊的換裝圖層（人類手機看過整隻公仔後同意）→ 217 張已刪，`assets/avatar/` 只剩台座
 - [x] ~~用 GPT 畫第 2 輪 58 張~~ → 角色改成整隻公仔，不需要了（小精靈、蘋果、台座、跟練卡另外再排）
 - [ ] 有 Supabase 後：`npx supabase db push`（0003 brand 欄位、0004 動態牆、0005 雙人＋收件匣）、`npx supabase secrets set GEMINI_API_KEY=… VISION_PROVIDER=gemini`、`npx supabase functions deploy analyze-meal`
@@ -51,7 +51,8 @@
 
 ## 完成紀錄（新的在上）
 <!-- 範例：- 2026-12-01 T0.1 建立專案（SDK 58、NativeTabs）commit abc1234 -->
-- 2026-11-29 T3.0 刪除舊的換裝圖層（人類手機看過整隻公仔後同意）：`assets/avatar/` 217 張（身體、上衣、下裝、鞋子、臉、五官、膨脹臉頰、氣色、頭髮、頭套、配件）刪掉，只留 4 個台座；`gen-placeholders.mjs` 的 App 素材與 `assetMap.ts` 只放台座（`--out` 參考圖照舊）、拿掉沒用的 `avatarLayout`；`LayerCrop` 移除；docs/04 §7.1、docs/06 註明換裝流程停用
+- 2026-11-29 T3.0 最後 7 張整隻公仔換成正式圖（藍莓 round、奇異果 ×3、櫻桃 ×3；暫時圖 0 張）＋頭像框更新；人類手機看過
+- 2026-11-29 T3.0 刪除舊的換裝圖層（人類手機看過整隻公仔後同意）：`assets/avatar/` 217 張（身體、上衣、下裝、鞋子、臉、五官、膨脹臉頰、氣色、頭髮、頭套、配件）刪掉，只留 4 個台座；`gen-placeholders.mjs` 的 App 素材與 `assetMap.ts` 只放台座（`--out` 參考圖照舊）、拿掉沒用的 `avatarLayout`；`LayerCrop` 移除；docs/04 §7.1、docs/06 註明換裝流程停用 commit 7d4ecc3
 - 2026-11-29 T3.0 角色改成 v3 整隻斜側面公仔：`scripts/art/characters.mjs build`（Codex 成品／參考圖暫時圖 → 去背、只留角色、統一頭頂 y=100 腳底 y=1480、自動算頭像框 → `assets/characters/` 36 張＋`characterMap.ts`＋預覽表）；`AvatarConfig` v3（`{ v: 3, character, platform }`，v2 戴水果頭套的轉成同一種水果、其他轉預設，v1 轉預設）；`displayBuild`（膨脹 2 級胖一號、3 級再胖一號）；`Avatar` 改成一整隻圖（換圖淡入淡出＋彈一下、呼吸、S02 圓→標準交叉淡化、氣色＝周圍特效、反應＝頭旁小圖示）；`AvatarHead` 裁 normal 的頭部框；S05 改成 12 隻選 1（`CharacterPicker`）、「我的 → 換角色」；示範好友換成 v3 角色；docs/01 S05、docs/04 §7.1–7.2、§5 膨脹更新；web 預覽看過主頁（欠 10 點＝round 圖）與換角色 commit 95734ab
 - 2026-11-29 T4.7 升級小卡（S14 簡易版，從 M6 提前）：完成任務升級 → 消風動畫播完（1.5 秒）自動跳「Lv.N！」；拍照記錄升級 → S10 離開時先看升級再去選任務／回主頁；彈跳星星（減少動態時不動）＋成功觸覺、小精靈台詞、本週統計（還了幾點、走了幾步，不顯示熱量）、「分享到動態」（level_up 貼文＋「升級了」徽章，範圍用動態預設可見範圍，不分享時用摯友）；沒有 Lottie、沒有解鎖造型（M5／M6） commit b48f318
 - 2026-11-29 T4.6 我的（S21 基本版）：角色＋等級＋EXP＋本週摘要（還債點、步數）；身體資料（只有你看得到：體重、BMI＋國健署分級、身高、目前模式；更新體重 30–200 kg、0.5 kg 一格）；社交與隱私（吐槽強度 不給吐槽／溫和／放飛、讓好友看見膨脹狀態、加入膨脹榜、動態預設可見範圍、好友、封鎖名單可解除）；「吃東西讓你有壓力時」1925 安心專線、學校諮商中心（純文字）；Demo 工具搬進同一頁；web 預覽看過 commit e2d8838
