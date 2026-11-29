@@ -10,6 +10,14 @@
 - Demo 模式：可用（開場 S01–S06 → 主頁 → 拍照占位的「假裝吃了雞排」或「我的 → 製造 4 點債」→ S11 選任務 → S12 走路／跟練／樓梯／飲食替代 → 完成消風＋EXP；可倒數加速、＋1,000 步）
 - 最後更新：2026-11-29（M3 T3.0：GPT 第 1 輪 3D 公仔美術 commit；第 2 輪 58 張待畫）
 
+## 交接任務（2026-11-29 起 Claude 額度不足，交給 Gemini／Codex；說明見 docs/handoff/README.md）
+- [ ] R1 安全審查（任務單原本只讀；實際上 agent 已改了 rules.ts、supabase 0006、Edge Function 等，**commit 前要仔細看**）
+- [ ] G1 QR Code 加好友（已有改動：friends.tsx、FriendQr、QrScanner、qr.ts、react-native-qrcode-svg）
+- [ ] G2 留言貼圖（migration 用 0007）
+- [ ] G3 我的：改身高／模式／目標、體型進化、每週量體重提醒
+- [ ] G4 檢舉貼文
+- [ ] A1 小精靈、蘋果、台座、跟練卡改 3D 畫風（Codex 畫、人類 apply）
+
 ## 待人類決定
 - [ ] App 正式名稱與 Logo（暫名「圍觀跑操場」）
 - [ ] 期末發表確切日期（用來調整 ROADMAP 週次）

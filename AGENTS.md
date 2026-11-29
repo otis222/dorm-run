@@ -1,7 +1,7 @@
 # AGENTS.md — 給 Gemini、Codex 等其他 AI agent 的共用守則
 
 > 本專案（dorm-run，Expo App）由 Claude 負責架構與整合，畫面、動畫、Demo 假資料、測試等工作會交給其他 agent。
-> 你收到的會是一張**任務單**（通常在 `art-work/handoff/tasks/<代號>.md`）。**只做任務單寫的範圍**，做完照最後的格式回報，由人類轉給 Claude 檢查、commit。
+> 你收到的會是一張**任務單**（`docs/handoff/<代號>.md`，舊的在 `art-work/handoff/tasks/`）。**只做任務單寫的範圍**（任務單寫「只讀不改」就真的不要改檔），做完照最後的格式回報；由人類（或 Claude 有額度時）檢查、commit。
 > 專案規則以 [CLAUDE.md](CLAUDE.md) 的「硬性規則」為準，下面只列重點和你跟 Claude 不同的地方。生圖任務另見 [docs/06_ART_AGENT_生圖代理指南.md](docs/06_ART_AGENT_生圖代理指南.md)。
 
 ## 開工前
