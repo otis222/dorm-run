@@ -129,8 +129,8 @@ export const backdrop = {
   },
   star: '#FFFFFF',
   starOpacity: 0.7,
-  /** 顆粒 PNG 本身 alpha 平均約 18%，再乘這個 ≈ 4% */
-  grainOpacity: 0.22,
+  /** 顆粒 PNG 本身 alpha 平均約 18%，再乘這個 ≈ 2.5%（手機上 4% 已經看得到顆粒） */
+  grainOpacity: 0.14,
 } as const;
 
 /** 可以當卡片／膠囊底色的色調；surface／alt 是玻璃，其餘是實色粉彩 */

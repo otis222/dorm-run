@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -14,19 +14,32 @@ import {
 import { usePalette, useScheme } from '@/theme/scheme';
 import { radius, shadow } from '@/theme/tokens';
 
-/** 系統「降低透明度」（iOS 設定 → 輔助使用）；開著就把玻璃改成實色 */
+/**
+ * 系統「降低透明度」（iOS 設定 → 輔助使用；Android／web 沒有這個設定，一律 false）。
+ * 全 App 共用一個監聽：長列表裡每張玻璃卡片都會用到。
+ */
+let reduceTransparency = false;
+const listeners = new Set<() => void>();
+if (Platform.OS === 'ios') {
+  void AccessibilityInfo.isReduceTransparencyEnabled().then((v) => {
+    reduceTransparency = v;
+    listeners.forEach((l) => l());
+  });
+  AccessibilityInfo.addEventListener('reduceTransparencyChanged', (v) => {
+    reduceTransparency = v;
+    listeners.forEach((l) => l());
+  });
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 export function useReduceTransparency(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    void AccessibilityInfo.isReduceTransparencyEnabled().then((v) => alive && setOn(v));
-    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', setOn);
-    return () => {
-      alive = false;
-      sub.remove();
-    };
-  }, []);
-  return on;
+  return useSyncExternalStore(subscribe, () => reduceTransparency);
 }
 
 /** iOS 26 以上才有系統液態玻璃；只查一次 */
@@ -66,10 +79,10 @@ export function Glass({
 }: GlassProps) {
   const palette = usePalette();
   const scheme = useScheme();
-  const reduceTransparency = useReduceTransparency();
+  const solid = useReduceTransparency();
   const frame = { borderRadius: rounded };
 
-  if (reduceTransparency) {
+  if (solid) {
     return (
       <View
         style={[
