@@ -133,6 +133,30 @@ export const backdrop = {
   grainOpacity: 0.14,
 } as const;
 
+/**
+ * 預設台座（platform_basic）改成程式畫的玻璃盤：白天＝白色霧面玻璃，夜間＝發暖光的杏色玻璃。
+ * top／side 是上下兩個漸層停點；glow 是盤子下方的光暈。
+ */
+export const platformGlass = {
+  day: {
+    top: ['rgba(255,255,255,0.92)', 'rgba(255,255,255,0.5)'],
+    side: ['rgba(255,255,255,0.7)', 'rgba(222,206,222,0.65)'],
+    rim: 'rgba(255,255,255,0.95)',
+    inner: 'rgba(255,255,255,0.7)',
+    glow: 'rgba(110,70,100,0.22)',
+  },
+  night: {
+    top: ['rgba(255,226,196,0.9)', 'rgba(255,190,160,0.45)'],
+    side: ['rgba(255,214,180,0.6)', 'rgba(160,120,170,0.6)'],
+    rim: 'rgba(255,240,225,0.95)',
+    inner: 'rgba(255,245,235,0.6)',
+    glow: 'rgba(255,190,140,0.5)',
+  },
+} as const;
+
+/** 小精靈對話泡泡的尾巴大小 */
+export const bubbleTail = 12;
+
 /** 可以當卡片／膠囊底色的色調；surface／alt 是玻璃，其餘是實色粉彩 */
 export type Tone =
   'surface' | 'alt' | 'primary' | 'butter' | 'sky' | 'mint' | 'rose' | 'warm' | 'lilac';

@@ -22,6 +22,7 @@ import { t } from '@/i18n/zh-TW';
 import { colors, motion } from '@/theme/tokens';
 
 import { characterAssets, characterLayout, type CharacterAssetName } from './characterMap';
+import { GlassPlatform } from './GlassPlatform';
 import { AvatarLayer as Layer, CANVAS_H, CANVAS_W } from './layers';
 
 export { CANVAS_H, CANVAS_W } from './layers';
@@ -267,7 +268,11 @@ export function Avatar({
         <View
           style={[styles.abs, { top: PLATFORM_TOP * scale, width, height: PLATFORM_H * scale }]}
         >
-          <Layer name={config.platform} />
+          {config.platform === 'platform_basic' ? (
+            <GlassPlatform />
+          ) : (
+            <Layer name={config.platform} />
+          )}
         </View>
       ) : null}
 
