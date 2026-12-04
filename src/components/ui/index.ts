@@ -1,6 +1,8 @@
+export { Backdrop } from './Backdrop';
 export { Button, type ButtonKind } from './Button';
 export { Card, CardDivider } from './Card';
 export { Chip } from './Chip';
+export { Glass, useReduceTransparency } from './Glass';
 export { Icon, type IconName } from './Icon';
 export { IconButton } from './IconButton';
 export { Pill } from './Pill';

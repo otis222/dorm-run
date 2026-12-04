@@ -115,6 +115,24 @@ export const gradients = {
   primary: { colors: ['#FFB06A', '#FF7A45', '#F2603A'], locations: [0, 0.6, 1] },
 } as const satisfies Record<string, { colors: readonly string[]; locations: readonly number[] }>;
 
+/** Backdrop 的柔和光暈（座標、半徑是畫面寬的百分比）與夜空星星 */
+export const backdrop = {
+  glows: {
+    day: [
+      { cx: 82, cy: 12, r: 55, color: '#FFD9C2', opacity: 0.7 },
+      { cx: 10, cy: 78, r: 60, color: '#BFDDF5', opacity: 0.55 },
+    ],
+    night: [
+      { cx: 85, cy: 18, r: 50, color: '#8C76C8', opacity: 0.45 },
+      { cx: 50, cy: 96, r: 65, color: '#FFC9A0', opacity: 0.4 },
+    ],
+  },
+  star: '#FFFFFF',
+  starOpacity: 0.7,
+  /** 顆粒 PNG 本身 alpha 平均約 18%，再乘這個 ≈ 4% */
+  grainOpacity: 0.22,
+} as const;
+
 /** 可以當卡片／膠囊底色的色調；surface／alt 是玻璃，其餘是實色粉彩 */
 export type Tone =
   'surface' | 'alt' | 'primary' | 'butter' | 'sky' | 'mint' | 'rose' | 'warm' | 'lilac';
