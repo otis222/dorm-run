@@ -16,7 +16,7 @@
 **B 修 bug**：人類提供清單（或照各里程碑手機測試步驟跑一輪），一個 bug 一個 commit（`/bug`）
 
 **V 視覺 v3「液態玻璃＋3D 公仔」**
-- [ ] V1 樣張：HTML 頁面，用正式公仔圖畫主頁（白天）、主頁（宵夜）、動態牆（含圍觀列）、任務頁 → 人類與組員確認
+- [ ] V1 樣張：用正式公仔圖畫主頁（白天）、主頁（宵夜）、動態牆（含圍觀列）、任務頁＋設計系統樣板 → 已畫好（2026-12-04，https://claude.ai/artifact/5uhFNkcsZzCneroAVxQ5QJ ），**等人類與組員確認**
 - [ ] V2 設計系統：`tokens.ts` v3（晨光／夜色漸層、玻璃表面、較活潑的強調色、拿掉深棕描邊與底部色帶）；`Backdrop`（依台北時間切白天／宵夜 21:00–05:00＋4% 顆粒）；`Glass`（iOS 26 用 `expo-glass-effect` 的 GlassView，Android／web／舊 iOS 用半透明白＋上緣亮邊；系統「降低透明度」時改實色）；Button／Card／Chip／Segmented／Sheet／tab 列換新；夜色要另跑對比度測試
 - [ ] V3 字體：中文內文改系統字（iOS 蘋方、Android 思源黑體），大數字（EXP、步數、倒數）用多字重的圓體英文字（Google Fonts，Expo Go 可用；候選 Nunito，樣張時決定）；粉圓只留給小精靈對話泡泡
 - [ ] V4 逐頁換新：先換 Demo 腳本會經過的 S02、S07、S09／S10、S11／S12、S16／S17、S20，再換其他
