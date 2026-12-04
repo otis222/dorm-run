@@ -1,17 +1,17 @@
 import { router, type Href } from 'expo-router';
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { STATUS_TONE } from '@/components/radar';
 import { PersonRow } from '@/components/social/PersonRow';
-import { Card, Chip, Icon, Pill, Screen, Segmented, Text } from '@/components/ui';
+import { Button, Card, Chip, Icon, Pill, Screen, Segmented, Text } from '@/components/ui';
 import type { Friend, GroupEvent } from '@/domain/types';
 import { useEvents } from '@/features/events/hooks';
 import { useGameState, useNow } from '@/features/game/hooks';
 import { useFriendPresence } from '@/features/radar/hooks';
 import { useFriends } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
-import { colors, minTouch, radius, shadow, space, stroke } from '@/theme/tokens';
+import { minTouch, space } from '@/theme/tokens';
 
 import { EventCard } from './EventCard';
 
@@ -44,7 +44,7 @@ export function Buddies({ header }: { header: ReactElement }) {
 
   return (
     <View style={styles.flex}>
-      <Screen>
+      <Screen calm>
         {header}
         <Segmented
           options={[
@@ -55,12 +55,12 @@ export function Buddies({ header }: { header: ReactElement }) {
           onChange={setTab}
           accessibilityLabel={t.events.tabsLabel}
         />
-        <View style={styles.safety}>
+        <Card tone="mint" style={styles.safety}>
           <Icon name="shield-check-outline" size={20} />
           <Text variant="footnote" style={styles.flex}>
             {t.events.safety}
           </Text>
-        </View>
+        </Card>
 
         {tab === 'friends' ? (
           <>
@@ -125,15 +125,14 @@ export function Buddies({ header }: { header: ReactElement }) {
         <View style={styles.fabSpace} />
       </Screen>
 
-      <Pressable
-        onPress={() => router.push('/event/new' as Href)}
-        accessibilityRole="button"
-        accessibilityLabel={t.events.createA11y}
-        style={({ pressed }) => [styles.fab, pressed ? styles.fabPressed : null]}
-      >
-        <Icon name="plus" size={22} />
-        <Text variant="headline">{t.events.create}</Text>
-      </Pressable>
+      <View style={styles.fab}>
+        <Button
+          icon="plus"
+          label={t.events.create}
+          accessibilityLabel={t.events.createA11y}
+          onPress={() => router.push('/event/new' as Href)}
+        />
+      </View>
     </View>
   );
 }
@@ -151,31 +150,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   section: { gap: space.sm },
-  safety: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.md,
-    borderWidth: stroke,
-    borderColor: colors.mintLip,
-    backgroundColor: colors.mintSoft,
-  },
+  safety: { flexDirection: 'row', alignItems: 'center', padding: space.md },
   fabSpace: { height: minTouch * 2 },
-  fab: {
-    position: 'absolute',
-    right: space.xl,
-    bottom: space.xl,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-    minHeight: minTouch + space.sm,
-    paddingHorizontal: space.xl,
-    borderRadius: radius.pill,
-    borderWidth: stroke,
-    borderColor: colors.ink,
-    backgroundColor: colors.primary,
-    ...shadow.card,
-  },
-  fabPressed: { transform: [{ scale: 0.97 }] },
+  fab: { position: 'absolute', right: space.xl, bottom: space.xl },
 });

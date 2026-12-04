@@ -111,6 +111,14 @@ export const gradients = {
     colors: ['#23284F', '#403D6E', '#826897', '#DBA29E', '#F4C99E'],
     locations: [0, 0.32, 0.62, 0.86, 1],
   },
+  /**
+   * 夜間「安靜版」：給捲動清單頁（好友動態、排行、動友）。字會捲到任何位置，
+   * 所以不要下方的杏色晚霞，整片深靛紫，裸字在哪裡都 ≥ 4.5:1。
+   */
+  nightCalm: {
+    colors: ['#23284F', '#2C2D5C', '#383768', '#443F72', '#4F467A'],
+    locations: [0, 0.3, 0.6, 0.85, 1],
+  },
   /** 主按鈕：亮橘 → 主動作橘 → 深一點的橘（墨色字在最深處仍 ≥ 4.5:1） */
   primary: { colors: ['#FFB06A', '#FF7A45', '#F2603A'], locations: [0, 0.6, 1] },
 } as const satisfies Record<string, { colors: readonly string[]; locations: readonly number[] }>;
@@ -126,6 +134,8 @@ export const backdrop = {
       { cx: 85, cy: 18, r: 50, color: '#8C76C8', opacity: 0.45 },
       { cx: 50, cy: 96, r: 65, color: '#FFC9A0', opacity: 0.4 },
     ],
+    /** 安靜版只留右上的紫色光暈（下方暖光會讓裸字看不清楚） */
+    nightCalm: [{ cx: 85, cy: 18, r: 50, color: '#8C76C8', opacity: 0.35 }],
   },
   star: '#FFFFFF',
   starOpacity: 0.7,

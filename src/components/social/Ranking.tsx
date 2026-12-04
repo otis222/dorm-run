@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   CardDivider,
+  Glass,
   Screen,
   Segmented,
   Text,
@@ -18,7 +19,8 @@ import { useMyProfile } from '@/features/game/hooks';
 import { useBoard } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { formatNumber } from '@/lib/time';
-import { colors, layout, radius, space, stroke } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { layout, radius, space } from '@/theme/tokens';
 
 import { Podium } from './Podium';
 
@@ -49,16 +51,22 @@ export function Ranking({ header }: { header: ReactElement }) {
   const top = rows.slice(0, 3);
   const rest = rows.slice(3);
   const alone = !board.isPending && rows.filter((r) => r.userId !== myId).length === 0;
+  const palette = usePalette();
+  const myText = mine
+    ? t.board.myRank(mine.rank, label(mine.score))
+    : kind === 'puff'
+      ? t.board.notJoined
+      : '';
 
   return (
-    <Screen scroll={false} contentStyle={styles.screen}>
+    <Screen scroll={false} calm contentStyle={styles.screen}>
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
             refreshing={board.isRefetching}
             onRefresh={() => void board.refetch()}
-            tintColor={colors.ink}
+            tintColor={palette.text}
           />
         }
       >
@@ -74,9 +82,9 @@ export function Ranking({ header }: { header: ReactElement }) {
         </Text>
 
         {board.isPending ? (
-          <ActivityIndicator color={colors.ink} />
+          <ActivityIndicator color={palette.text} />
         ) : alone ? (
-          <View style={styles.alone}>
+          <Card style={styles.alone}>
             <Sprite size={100} mood="cheer" line={t.board.alone} />
             <Button
               kind="secondary"
@@ -84,7 +92,7 @@ export function Ranking({ header }: { header: ReactElement }) {
               label={t.board.addFriends}
               onPress={() => router.push('/friends' as Href)}
             />
-          </View>
+          </Card>
         ) : (
           <>
             {top.length > 0 ? <Podium top={top} myId={myId} scoreLabel={label} /> : null}
@@ -102,27 +110,28 @@ export function Ranking({ header }: { header: ReactElement }) {
         )}
       </ScrollView>
 
-      <View style={styles.myBar} accessibilityLiveRegion="polite">
-        <Text variant="headline" align="center">
-          {mine
-            ? t.board.myRank(mine.rank, label(mine.score))
-            : kind === 'puff'
-              ? t.board.notJoined
-              : ''}
-        </Text>
-      </View>
+      {myText ? (
+        <View style={styles.myBarWrap}>
+          <Glass floating rounded={radius.pill} style={styles.myBar}>
+            <Text variant="headline" align="center" accessibilityLiveRegion="polite">
+              {myText}
+            </Text>
+          </Glass>
+        </View>
+      ) : null}
     </Screen>
   );
 }
 
 function BoardRow({ entry, mine, label }: { entry: BoardEntry; mine: boolean; label: string }) {
+  const palette = usePalette();
   return (
     <View
-      style={[styles.row, mine && styles.rowMine]}
+      style={[styles.row, mine && [styles.rowMine, { backgroundColor: palette.butterSoft }]]}
       accessible
       accessibilityLabel={t.board.a11y(entry.rank, entry.displayName, label)}
     >
-      <Text variant="headline" style={styles.rank}>
+      <Text variant="headline" num="black" style={styles.rank}>
         {entry.rank}
       </Text>
       {entry.avatar ? <AvatarHead config={entry.avatar} size={36} /> : null}
@@ -143,13 +152,8 @@ const styles = StyleSheet.create({
   alone: { alignItems: 'center', gap: space.md, paddingVertical: space.xl },
   item: { gap: space.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 },
-  rowMine: { backgroundColor: colors.butterSoft, borderRadius: radius.md },
+  rowMine: { borderRadius: radius.md, paddingHorizontal: space.xs },
   rank: { width: 28, textAlign: 'center' },
-  myBar: {
-    paddingHorizontal: layout.pagePadding,
-    paddingVertical: space.md,
-    borderTopWidth: stroke,
-    borderTopColor: colors.line,
-    backgroundColor: colors.surface,
-  },
+  myBarWrap: { paddingHorizontal: layout.pagePadding, paddingBottom: space.md },
+  myBar: { paddingHorizontal: space.xl, paddingVertical: space.md },
 });

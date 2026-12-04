@@ -16,6 +16,8 @@ type ScreenProps = {
   contentStyle?: ViewStyle;
   /** 漸層背景（預設開）；關掉就是單色底（相機、全螢幕照片頁） */
   backdrop?: boolean;
+  /** 夜間背景用安靜版（捲動清單頁；見 Backdrop） */
+  calm?: boolean;
 };
 
 export function Screen({
@@ -24,6 +26,7 @@ export function Screen({
   edges = ['top'],
   contentStyle,
   backdrop = true,
+  calm = false,
 }: ScreenProps) {
   const palette = usePalette();
   return (
@@ -31,7 +34,7 @@ export function Screen({
       style={[styles.root, { backgroundColor: backdrop ? 'transparent' : palette.bg }]}
       edges={edges}
     >
-      {backdrop ? <Backdrop /> : null}
+      {backdrop ? <Backdrop calm={calm} /> : null}
       {scroll ? (
         <ScrollView
           contentContainerStyle={[styles.content, contentStyle]}

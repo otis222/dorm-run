@@ -8,12 +8,21 @@ import { PostCard } from '@/components/social/PostCard';
 import { Ranking } from '@/components/social/Ranking';
 import { ReactionBar } from '@/components/social/ReactionBar';
 import { Buddies } from '@/components/events';
-import { Button, IconButton, Screen, Segmented, Text, type SegmentOption } from '@/components/ui';
+import {
+  Button,
+  Card,
+  IconButton,
+  Screen,
+  Segmented,
+  Text,
+  type SegmentOption,
+} from '@/components/ui';
 import type { Post } from '@/domain/types';
 import { useMyProfile, useNow } from '@/features/game/hooks';
 import { useFeed, useFriendRequests, useFriends } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
-import { colors, layout, space } from '@/theme/tokens';
+import { SchemeProvider, useAutoScheme, usePalette } from '@/theme/scheme';
+import { layout, space } from '@/theme/tokens';
 
 type SocialSegment = 'feed' | 'ranking' | 'buddies';
 
@@ -23,8 +32,19 @@ const SEGMENTS: readonly SegmentOption<SocialSegment>[] = [
   { value: 'buddies', label: t.social.segments.buddies },
 ];
 
-/** 好友 tab：S16 動態｜S17 排行（T4.5）｜S18 動友（M5）；右上加好友（S22） */
+/**
+ * 好友 tab：S16 動態｜S17 排行（T4.5）｜S18 動友（M5）；右上加好友（S22）。
+ * 視覺 v3：依台北時間自動日夜；三個分頁都是捲動清單，夜間用安靜版背景（Screen calm）。
+ */
 export default function SocialScreen() {
+  return (
+    <SchemeProvider scheme={useAutoScheme()}>
+      <Social />
+    </SchemeProvider>
+  );
+}
+
+function Social() {
   const [segment, setSegment] = useState<SocialSegment>('feed');
   const requests = useFriendRequests();
 
@@ -65,9 +85,10 @@ function Feed({ header }: { header: ReactElement }) {
   // 「N 分鐘前」每分鐘更新一次
   const now = useNow(60_000);
   const [commentsFor, setCommentsFor] = useState<Post | null>(null);
+  const palette = usePalette();
 
   return (
-    <Screen scroll={false} contentStyle={styles.listScreen}>
+    <Screen scroll={false} calm contentStyle={styles.listScreen}>
       <FlatList
         data={posts}
         keyExtractor={(p) => p.id}
@@ -79,9 +100,9 @@ function Feed({ header }: { header: ReactElement }) {
         ListHeaderComponent={header}
         ListEmptyComponent={
           feed.isPending ? (
-            <ActivityIndicator color={colors.ink} />
+            <ActivityIndicator color={palette.text} />
           ) : (
-            <View style={styles.empty}>
+            <Card style={styles.empty}>
               <Sprite size={110} mood="cheer" />
               <Text color="textMuted" align="center">
                 {(friends.data?.length ?? 0) > 0 ? t.feed.emptyHasFriends : t.feed.empty}
@@ -92,7 +113,7 @@ function Feed({ header }: { header: ReactElement }) {
                 label={t.feed.addFriends}
                 onPress={() => router.push('/friends' as Href)}
               />
-            </View>
+            </Card>
           )
         }
         ListFooterComponent={
@@ -110,7 +131,7 @@ function Feed({ header }: { header: ReactElement }) {
           <RefreshControl
             refreshing={feed.isRefetching && !feed.isFetchingNextPage}
             onRefresh={() => void feed.refetch()}
-            tintColor={colors.ink}
+            tintColor={palette.text}
           />
         }
         contentContainerStyle={styles.list}

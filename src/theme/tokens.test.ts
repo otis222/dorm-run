@@ -118,6 +118,14 @@ describe('design tokens v3 contrast (docs/04 §2)', () => {
     expect(contrast(nightColors.text, bottom)).toBeLessThan(4.5);
   });
 
+  it('night calm backdrop: bare text, muted text and orange links ≥ 4.5:1 on every stop', () => {
+    for (const stop of gradients.nightCalm.colors) {
+      expect(contrast(nightColors.text, stop)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(nightColors.textMuted, stop)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(nightColors.primaryText, stop)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('night and day palettes have the same keys', () => {
     expect(Object.keys(nightColors).sort()).toEqual(Object.keys(colors).sort());
   });

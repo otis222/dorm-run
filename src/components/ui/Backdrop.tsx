@@ -27,17 +27,20 @@ const STARS = [
 type BackdropProps = {
   /** 不給就用目前 SchemeProvider 的日夜 */
   scheme?: Scheme;
+  /** 夜間用安靜版（整片深靛紫、沒有下方晚霞）：捲動清單頁用，字落在哪裡都看得清楚 */
+  calm?: boolean;
 };
 
 /**
  * 全螢幕背景（v3）：晨光漸層／宵夜夜色＋柔和光暈＋4% 顆粒紋。
  * 放在畫面最底層（absolute fill），也順便決定狀態列的字色。純裝飾，螢幕閱讀器略過。
  */
-export const Backdrop = memo(function Backdrop({ scheme }: BackdropProps) {
+export const Backdrop = memo(function Backdrop({ scheme, calm = false }: BackdropProps) {
   const current = useScheme();
   const s = scheme ?? current;
-  const g = gradients[s];
-  const glows = backdrop.glows[s];
+  const quiet = calm && s === 'night';
+  const g = quiet ? gradients.nightCalm : gradients[s];
+  const glows = quiet ? backdrop.glows.nightCalm : backdrop.glows[s];
   return (
     <View
       style={StyleSheet.absoluteFill}
