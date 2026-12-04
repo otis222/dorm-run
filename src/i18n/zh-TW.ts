@@ -927,6 +927,8 @@ export const zhTW = {
     devTimeScale: '倒數加速（1 分鐘＝1 小時）',
     devRealPedometer: '用手機真的計步器',
     devMealSample: (label: string) => `拍照時假 AI 回傳：${label}`,
+    devTheme: (mode: 'auto' | 'day' | 'night') =>
+      `背景：${{ auto: '依時間', day: '強制晨光', night: '強制宵夜' }[mode]}`,
     devInvite: '模擬好友揪我一起',
     devInviteSent: '小星星揪你一起走路，去主頁鈴鐺看看',
   },

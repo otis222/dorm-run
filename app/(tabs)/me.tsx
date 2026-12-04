@@ -391,8 +391,20 @@ function DevCard() {
   const game = useGameState();
   const addDebt = useDevAddDebt();
   const simulateInvite = useDevSimulateInvite();
-  const { timeScale, realPedometer, mealSample, setTimeScale, setRealPedometer, setMealSample } =
-    useDevSettings();
+  const {
+    timeScale,
+    realPedometer,
+    mealSample,
+    themeOverride,
+    setTimeScale,
+    setRealPedometer,
+    setMealSample,
+    setThemeOverride,
+  } = useDevSettings();
+  const nextTheme = () =>
+    setThemeOverride(
+      themeOverride === 'auto' ? 'night' : themeOverride === 'night' ? 'day' : 'auto',
+    );
   // 拍照時假 AI 回傳哪一種：點一下換下一個
   const nextSample = () => {
     const i = DEMO_SAMPLE_IDS.findIndex((id) => id === mealSample);
@@ -452,6 +464,13 @@ function DevCard() {
           icon="food-outline"
           tone="butter"
           onPress={nextSample}
+        />
+        <Chip
+          label={t.me.devTheme(themeOverride)}
+          icon="weather-night"
+          tone="lilac"
+          selected={themeOverride !== 'auto'}
+          onPress={nextTheme}
         />
       </View>
     </Card>

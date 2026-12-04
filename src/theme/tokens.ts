@@ -1,78 +1,153 @@
 /**
  * Design tokens（docs/04 §2–§5）。
- * 色票是中期簡報的近似值；UI 組員用 Canva 取色後更新這裡與 docs/04，並重跑對比度檢查。
- * 規則：主按鈕 primary 底＋text 字；粉彩底一律 text 字；不用紅色表示超標或警告（改用 warm）。
+ * 規則：主按鈕 primary 底＋墨色字（白字在橘底上只有 2.6:1，不合格）；粉彩底一律墨色字；
+ * 不用紅色表示超標或警告（改用 warm）。
  *
- * v2 視覺（M2）：「貼紙＋立體按鈕」——粗圓角、深棕描邊、底部一條深一階的色帶（lip），
- * 不用模糊陰影（Android 的 elevation 陰影會灰灰髒髒）。所有 *Lip、*Soft 色都只當裝飾，不放文字以外的資訊。
+ * v3 視覺（2026-12-04，樣張 https://claude.ai/artifact/5uhFNkcsZzCneroAVxQ5QJ ）：
+ * 「液態玻璃＋3D 公仔」——漸層背景做氣氛、半透明玻璃做層次、一個主動作色。
+ * 拿掉 v2 的深棕粗描邊與底部色帶；為了不讓還沒換新的頁面一次壞掉，
+ * 舊名稱（lip、stroke、*Lip）先保留，數值換成 v3 的細邊與鮮色，V4 逐頁換新時再清掉。
+ *
+ * 色票分白天（colors）與夜間（nightColors）兩組、key 完全相同；
+ * 元件用 usePalette() 取目前這一組，頁面的 StyleSheet 用 colors（白天）。
  */
 export const colors = {
-  bg: '#FFF8F2', // 奶油底
+  bg: '#F4EAE2', // 晨光漸層最上面那一色（沒有 Backdrop 的頁面底色）
   surface: '#FFFFFF',
-  surfaceAlt: '#FCEFE6',
-  text: '#3A2E2B', // 暖深棕（主要文字）
-  textMuted: '#6E5E59', // 次要文字（bg 上 5.9:1）
-  ink: '#3A2E2B', // 描邊（= text）
-  primary: '#F08A5D', // 蜜桃橘：主按鈕底色（上面放 text 色字，5.3:1）
-  primaryText: '#B4532A', // 橘色文字／連結（bg 上 4.7:1）
-  rose: '#E8A3AE', // 社交、摯友
-  butter: '#FFE3A3', // EXP、成就
-  sky: '#A9D6EE', // 運動、步數
-  mint: '#8FD3B6', // 還清、健康
-  warm: '#F5B85C', // 超出、提醒（取代紅色）
-  border: '#E6D3C8', // 裝飾性分隔線
-  line: '#EADBD1', // 卡片描邊
-  overlay: 'rgba(58,46,43,0.4)',
-  track: '#F1E3D9', // 進度條底軌（裝飾用）
-  dull: '#EDE4DE', // S02 開場「沒精神」端的灰暖背景（text 色字 > 10:1）
+  surfaceAlt: '#F8F0EF',
+  text: '#2B2233', // 墨色（主要文字）
+  textMuted: '#6B5F70', // 次要文字
+  ink: '#2B2233', // 選取框、強調描邊（= text）
+  primary: '#FF7A45', // 主動作橘：主按鈕底色（上面放墨色字，5.9:1）
+  primaryText: '#A8461F', // 橘色文字／連結
+  rose: '#F9BDCB', // 社交、摯友（粉彩底）
+  butter: '#FFE29A', // EXP、成就
+  sky: '#B6DDF7', // 運動、步數
+  mint: '#A8E4C9', // 還清、健康
+  warm: '#FFCB85', // 超出、提醒（取代紅色）
+  lilac: '#DCD2FA', // 成就、等級
+  border: '#E4D7DD', // 裝飾性分隔線
+  line: '#ECE1E6', // 卡片細邊
+  overlay: 'rgba(43,34,51,0.4)',
+  track: '#EADFE3', // 進度條底軌（裝飾用）
+  dull: '#E9E1DE', // S02 開場「沒精神」端的灰暖背景
 
-  // 立體色帶（裝飾）：比本色深一階
-  primaryLip: '#C9643A',
-  surfaceLip: '#E6D3C8',
-  butterLip: '#E9BE5E',
-  skyLip: '#79B4D4',
-  mintLip: '#5DB592',
-  roseLip: '#D07C8B',
-  warmLip: '#D4913A',
+  // 功能鮮色（v3）：進度條填色、圖示、小面積強調；不放文字
+  primaryLip: '#E8602F',
+  surfaceLip: '#E4D7DD',
+  butterLip: '#FFC94D', // EXP
+  skyLip: '#5AAEEA', // 運動
+  mintLip: '#3FBF8F', // 還清
+  roseLip: '#F2668B', // 社交
+  warmLip: '#FFB347', // 提醒
+  lilacLip: '#A08BEA', // 成就
 
   // 淡色底（大面積背景、選取狀態）
-  skySoft: '#EAF5FB',
-  skySoftLine: '#CFE6F3',
-  mintSoft: '#E7F6EF',
-  butterSoft: '#FFF4D6',
-  roseSoft: '#FBE9EC',
-  peachSoft: '#FDE7DC',
+  skySoft: '#EAF4FC',
+  skySoftLine: '#CFE5F6',
+  mintSoft: '#E6F7EF',
+  butterSoft: '#FFF5DA',
+  roseSoft: '#FDEBF0',
+  peachSoft: '#FFE6DA',
+
+  // 玻璃（只當底，不放資訊）
+  glass: 'rgba(255,255,255,0.52)',
+  glassStrong: 'rgba(255,255,255,0.74)',
+  glassEdge: 'rgba(255,255,255,0.75)',
+  glassHighlight: 'rgba(255,255,255,0.95)',
+  glassShadow: 'rgba(110,70,100,0.14)',
 
   // 相機（S08 全螢幕取景）
-  cameraBg: '#1E1715',
-  cameraScrim: 'rgba(30,23,21,0.55)',
+  cameraBg: '#1B1620',
+  cameraScrim: 'rgba(27,22,32,0.55)',
   onCamera: '#FFFFFF',
 } as const;
 
 export type ColorName = keyof typeof colors;
+export type Palette = { readonly [K in ColorName]: string };
 
-/** 可以當卡片／膠囊底色的色調；對應的描邊與色帶 */
-export type Tone = 'surface' | 'alt' | 'primary' | 'butter' | 'sky' | 'mint' | 'rose' | 'warm';
-
-export const toneColors: Record<Tone, { bg: string; line: string; lip: string }> = {
-  surface: { bg: colors.surface, line: colors.line, lip: colors.surfaceLip },
-  alt: { bg: colors.surfaceAlt, line: colors.line, lip: colors.surfaceLip },
-  primary: { bg: colors.primary, line: colors.ink, lip: colors.primaryLip },
-  butter: { bg: colors.butter, line: colors.butterLip, lip: colors.butterLip },
-  sky: { bg: colors.sky, line: colors.skyLip, lip: colors.skyLip },
-  mint: { bg: colors.mint, line: colors.mintLip, lip: colors.mintLip },
-  rose: { bg: colors.rose, line: colors.roseLip, lip: colors.roseLip },
-  warm: { bg: colors.warm, line: colors.warmLip, lip: colors.warmLip },
+/**
+ * 夜間（台北 21:00–05:00）：靛紫夜色＋深色玻璃。
+ * 夜色底部是很亮的杏色，深色玻璃要 64% 才能讓次要文字維持 ≥ 4.5:1（tokens.test.ts 把關）。
+ * 粉彩底（rose、butter…）兩組一樣，上面的字由元件切回白天色（SchemeProvider day）。
+ */
+export const nightColors: Palette = {
+  ...colors,
+  bg: '#23284F',
+  surface: '#3A3768',
+  surfaceAlt: '#312E5E',
+  text: '#F7F2FA',
+  textMuted: '#E2DAEC',
+  ink: '#F7F2FA',
+  primary: '#FF8A57',
+  primaryText: '#FFB792',
+  border: '#57538A',
+  line: '#4B4780',
+  overlay: 'rgba(8,8,28,0.55)',
+  track: '#47437A',
+  skySoft: '#2D4170',
+  skySoftLine: '#45619A',
+  mintSoft: '#2A4A58',
+  butterSoft: '#4A4058',
+  roseSoft: '#4A3462',
+  peachSoft: '#4E3A5C',
+  glass: 'rgba(28,30,68,0.64)',
+  glassStrong: 'rgba(28,30,68,0.76)',
+  glassEdge: 'rgba(255,255,255,0.2)',
+  glassHighlight: 'rgba(255,255,255,0.32)',
+  glassShadow: 'rgba(10,10,40,0.35)',
 };
+
+/** 玻璃的不透明度（對比度測試用；要跟上面 glass 的 alpha 一致） */
+export const glassAlpha = { day: 0.52, dayStrong: 0.74, night: 0.64, nightStrong: 0.76 } as const;
+
+/** 背景漸層（Backdrop）：上 → 下 */
+export const gradients = {
+  day: {
+    colors: ['#F4EAE2', '#F1D6C6', '#ECC8B8', '#C9BCC6', '#A9C4E0'],
+    locations: [0, 0.3, 0.46, 0.7, 1],
+  },
+  night: {
+    colors: ['#23284F', '#403D6E', '#826897', '#DBA29E', '#F4C99E'],
+    locations: [0, 0.32, 0.62, 0.86, 1],
+  },
+  /** 主按鈕：亮橘 → 主動作橘 → 深一點的橘（墨色字在最深處仍 ≥ 4.5:1） */
+  primary: { colors: ['#FFB06A', '#FF7A45', '#F2603A'], locations: [0, 0.6, 1] },
+} as const satisfies Record<string, { colors: readonly string[]; locations: readonly number[] }>;
+
+/** 可以當卡片／膠囊底色的色調；surface／alt 是玻璃，其餘是實色粉彩 */
+export type Tone =
+  'surface' | 'alt' | 'primary' | 'butter' | 'sky' | 'mint' | 'rose' | 'warm' | 'lilac';
+
+/** 實色粉彩（不是玻璃）的色調：底色、細邊、對應的鮮色 */
+export const toneColors: Record<Tone, { bg: string; line: string; lip: string }> = {
+  surface: { bg: colors.glass, line: colors.glassEdge, lip: colors.surfaceLip },
+  alt: { bg: colors.glassStrong, line: colors.glassEdge, lip: colors.surfaceLip },
+  primary: { bg: colors.primary, line: colors.primaryLip, lip: colors.primaryLip },
+  butter: { bg: colors.butter, line: '#FFD776', lip: colors.butterLip },
+  sky: { bg: colors.sky, line: '#9FD0F2', lip: colors.skyLip },
+  mint: { bg: colors.mint, line: '#8DD9B8', lip: colors.mintLip },
+  rose: { bg: colors.rose, line: '#F6A5B9', lip: colors.roseLip },
+  warm: { bg: colors.warm, line: '#FFBA66', lip: colors.warmLip },
+  lilac: { bg: colors.lilac, line: '#C9BBF5', lip: colors.lilacLip },
+};
+
+/** surface／alt 是玻璃（跟著日夜換），其他色調是固定的實色粉彩 */
+export function isGlassTone(tone: Tone): tone is 'surface' | 'alt' {
+  return tone === 'surface' || tone === 'alt';
+}
 
 /** 8pt 系統 */
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 } as const;
 
-export const radius = { sm: 10, md: 16, lg: 20, xl: 26, pill: 999 } as const;
+export const radius = { sm: 10, md: 16, lg: 22, xl: 24, pill: 999 } as const;
 
-/** 描邊粗細與立體色帶高度 */
-export const stroke = 2;
-export const lip = 4;
+/**
+ * v3 只剩細邊：stroke＝1（玻璃亮邊），lip＝1（舊頁面的 stroke + lip - 1 仍是 1）。
+ * 新程式不要再用 lip。
+ */
+export const stroke = 1;
+export const lip = 1;
 
 /** 觸控目標最小尺寸（pt） */
 export const minTouch = 44;
@@ -81,27 +156,35 @@ export const layout = {
   pagePadding: 20,
   buttonHeight: 54,
   cardRadius: radius.xl,
-  progressHeight: 12,
+  progressHeight: 10,
 } as const;
 
-/** 字體：jf open 粉圓（Google Fonts「Huninn」，SIL OFL）。只有一種字重，層級靠字級與顏色 */
+/**
+ * 字體：中文用系統字（iOS 蘋方、Android 思源黑體），有粗細層級；
+ * 數字用 Nunito（圓體英文、等寬數字）；jf open 粉圓只用在小精靈的對話泡泡。
+ * 自訂字體每個字重是一個 family，不要再加 fontWeight（Android 會退回系統字）。
+ */
 export const fonts = {
   rounded: 'Huninn',
+  num: 'Nunito_800ExtraBold',
+  numBlack: 'Nunito_900Black',
 } as const;
 
 /** iOS 字級（pt／行高）；版面緊的元件用 maxFontScale 限制放大倍率 */
 export const typography = {
-  display: { fontFamily: fonts.rounded, fontSize: 40, lineHeight: 48 },
-  largeTitle: { fontFamily: fonts.rounded, fontSize: 32, lineHeight: 40 },
-  title1: { fontFamily: fonts.rounded, fontSize: 28, lineHeight: 36 },
-  title2: { fontFamily: fonts.rounded, fontSize: 22, lineHeight: 30 },
-  title3: { fontFamily: fonts.rounded, fontSize: 20, lineHeight: 27 },
-  headline: { fontFamily: fonts.rounded, fontSize: 17, lineHeight: 24 },
-  body: { fontFamily: fonts.rounded, fontSize: 17, lineHeight: 25 },
-  callout: { fontFamily: fonts.rounded, fontSize: 16, lineHeight: 23 },
-  subhead: { fontFamily: fonts.rounded, fontSize: 15, lineHeight: 21 },
-  footnote: { fontFamily: fonts.rounded, fontSize: 13, lineHeight: 18 },
-  caption: { fontFamily: fonts.rounded, fontSize: 12, lineHeight: 16 },
+  display: { fontSize: 40, lineHeight: 48, fontWeight: '700' },
+  largeTitle: { fontSize: 32, lineHeight: 40, fontWeight: '700' },
+  title1: { fontSize: 28, lineHeight: 36, fontWeight: '700' },
+  title2: { fontSize: 22, lineHeight: 30, fontWeight: '700' },
+  title3: { fontSize: 20, lineHeight: 27, fontWeight: '700' },
+  headline: { fontSize: 17, lineHeight: 24, fontWeight: '600' },
+  body: { fontSize: 17, lineHeight: 25, fontWeight: '400' },
+  callout: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
+  subhead: { fontSize: 15, lineHeight: 21, fontWeight: '400' },
+  footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  /** 小精靈對話泡泡（粉圓，只有一種字重） */
+  bubble: { fontFamily: fonts.rounded, fontSize: 16, lineHeight: 23 },
 } as const;
 
 export type TypographyVariant = keyof typeof typography;
@@ -116,13 +199,16 @@ export const motion = {
   pressScale: 0.97,
 } as const;
 
-/** 只給浮在畫面上的東西用（sheet、toast）；卡片一律用描邊＋色帶 */
+/**
+ * 陰影一律用 boxShadow（iOS／Android 長一樣；不用 Android elevation 的灰影）。
+ * glass：上緣 1px 亮邊＋淡紫棕柔影；float：浮在上層的東西（sheet、toast）。
+ */
 export const shadow = {
-  card: {
-    shadowColor: '#3A2E2B',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
+  card: { boxShadow: '0 6px 18px rgba(110,70,100,0.12)' },
+  glass: {
+    day: 'inset 0 1px 0 rgba(255,255,255,0.95), 0 10px 30px rgba(110,70,100,0.14)',
+    night: 'inset 0 1px 0 rgba(255,255,255,0.32), 0 12px 32px rgba(10,10,40,0.35)',
   },
+  primary: 'inset 0 1px 0 rgba(255,255,255,0.55), 0 10px 20px rgba(255,122,69,0.35)',
+  float: '0 -8px 30px rgba(43,34,51,0.16)',
 } as const;

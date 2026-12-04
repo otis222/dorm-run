@@ -1,9 +1,11 @@
 import {
+  dayPhase,
   formatCountdown,
   formatNumber,
   startOfTaipeiDay,
   startOfTaipeiWeek,
   taipeiDayString,
+  taipeiHour,
   taipeiParts,
   timeAgo,
 } from './time';
@@ -70,5 +72,21 @@ describe('taipeiParts', () => {
       minutes: 30,
     });
     expect(taipeiParts('2026-12-31T16:05:00Z')).toMatchObject({ month: 1, day: 1, hours: 0 });
+  });
+});
+
+describe('dayPhase (Taipei 21:00–05:00 is night)', () => {
+  it('switches at 21:00 and 05:00 Taipei time', () => {
+    expect(dayPhase(new Date('2026-12-04T20:59:59+08:00'))).toBe('day');
+    expect(dayPhase(new Date('2026-12-04T21:00:00+08:00'))).toBe('night');
+    expect(dayPhase(new Date('2026-12-05T00:30:00+08:00'))).toBe('night');
+    expect(dayPhase(new Date('2026-12-05T04:59:59+08:00'))).toBe('night');
+    expect(dayPhase(new Date('2026-12-05T05:00:00+08:00'))).toBe('day');
+  });
+
+  it('uses Taipei time regardless of the device time zone', () => {
+    // 13:00Z = 21:00 台北
+    expect(dayPhase(new Date('2026-12-04T13:00:00Z'))).toBe('night');
+    expect(taipeiHour(new Date('2026-12-04T13:00:00Z'))).toBe(21);
   });
 });
