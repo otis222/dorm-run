@@ -5,6 +5,7 @@ export { Chip } from './Chip';
 export { Glass, useReduceTransparency } from './Glass';
 export { Icon, type IconName } from './Icon';
 export { IconButton } from './IconButton';
+export { IconTile, type IconTileTone } from './IconTile';
 export { Pill } from './Pill';
 export { Placeholder } from './Placeholder';
 export { ProgressBar, type ProgressTone } from './ProgressBar';

@@ -8,7 +8,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { usePalette } from '@/theme/scheme';
+import { usePalette, useScheme } from '@/theme/scheme';
 import { colors, gradients, minTouch, motion, radius, shadow, space } from '@/theme/tokens';
 
 import { Glass } from './Glass';
@@ -19,10 +19,11 @@ export type ButtonKind = 'primary' | 'secondary' | 'ghost';
 
 type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
-  /** primary：橘色漸層（一個畫面只放一顆）；secondary：玻璃；ghost：只有字 */
+  /** primary：橘色漸層（一個畫面只放一顆）；secondary：玻璃；ghost：淡玻璃＋橘字（夜間淺色字） */
   kind?: ButtonKind;
   icon?: IconName;
-  size?: 'md' | 'lg';
+  /** sm：並排三顆的小按鈕（高 48，字小一點） */
+  size?: 'sm' | 'md' | 'lg';
 };
 
 /**
@@ -41,29 +42,33 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const palette = usePalette();
+  const scheme = useScheme();
   const reduceMotion = useReducedMotion();
   const scale = useSharedValue(1);
   const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
-  const height = Math.max(size === 'lg' ? 58 : 52, minTouch);
+  const height = Math.max(size === 'lg' ? 58 : size === 'sm' ? 48 : 52, minTouch);
+  const sm = size === 'sm';
   // 橘色漸層上的字一律用白天的墨色（夜間 ink 是淺色，放在橘底上對比不夠）
   const textColor =
     kind === 'primary' && !disabled
       ? colors.ink
       : disabled
         ? palette.textMuted
-        : kind === 'ghost'
+        : kind === 'ghost' && scheme === 'day'
           ? palette.primaryText
           : palette.text;
 
   const content = (
     <>
-      {icon ? <Icon name={icon} size={size === 'lg' ? 24 : 22} color={textColor} /> : null}
+      {icon ? (
+        <Icon name={icon} size={size === 'lg' ? 24 : sm ? 18 : 22} color={textColor} />
+      ) : null}
       <Text
-        variant={size === 'lg' ? 'title3' : 'headline'}
+        variant={size === 'lg' ? 'title3' : sm ? 'subhead' : 'headline'}
         tight
         align="center"
-        style={{ color: textColor }}
+        style={[{ color: textColor }, sm && styles.smText]}
       >
         {label}
       </Text>
@@ -73,7 +78,13 @@ export function Button({
   let face;
   if (disabled) {
     face = (
-      <View style={[styles.face, { minHeight: height, backgroundColor: palette.track }]}>
+      <View
+        style={[
+          styles.face,
+          sm && styles.sm,
+          { minHeight: height, backgroundColor: palette.track },
+        ]}
+      >
         {content}
       </View>
     );
@@ -84,19 +95,28 @@ export function Button({
         locations={gradients.primary.locations}
         start={{ x: 0.1, y: 0 }}
         end={{ x: 0.9, y: 1 }}
-        style={[styles.face, styles.primary, { minHeight: height }]}
+        style={[styles.face, sm && styles.sm, styles.primary, { minHeight: height }]}
       >
         {content}
       </LinearGradient>
     );
   } else if (kind === 'secondary') {
     face = (
-      <Glass rounded={radius.pill} strong style={[styles.face, { minHeight: height }]}>
+      <Glass
+        rounded={radius.pill}
+        strong
+        style={[styles.face, sm && styles.sm, { minHeight: height }]}
+      >
         {content}
       </Glass>
     );
   } else {
-    face = <View style={[styles.face, styles.ghost, { minHeight: height }]}>{content}</View>;
+    // 不能只有字：背景漸層下半部（白天淡藍、夜間杏色）上的裸字對比不夠，一律墊一層淡玻璃
+    face = (
+      <Glass rounded={radius.pill} style={[styles.face, styles.ghost, { minHeight: height }]}>
+        {content}
+      </Glass>
+    );
   }
 
   return (
@@ -136,5 +156,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   primary: { boxShadow: shadow.primary },
-  ghost: { paddingHorizontal: space.md },
+  ghost: { paddingHorizontal: space.lg, alignSelf: 'center' },
+  sm: { paddingHorizontal: space.md, gap: space.xs },
+  smText: { fontWeight: '600' },
 });

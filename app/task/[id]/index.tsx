@@ -1,6 +1,6 @@
 import { goBack } from '@/lib/nav';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated, {
   FadeInUp,
@@ -13,8 +13,20 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Avatar, Sprite } from '@/components/avatar';
-import { CountdownRing } from '@/components/CountdownRing';
-import { Button, Card, Icon, IconButton, Pill, ProgressBar, Screen, Text } from '@/components/ui';
+import { WobblingHourglass } from '@/components/CountdownRing';
+import { ProgressRing } from '@/components/ProgressRing';
+import {
+  Button,
+  Card,
+  Glass,
+  Icon,
+  IconButton,
+  IconTile,
+  Pill,
+  Screen,
+  Text,
+  type IconTileTone,
+} from '@/components/ui';
 import { GameRuleError } from '@/data/repos/errors';
 import {
   earnedPoints,
@@ -23,7 +35,7 @@ import {
   targetAmount,
   taskProgressRatio,
 } from '@/domain/rules';
-import type { Task, TaskResult } from '@/domain/types';
+import type { Task, TaskKind, TaskResult } from '@/domain/types';
 import { addTodaySteps } from '@/features/activity/hooks';
 import { useMyBody, useMyBodyBase } from '@/features/body/hooks';
 import {
@@ -40,13 +52,36 @@ import { t } from '@/i18n/zh-TW';
 import { addDemoSteps, getActivityProvider } from '@/lib/activity';
 import { env } from '@/lib/env';
 import { formatCountdown, formatNumber } from '@/lib/time';
-import { colors, motion, radius, space, stroke } from '@/theme/tokens';
+import { SchemeProvider, useAutoScheme, usePalette } from '@/theme/scheme';
+import { colors, motion, radius, shadow, space } from '@/theme/tokens';
 
 const POLL_MS = 4000;
+const RING_SIZE = 240;
 
-/** S12 任務進行中：倒數環、已還／應還、依類型的進度面板、延後／先還這些／完成 */
+const KIND_TONE: Record<TaskKind, Exclude<IconTileTone, 'primary' | 'warm'>> = {
+  steps: 'sky',
+  home_workout: 'rose',
+  stairs: 'butter',
+  meal_swap: 'mint',
+};
+
+/**
+ * S12 任務進行中（視覺 v3 樣張「任務進行」）：
+ * 上方玻璃倒數膠囊（沙漏輕晃）、中間進度環＋已還點數、夥伴列、依類型的動作、
+ * 完成／先還這些／延後／上傳證明。依台北時間自動日夜。
+ * 圍觀與加油（樣張上的好友頭像）是 F1，還沒做。
+ */
 export default function TaskScreen() {
+  return (
+    <SchemeProvider scheme={useAutoScheme()}>
+      <TaskView />
+    </SchemeProvider>
+  );
+}
+
+function TaskView() {
   const { id, invited } = useLocalSearchParams<{ id: string; invited?: string }>();
+  const palette = usePalette();
   const task = useTask(id);
   const game = useGameState();
   const now = useNow();
@@ -70,7 +105,7 @@ export default function TaskScreen() {
   if (task.isPending) {
     return (
       <Screen scroll={false} contentStyle={styles.center}>
-        <ActivityIndicator color={colors.ink} accessibilityLabel={t.common.loading} />
+        <ActivityIndicator color={palette.text} accessibilityLabel={t.common.loading} />
       </Screen>
     );
   }
@@ -84,7 +119,7 @@ export default function TaskScreen() {
 
   const earned = earnedPoints(tk.kind, tk.progress, tk.repayPoints);
   const done = earned >= tk.repayPoints;
-  const total = deadline - Date.parse(tk.acceptedAt ?? tk.deadlineAt ?? '');
+  const left = formatCountdown(deadline - now);
   const errorCode =
     complete.error instanceof GameRuleError
       ? complete.error.code
@@ -100,43 +135,60 @@ export default function TaskScreen() {
     );
   }
 
+  const partnerRow = (
+    <Card style={styles.row}>
+      <IconTile
+        name={tk.partnerId ? 'account-multiple' : 'account-multiple-plus-outline'}
+        tone="rose"
+        size={44}
+      />
+      <Text variant="footnote" color={tk.partnerId ? 'text' : 'textMuted'} style={styles.flex}>
+        {tk.partnerId
+          ? t.task.partner(partnerName(tk.partnerId))
+          : invited
+            ? t.task.invited(invited)
+            : t.task.partnerHint}
+      </Text>
+      {tk.partnerId || invited ? (
+        <Text variant="title3" num="black" color="primaryText">
+          ×1.5
+        </Text>
+      ) : null}
+    </Card>
+  );
+  const panel = { task: tk, earned, done, between: partnerRow };
+
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.header}>
         <IconButton icon="arrow-left" accessibilityLabel={t.common.back} onPress={() => goBack()} />
-        <Text variant="title2" style={styles.flex} numberOfLines={1} accessibilityRole="header">
+        <Text variant="title3" style={styles.flex} numberOfLines={1} accessibilityRole="header">
           {tk.title}
         </Text>
+        <Glass
+          rounded={radius.pill}
+          style={styles.timer}
+          accessible
+          accessibilityRole="timer"
+          accessibilityLabel={`${t.task.left(left)}${tk.postponed ? `，${t.task.postponed}` : ''}`}
+        >
+          <WobblingHourglass size={16} color={palette.textMuted} />
+          <Text variant="subhead" num tight>
+            {t.task.left(left)}
+          </Text>
+        </Glass>
       </View>
 
-      <View style={styles.ringWrap}>
-        <CountdownRing
-          remaining={total > 0 ? (deadline - now) / total : 0}
-          label={formatCountdown(deadline - now)}
-          caption={tk.postponed ? t.task.postponed : undefined}
-          accessibilityLabel={t.task.left(formatCountdown(deadline - now))}
-        />
-      </View>
-
-      <Card>
-        <ProgressBar
-          tone="health"
-          icon="hand-coin-outline"
-          label={t.task.repaid(earned, tk.repayPoints)}
-          value={tk.repayPoints > 0 ? earned / tk.repayPoints : 0}
-        />
-      </Card>
-
-      {tk.kind === 'steps' ? <StepsPanel task={tk} /> : null}
-      {tk.kind === 'home_workout' ? <WorkoutPanel task={tk} /> : null}
-      {tk.kind === 'stairs' ? <StairsPanel task={tk} /> : null}
-      {tk.kind === 'meal_swap' ? <SwapPanel task={tk} /> : null}
+      {tk.kind === 'steps' ? <StepsPanel {...panel} /> : null}
+      {tk.kind === 'home_workout' ? <WorkoutPanel {...panel} /> : null}
+      {tk.kind === 'stairs' ? <StairsPanel {...panel} /> : null}
+      {tk.kind === 'meal_swap' ? <SwapPanel {...panel} /> : null}
 
       {errorCode ? (
-        <View style={styles.note}>
+        <Card tone="butter" style={styles.row}>
           <Icon name="emoticon-confused-outline" size={22} />
           <Text style={styles.flex}>{t.task.errors[errorCode]}</Text>
-        </View>
+        </Card>
       ) : null}
 
       {confirmPartial ? (
@@ -172,7 +224,7 @@ export default function TaskScreen() {
         <View style={styles.flex}>
           <Button
             kind="secondary"
-            icon="hand-coin-outline"
+            size="sm"
             label={t.task.partial}
             onPress={() => setConfirmPartial(true)}
           />
@@ -180,41 +232,88 @@ export default function TaskScreen() {
         <View style={styles.flex}>
           <Button
             kind="secondary"
-            icon="clock-plus-outline"
+            size="sm"
             label={tk.postponed ? t.task.postponed : t.task.postpone}
             disabled={tk.postponed || postpone.isPending}
             onPress={() => postpone.mutate(tk.id)}
           />
         </View>
       </View>
-      <View style={styles.lockedRow}>
-        <Icon
-          name={tk.partnerId ? 'account-multiple' : 'account-multiple-plus-outline'}
-          size={20}
-          color={tk.partnerId ? colors.ink : colors.textMuted}
-        />
-        <Text variant="footnote" color={tk.partnerId ? 'text' : 'textMuted'} style={styles.flex}>
-          {tk.partnerId
-            ? t.task.partner(partnerName(tk.partnerId))
-            : invited
-              ? t.task.invited(invited)
-              : t.task.partnerHint}
-        </Text>
-      </View>
       <Button
         kind="ghost"
         icon="camera-outline"
-        label={t.task.proof}
+        label={t.task.proofShort}
+        accessibilityHint={t.task.proofHint}
         onPress={() => router.push(`/task/${tk.id}/proof` as Href)}
       />
     </Screen>
   );
 }
 
+type PanelProps = {
+  task: Task;
+  /** 伺服器算的已還點數 */
+  earned: number;
+  /** 已達標（動作按鈕退成次要，「完成」變主按鈕） */
+  done: boolean;
+  /** 放在進度環下面、動作上面（夥伴列） */
+  between: ReactNode;
+};
+
+/** 進度環：已走／已做…、大數字、／目標、已還點數 */
+function TaskRing({
+  task,
+  earned,
+  amount,
+  value,
+}: {
+  task: Task;
+  earned: number;
+  amount: number;
+  value: number;
+}) {
+  const goal = targetAmount(task.target);
+  const tone = KIND_TONE[task.kind];
+  return (
+    <View
+      style={styles.ringWrap}
+      accessible
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={`${t.task.ringDone[task.kind]} ${formatNumber(amount)} ${t.task.ringGoal[task.kind](formatNumber(goal))}，${t.task.repaid(earned, task.repayPoints)}`}
+    >
+      <ProgressRing value={value} tone={tone} size={RING_SIZE}>
+        <Text variant="footnote" color="textMuted" tight>
+          {t.task.ringDone[task.kind]}
+        </Text>
+        <Text
+          variant="display"
+          num="black"
+          tight
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={styles.ringNum}
+        >
+          {formatNumber(amount)}
+        </Text>
+        <Text variant="subhead" num color="textMuted" tight>
+          {t.task.ringGoal[task.kind](formatNumber(goal))}
+        </Text>
+        <View style={styles.ringPill}>
+          <Pill
+            label={t.task.repaid(earned, task.repayPoints)}
+            tone={tone}
+            icon="hand-coin-outline"
+          />
+        </View>
+      </ProgressRing>
+    </View>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // 走路：iOS／Demo 查區間自動計；Android 只能「開始走路」前景計步
 // ---------------------------------------------------------------------------
-function StepsPanel({ task }: { task: Task }) {
+function StepsPanel({ task, earned, done, between }: PanelProps) {
   const provider = getActivityProvider();
   const report = useReportProgress();
   const body = useMyBody();
@@ -269,36 +368,54 @@ function StepsPanel({ task }: { task: Task }) {
   }, [walking]);
 
   const steps = Math.max(live, progressAmount('steps', task.progress));
+  const autoCount = provider.capabilities.rangeQuery && provider.id !== 'demo';
+  const status = !available
+    ? t.task.walkUnavailable
+    : autoCount
+      ? t.task.walkAuto
+      : walking
+        ? t.task.walking
+        : null;
   // 只顯示距離：還債任務旁邊不放熱量，避免變成「吃了 X 要走 Y」的抵銷（docs/03 §7）
-  const est = body.data
-    ? t.task.stepsEstimate((estimateDistanceM(steps, body.data.heightCm) / 1000).toFixed(1))
-    : null;
+  const km = body.data ? (estimateDistanceM(steps, body.data.heightCm) / 1000).toFixed(1) : null;
 
   return (
-    <Card tone="sky">
-      <View style={styles.row}>
-        <Icon name="walk" size={30} />
-        <Text variant="title1" style={styles.flex} accessibilityLiveRegion="polite">
-          {t.task.progressSteps(formatNumber(steps), formatNumber(goal))}
-        </Text>
-      </View>
-      <ProgressBar tone="steps" value={taskProgressRatio('steps', { steps }, task.target)} />
-      {est ? (
-        <Text variant="footnote" color="textMuted">
-          {est}
-        </Text>
+    <>
+      <TaskRing
+        task={task}
+        earned={earned}
+        amount={steps}
+        value={taskProgressRatio('steps', { steps }, task.target)}
+      />
+      {between}
+      {/* 狀態字一律放在玻璃卡片裡（夜間背景下半部是杏色，裸字看不清楚） */}
+      {km || status ? (
+        <Card>
+          {km ? (
+            <View style={styles.row}>
+              <IconTile name="map-marker-path" tone="sky" size={44} />
+              <View style={styles.flex}>
+                <Text variant="footnote" color="textMuted">
+                  {t.task.distanceLabel}
+                </Text>
+                <Text variant="title3" num="black">
+                  {t.task.distanceValue(km)}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          {status ? (
+            <Text variant="footnote" color={available ? 'textMuted' : 'text'}>
+              {status}
+            </Text>
+          ) : null}
+        </Card>
       ) : null}
-      {!available ? (
-        <Text variant="footnote">{t.task.walkUnavailable}</Text>
-      ) : provider.capabilities.rangeQuery && provider.id !== 'demo' ? (
-        <Text variant="footnote" color="textMuted">
-          {t.task.walkAuto}
-        </Text>
-      ) : (
+      {!available || autoCount ? null : (
         <>
-          {walking ? <Text variant="footnote">{t.task.walking}</Text> : null}
           <Button
-            kind={walking ? 'secondary' : 'primary'}
+            kind={walking || done ? 'secondary' : 'primary'}
+            size="lg"
             icon={walking ? 'pause' : 'shoe-sneaker'}
             label={walking ? t.task.stopWalk : t.task.startWalk}
             onPress={() => setWalking((v) => !v)}
@@ -308,75 +425,83 @@ function StepsPanel({ task }: { task: Task }) {
       {env.demoMode && provider.id === 'demo' ? (
         <Button kind="ghost" icon="plus" label={t.me.devSteps} onPress={() => addDemoSteps(1000)} />
       ) : null}
-    </Card>
+    </>
   );
 }
 
-function WorkoutPanel({ task }: { task: Task }) {
+function WorkoutPanel({ task, earned, done, between }: PanelProps) {
   const sets = progressAmount('home_workout', task.progress);
-  const goal = targetAmount(task.target);
   return (
-    <Card tone="rose">
-      <View style={styles.row}>
-        <Icon name="yoga" size={30} />
-        <Text variant="title1" style={styles.flex}>
-          {t.task.progressSets(sets, goal)}
-        </Text>
-      </View>
+    <>
+      <TaskRing
+        task={task}
+        earned={earned}
+        amount={sets}
+        value={taskProgressRatio('home_workout', task.progress, task.target)}
+      />
+      {between}
       <Button
+        kind={done ? 'secondary' : 'primary'}
+        size="lg"
         icon="play"
         label={t.task.startWorkout}
         onPress={() => router.push(`/workout?taskId=${task.id}` as Href)}
       />
-    </Card>
+    </>
   );
 }
 
-function StairsPanel({ task }: { task: Task }) {
+function StairsPanel({ task, earned, done, between }: PanelProps) {
   const report = useReportProgress();
   const floors = progressAmount('stairs', task.progress);
-  const goal = targetAmount(task.target);
   return (
-    <Card tone="butter">
-      <View style={styles.row}>
-        <Icon name="stairs" size={30} />
-        <Text variant="title1" style={styles.flex} accessibilityLiveRegion="polite">
-          {t.task.progressFloors(floors, goal)}
-        </Text>
-      </View>
+    <>
+      <TaskRing
+        task={task}
+        earned={earned}
+        amount={floors}
+        value={taskProgressRatio('stairs', task.progress, task.target)}
+      />
+      {between}
       <Button
+        kind={done ? 'secondary' : 'primary'}
         icon="stairs-up"
         size="lg"
         label={t.task.plusFloor}
         accessibilityHint={t.task.plusFloorA11y}
         onPress={() => report.mutate({ taskId: task.id, progress: { floors: floors + 1 } })}
       />
-    </Card>
+    </>
   );
 }
 
-function SwapPanel({ task }: { task: Task }) {
+function SwapPanel({ task, earned, done, between }: PanelProps) {
   const report = useReportProgress();
   const swaps = progressAmount('meal_swap', task.progress);
   const goal = targetAmount(task.target);
   return (
-    <Card tone="mint">
-      <View style={styles.row}>
-        <Icon name="food-apple-outline" size={30} />
-        <Text variant="title1" style={styles.flex}>
-          {t.task.progressSwaps(swaps, goal)}
-        </Text>
-      </View>
+    <>
+      <TaskRing
+        task={task}
+        earned={earned}
+        amount={swaps}
+        value={taskProgressRatio('meal_swap', task.progress, task.target)}
+      />
+      {between}
       <Button
+        kind={done ? 'secondary' : 'primary'}
+        size="lg"
         icon="leaf"
         label={t.task.swapConfirm}
         disabled={swaps >= goal}
         onPress={() => report.mutate({ taskId: task.id, progress: { swaps: swaps + 1 } })}
       />
-      <Text variant="footnote" color="textMuted">
-        {t.task.swapHint}
-      </Text>
-    </Card>
+      <Card>
+        <Text variant="footnote" color="textMuted">
+          {t.task.swapHint}
+        </Text>
+      </Card>
+    </>
   );
 }
 
@@ -461,7 +586,7 @@ function DoneView({
           entering={reduceMotion ? undefined : FadeInUp.delay(500).springify()}
           style={styles.expFloat}
         >
-          <Text variant="title1" style={styles.expText}>
+          <Text variant="title1" num="black" style={styles.expText}>
             {t.task.doneExp(result.settlement.exp)}
           </Text>
         </Animated.View>
@@ -506,35 +631,19 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   centerContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: space.xl },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  ringWrap: { alignItems: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  timer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    minHeight: 36,
+    paddingHorizontal: space.md,
+  },
+  ringWrap: { alignItems: 'center', paddingVertical: space.sm },
+  ringNum: { fontSize: 48, lineHeight: 54, paddingHorizontal: space.lg },
+  ringPill: { marginTop: space.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  note: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.md,
-    borderWidth: stroke,
-    borderColor: colors.warm,
-    backgroundColor: colors.butterSoft,
-  },
-  lockedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.lg,
-    borderWidth: stroke,
-    borderStyle: 'dashed',
-    borderColor: colors.border,
-  },
-  doneContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    gap: space.lg,
-    backgroundColor: colors.mintSoft,
-  },
+  doneContent: { flexGrow: 1, justifyContent: 'center', gap: space.lg },
   doneStage: { alignItems: 'center', justifyContent: 'flex-end', minHeight: 360, paddingTop: 64 },
   expFloat: {
     position: 'absolute',
@@ -543,11 +652,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingVertical: space.xs,
     borderRadius: radius.pill,
-    borderWidth: stroke,
-    borderBottomWidth: stroke + 3,
-    borderColor: colors.ink,
     backgroundColor: colors.butter,
+    ...shadow.card,
   },
-  expText: { color: colors.text },
+  expText: { color: colors.ink },
   doneRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center' },
 });

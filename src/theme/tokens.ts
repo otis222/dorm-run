@@ -19,7 +19,7 @@ export const colors = {
   textMuted: '#6B5F70', // 次要文字
   ink: '#2B2233', // 選取框、強調描邊（= text）
   primary: '#FF7A45', // 主動作橘：主按鈕底色（上面放墨色字，5.9:1）
-  primaryText: '#A8461F', // 橘色文字／連結
+  primaryText: '#A0421C', // 橘色文字／連結
   rose: '#F9BDCB', // 社交、摯友（粉彩底）
   butter: '#FFE29A', // EXP、成就
   sky: '#B6DDF7', // 運動、步數

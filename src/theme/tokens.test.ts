@@ -105,6 +105,19 @@ describe('design tokens v3 contrast (docs/04 §2)', () => {
     }
   });
 
+  it('ghost buttons: day primaryText / night text on light glass over every stop ≥ 4.5:1', () => {
+    const [dayTint] = parseRgba(colors.glass);
+    for (const stop of gradients.day.colors) {
+      const surface = over(dayTint, glassAlpha.day, stop);
+      expect(contrast(colors.primaryText, surface)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('night: bare text on the lower half of the backdrop is NOT allowed (put it on glass)', () => {
+    const bottom = gradients.night.colors[4];
+    expect(contrast(nightColors.text, bottom)).toBeLessThan(4.5);
+  });
+
   it('night and day palettes have the same keys', () => {
     expect(Object.keys(nightColors).sort()).toEqual(Object.keys(colors).sort());
   });

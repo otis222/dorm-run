@@ -27,6 +27,7 @@ import {
   Glass,
   Icon,
   IconButton,
+  IconTile,
   ProgressBar,
   Text,
   type IconName,
@@ -46,7 +47,7 @@ import { useInboxUnread } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { formatCountdown, formatNumber } from '@/lib/time';
 import { SchemeProvider, useAutoScheme, usePalette } from '@/theme/scheme';
-import { colors, layout, minTouch, radius, shadow, space, type Tone } from '@/theme/tokens';
+import { colors, layout, minTouch, radius, space } from '@/theme/tokens';
 
 const LINE_MS = 6000;
 const KIND_ICON: Record<Task['kind'], IconName> = {
@@ -352,19 +353,6 @@ function DebtCapsule({
 }
 
 /** 卡片左上角的圓形色塊圖示（粉彩底＋墨色圖示，日夜都一樣） */
-function CardIcon({ name, tone }: { name: IconName; tone: Exclude<Tone, 'surface' | 'alt'> }) {
-  return (
-    <View
-      style={[
-        styles.cardIcon,
-        { backgroundColor: colors[tone === 'primary' ? 'peachSoft' : tone] },
-      ]}
-    >
-      <Icon name={name} size={22} color={colors.ink} />
-    </View>
-  );
-}
-
 function TaskCard({ task, now }: { task: Task; now: number }) {
   const left = task.deadlineAt ? formatCountdown(Date.parse(task.deadlineAt) - now) : '';
   const done = progressAmount(task.kind, task.progress);
@@ -375,7 +363,7 @@ function TaskCard({ task, now }: { task: Task; now: number }) {
       onPress={() => router.push(`/task/${task.id}` as Href)}
       accessibilityLabel={task.title}
     >
-      <CardIcon name={KIND_ICON[task.kind]} tone="sky" />
+      <IconTile name={KIND_ICON[task.kind]} tone="sky" />
       <Text variant="headline" numberOfLines={1}>
         {task.title}
       </Text>
@@ -395,7 +383,7 @@ function StepsCard({ steps, rangeQuery }: { steps: number; rangeQuery: boolean }
   const reached = steps >= 6000;
   return (
     <Card style={styles.card}>
-      <CardIcon name={reached ? 'shoe-print' : 'walk'} tone={reached ? 'mint' : 'sky'} />
+      <IconTile name={reached ? 'shoe-print' : 'walk'} tone={reached ? 'mint' : 'sky'} />
       <Text variant="headline" numberOfLines={1}>
         {reached ? t.home.stepsDone : t.home.stepsTitle}
       </Text>
@@ -414,7 +402,7 @@ function MoveCard() {
       onPress={() => router.push('/workout' as Href)}
       accessibilityLabel={t.home.moveTitle}
     >
-      <CardIcon name="yoga" tone="lilac" />
+      <IconTile name="yoga" tone="lilac" />
       <Text variant="headline">{t.home.moveTitle}</Text>
       <Text variant="caption" color="textMuted">
         {t.home.moveDesc}
@@ -427,7 +415,7 @@ function TipCard() {
   const [tip] = useState(() => t.home.tips[Math.floor(Math.random() * t.home.tips.length)] ?? '');
   return (
     <Card style={styles.card}>
-      <CardIcon name="lightbulb-on-outline" tone="butter" />
+      <IconTile name="lightbulb-on-outline" tone="butter" />
       <Text variant="headline">{t.home.tipTitle}</Text>
       <Text variant="caption" color="textMuted" numberOfLines={3}>
         {tip}
@@ -503,14 +491,6 @@ const styles = StyleSheet.create({
   cardsScroll: { marginHorizontal: -layout.pagePadding },
   cards: { paddingHorizontal: layout.pagePadding, paddingBottom: space.md, gap: space.md },
   card: { width: CARD_W, minHeight: 156 },
-  cardIcon: {
-    width: minTouch - space.xs,
-    height: minTouch - space.xs,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadow.card,
-  },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
