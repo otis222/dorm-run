@@ -409,6 +409,15 @@ r = await as(A, `select * from public.watch_task('${cheerTask}')`);
 check('cheer: blocked user cannot watch', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
 r = await as(C, `select id from public.tasks where id = '${cheerTask}'`);
 check('cheer: watching does not open the tasks table', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select * from public.watch_task('${cTask}')`);
+check('cheer: unblocked stranger cannot watch', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
+r = await as(A, `select public.send_cheer('${cTask}', 'fire')`);
+check('cheer: unblocked stranger cannot cheer', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
+r = await as(C, `select * from public.watch_task('${swapTask}')`);
+check('cheer: friend cannot open a meal_swap task', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
+r = await as(C, `select private.can_watch_task('${cheerTask}', '${C}')`);
+check('cheer: can_watch_task is not callable by clients', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+const before = (await db.query(`select p.exp, p.level, g.debt_points, g.puff_level, k.status, k.progress::text pr from public.profiles p join public.game_state g on g.user_id = p.id join public.tasks k on k.user_id = p.id where p.id = '${B}' and k.id = '${cheerTask}'`)).rows[0];
 const sent = [];
 for (const k of ['fire', 'clap', 'muscle']) {
   r = await as(C, `select public.send_cheer('${cheerTask}', '${k}') as left`);
@@ -433,12 +442,27 @@ r = await as(B, `select kind, display_name, cheer from public.task_audience('${c
 check('cheer: owner audience = 1 watcher + 3 cheers', r.ok && r.rows.filter((x) => x.kind === 'watch').length === 1 && r.rows.filter((x) => x.kind === 'cheer').length === 3 && r.rows.every((x) => x.display_name === 'Carol'), JSON.stringify(r));
 r = await as(C, `select * from public.task_audience('${cheerTask}')`);
 check('cheer: non-owner gets empty audience', r.ok && r.rows.length === 0, JSON.stringify(r));
-r = await as(B, `select exp from public.profiles where id = '${B}'`);
-const expBefore = r.rows?.[0]?.exp;
-check('cheer: cheers do not change EXP or debt (no ledger rows)', (await db.query(`select count(*)::int n from public.exp_ledger where ref_id = '${cheerTask}'`)).rows[0].n === 0 && expBefore !== undefined, JSON.stringify(r));
+const after = (await db.query(`select p.exp, p.level, g.debt_points, g.puff_level, k.status, k.progress::text pr from public.profiles p join public.game_state g on g.user_id = p.id join public.tasks k on k.user_id = p.id where p.id = '${B}' and k.id = '${cheerTask}'`)).rows[0];
+check('cheer: cheers do not change EXP, level, debt, puff or the task', before !== undefined && JSON.stringify(before) === JSON.stringify(after) && (await db.query(`select count(*)::int n from public.exp_ledger where ref_id = '${cheerTask}'`)).rows[0].n === 0, JSON.stringify({ before, after }));
+await db.exec(`update public.profiles set share_puff = false where id = '${B}'`);
+r = await as(B, `select * from public.task_audience('${cheerTask}')`);
+check('cheer: owner with share_puff off gets empty audience', r.ok && r.rows.length === 0, JSON.stringify(r));
+await db.exec(`update public.profiles set share_puff = true where id = '${B}'`);
 await db.exec(`update public.tasks set deadline_at = now() - interval '1 minute' where id = '${cheerTask}'`);
 r = await as(C, `select * from public.watching_friends()`);
 check('cheer: expired task disappears', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select * from public.task_audience('${cheerTask}')`);
+check('cheer: expired task has no audience', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select * from public.watch_task('${cTask}')`);
+check('cheer: B watches C stairs task', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(C, `select kind from public.task_audience('${cTask}')`);
+check('cheer: C sees B watching', r.ok && r.rows.length === 1 && r.rows[0].kind === 'watch', JSON.stringify(r));
+await db.exec(`delete from public.friendships where (user_id='${B}' and friend_id='${C}') or (user_id='${C}' and friend_id='${B}')`);
+r = await as(C, `select * from public.task_audience('${cTask}')`);
+check('cheer: after unfriending the watcher is no longer listed', r.ok && r.rows.length === 0, JSON.stringify(r));
+await db.exec(`update public.task_watchers set last_seen = now() - interval '2 days' where task_id = '${cTask}'`);
+r = await db.query(`select private.cleanup_task_watchers() as n`);
+check('cheer: cleanup removes watcher rows older than 1 day', r.rows[0].n === 1 && (await db.query(`select count(*)::int n from public.task_watchers where task_id = '${cTask}'`)).rows[0].n === 0, JSON.stringify(r.rows));
 
 // 16 anon has nothing
 await db.exec('begin');

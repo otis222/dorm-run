@@ -75,8 +75,8 @@ returns boolean language sql stable security definer set search_path = '' as $$
        and not private.is_blocked_between(k.user_id, viewer)
   );
 $$;
-revoke execute on function private.can_watch_task(uuid, uuid) from public, anon;
-grant execute on function private.can_watch_task(uuid, uuid) to authenticated;
+-- 只給下面的 security definer 函式用；不開放給登入者（免得拿任意 viewer 去試誰跟誰是好友）
+revoke execute on function private.can_watch_task(uuid, uuid) from public, anon, authenticated;
 
 -- 動態牆圍觀列：每位好友一個（同時有好幾個任務時取最新接的）
 create or replace function public.watching_friends()
@@ -179,7 +179,8 @@ revoke execute on function public.send_cheer(uuid, public.cheer_kind) from publi
 grant execute on function public.send_cheer(uuid, public.cheer_kind) to authenticated;
 
 -- 任務主人看觀眾：10 分鐘內在看的人（kind='watch'）與收到的加油（kind='cheer'，舊到新）。
--- 只有任務主人叫得動；封鎖的人不列出。
+-- 只有任務主人叫得動，而且要跟被圍觀時同一套條件：我開著 share_puff、任務進行中且沒過期、
+-- 是會動的任務；列出的人要「現在」還是好友、沒封鎖（解除好友後就不再列出）。
 create or replace function public.task_audience(task uuid)
 returns table (
   kind         text,
@@ -190,26 +191,47 @@ returns table (
   at           timestamptz
 )
 language sql stable security definer set search_path = '' as $$
+  with t as (
+    select k.id, k.user_id
+      from public.tasks k
+      join public.profiles o on o.id = k.user_id
+     where k.id = task
+       and k.user_id = (select auth.uid())
+       and o.share_puff
+       and k.status = 'accepted'
+       and k.deadline_at > now()
+       and k.kind in ('steps', 'home_workout', 'stairs')
+  )
   select 'watch', w.watcher, p.display_name, p.avatar, null::public.cheer_kind, w.last_seen
-    from public.task_watchers w
-    join public.tasks k on k.id = w.task_id
+    from t
+    join public.task_watchers w on w.task_id = t.id
     join public.profiles p on p.id = w.watcher
-   where w.task_id = task
-     and k.user_id = (select auth.uid())
-     and w.last_seen > now() - interval '10 minutes'
-     and not private.is_blocked_between(w.watcher, k.user_id)
+   where w.last_seen > now() - interval '10 minutes'
+     and private.are_friends(w.watcher, t.user_id)
+     and not private.is_blocked_between(w.watcher, t.user_id)
   union all
   select 'cheer', c.from_user, p.display_name, p.avatar, c.kind, c.created_at
-    from public.task_cheers c
-    join public.tasks k on k.id = c.task_id
+    from t
+    join public.task_cheers c on c.task_id = t.id
     join public.profiles p on p.id = c.from_user
-   where c.task_id = task
-     and k.user_id = (select auth.uid())
-     and not private.is_blocked_between(c.from_user, k.user_id)
+   where private.are_friends(c.from_user, t.user_id)
+     and not private.is_blocked_between(c.from_user, t.user_id)
    order by 6 asc;
 $$;
 revoke execute on function public.task_audience(uuid) from public, anon;
 grant execute on function public.task_audience(uuid) to authenticated;
 
--- 收到加油時任務頁即時跳出（RLS 照常套用：只有收的人與送的人收得到）
+-- 「正在圍觀」的紀錄只需要 10 分鐘；超過 1 天的刪掉，少存一點行為資料（排程在 0012_cron_cheers.sql）
+create or replace function private.cleanup_task_watchers()
+returns int language sql volatile security definer set search_path = '' as $$
+  with gone as (
+    delete from public.task_watchers where last_seen < now() - interval '1 day' returning 1
+  )
+  select count(*)::int from gone;
+$$;
+revoke execute on function private.cleanup_task_watchers() from public, anon, authenticated;
+
+-- 收到加油時任務頁即時跳出（RLS 照常套用：只有收的人與送的人收得到）。
+-- 已知限制：Supabase Realtime 的 DELETE 事件不套 RLS（任務或帳號刪除時連帶刪掉的加油），
+-- 訂閱的人只會收到那一列的主鍵（bigint id），不含身分與內容；App 也只聽 INSERT。
 alter publication supabase_realtime add table public.task_cheers;
