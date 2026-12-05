@@ -1,4 +1,13 @@
-import { applyReaction, canReact, puffFromScore, rankEntries } from './social';
+import {
+  CHEER_LIMIT,
+  applyReaction,
+  canReact,
+  cheersLeft,
+  puffFromScore,
+  rankEntries,
+  summarizeAudience,
+  taskPercent,
+} from './social';
 import { DEFAULT_AVATAR, type Post } from './types';
 
 const post = (over: Partial<Post> = {}, roastLevel: 0 | 1 | 2 = 1): Post => ({
@@ -78,5 +87,34 @@ describe('rankEntries', () => {
   it('shows the puff board as a level only', () => {
     expect(puffFromScore(207)).toBe(2);
     expect(puffFromScore(3)).toBe(0);
+  });
+});
+
+describe('F3 cheers', () => {
+  it('taskPercent floors, caps at 100 and survives a zero goal', () => {
+    expect(taskPercent('steps', { steps: 2480 }, { steps: 4000 })).toBe(62);
+    expect(taskPercent('home_workout', { sets: 1 }, { sets: 2 })).toBe(50);
+    expect(taskPercent('stairs', { floors: 9 }, { floors: 5 })).toBe(100);
+    expect(taskPercent('steps', {}, { steps: 4000 })).toBe(0);
+    expect(taskPercent('steps', { steps: 10 }, { steps: 0 })).toBe(0);
+  });
+
+  it('cheersLeft never goes below zero', () => {
+    expect(CHEER_LIMIT).toBe(3);
+    expect(cheersLeft(0)).toBe(3);
+    expect(cheersLeft(3)).toBe(0);
+    expect(cheersLeft(5)).toBe(0);
+  });
+
+  it('summarizeAudience counts each person once and keeps cheers in order', () => {
+    const a = { id: 'a', displayName: 'A', avatar: DEFAULT_AVATAR };
+    const b = { id: 'b', displayName: 'B', avatar: DEFAULT_AVATAR };
+    const out = summarizeAudience([
+      { type: 'watch', person: a, cheer: null, at: '2026-12-05T10:00:00Z' },
+      { type: 'cheer', person: b, cheer: 'fire', at: '2026-12-05T10:01:00Z' },
+      { type: 'cheer', person: a, cheer: 'clap', at: '2026-12-05T10:02:00Z' },
+    ]);
+    expect(out.watchers.map((p) => p.id)).toEqual(['a', 'b']);
+    expect(out.cheers.map((c) => c.cheer)).toEqual(['fire', 'clap']);
   });
 });

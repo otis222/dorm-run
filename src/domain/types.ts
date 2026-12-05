@@ -218,6 +218,40 @@ export type PublicProfile = Pick<
 /** 已成為好友（isClose＝我把他設為摯友：他看得到我「摯友」範圍的動態） */
 export type Friend = PublicProfile & { isClose: boolean; since: string };
 
+// ---- F3 圍觀＋加油（0011_cheers.sql） ----
+
+/** 加油：🔥 fire、👏 clap、💪 muscle（只能選，不能自己打字） */
+export type CheerKind = 'fire' | 'clap' | 'muscle';
+
+/** 圍觀列與圍觀頁上的好友（一律畫一般體型） */
+export type WatchPerson = Pick<PublicProfile, 'id' | 'handle' | 'displayName' | 'avatar' | 'level'>;
+
+/**
+ * 好友正在做的還債任務（走路／跟練／樓梯）。只有種類與完成百分比，
+ * 沒有目標數字與點數（免得反推債）；對方關掉「讓好友看見膨脹狀態」就不會出現。
+ */
+export type WatchTarget = {
+  taskId: string;
+  person: WatchPerson;
+  kind: TaskKind;
+  /** 0–100 整數 */
+  percent: number;
+  deadlineAt: string;
+  /** 我已經送過幾次加油（上限 CHEER_LIMIT） */
+  myCheers: number;
+};
+
+/** 圍觀頁：再加上「現在幾個人在看」（10 分鐘內，含我） */
+export type WatchDetail = WatchTarget & { watchers: number };
+
+/** 任務主人看到的觀眾：在看的人（watch）與收到的加油（cheer，舊到新） */
+export type AudienceEntry = {
+  type: 'watch' | 'cheer';
+  person: Pick<PublicProfile, 'id' | 'displayName' | 'avatar'>;
+  cheer: CheerKind | null;
+  at: string;
+};
+
 /** 別人送給我、還沒處理的好友邀請 */
 export type FriendRequest = { from: PublicProfile; createdAt: string };
 

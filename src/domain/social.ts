@@ -1,7 +1,17 @@
 /**
  * 動態牆的純邏輯（反應的樂觀更新、能不能按 🤨）。不可 import React Native。
  */
-import type { BoardEntry, Post, ReactionKind } from './types';
+import type {
+  AudienceEntry,
+  BoardEntry,
+  CheerKind,
+  Post,
+  ReactionKind,
+  TaskKind,
+  TaskProgress,
+  TaskTarget,
+} from './types';
+import { progressAmount, targetAmount } from './rules';
 
 /** 顯示順序：👍 讚、😂 笑、🔥 加油、👀 圍觀、🤨 質疑 */
 export const REACTION_KINDS: readonly ReactionKind[] = ['like', 'lol', 'fire', 'watching', 'sus'];
@@ -39,3 +49,41 @@ export function rankEntries(entries: readonly Omit<BoardEntry, 'rank'>[]): Board
 
 /** 膨脹榜的分數 → 膨脹度（畫面只顯示「膨脹 N 級」，不顯示債的點數） */
 export const puffFromScore = (score: number): number => Math.floor(score / 100);
+
+// ---------------------------------------------------------------------------
+// F3 圍觀＋加油（跟 supabase/migrations/0011_cheers.sql 同步）
+// ---------------------------------------------------------------------------
+
+/** 顯示順序：🔥 加油、👏 拍手、💪 衝 */
+export const CHEER_KINDS: readonly CheerKind[] = ['fire', 'clap', 'muscle'];
+
+/** 每位好友對同一個任務最多送幾次加油（0011 send_cheer） */
+export const CHEER_LIMIT = 3;
+
+/** 「正在圍觀」的有效時間：10 分鐘沒再打開圍觀頁就不算 */
+export const WATCH_WINDOW_MS = 10 * 60_000;
+
+/** 只有會動的任務可以圍觀（飲食替代不是「正在動」） */
+export const WATCHABLE_KINDS: readonly TaskKind[] = ['steps', 'home_workout', 'stairs'];
+
+export const cheersLeft = (used: number): number => Math.max(0, CHEER_LIMIT - used);
+
+/** 完成百分比 0–100（整數、無條件捨去、最多 100）；0011 private.task_percent 同一套 */
+export function taskPercent(kind: TaskKind, progress: TaskProgress, target: TaskTarget): number {
+  const goal = targetAmount(target);
+  if (goal <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.floor((100 * progressAmount(kind, progress)) / goal)));
+}
+
+/** 任務主人這邊：誰在看（同一人只算一次，送過加油的也算有來看）、收到幾個加油 */
+export function summarizeAudience(entries: readonly AudienceEntry[]): {
+  watchers: AudienceEntry['person'][];
+  cheers: AudienceEntry[];
+} {
+  const seen = new Map<string, AudienceEntry['person']>();
+  for (const e of entries) if (!seen.has(e.person.id)) seen.set(e.person.id, e.person);
+  return {
+    watchers: [...seen.values()],
+    cheers: entries.filter((e) => e.type === 'cheer'),
+  };
+}

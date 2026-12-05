@@ -454,3 +454,66 @@ export const initialDemoSocial = () => ({
   requestsOut: [] as { userId: string; createdAt: string }[],
   blocked: [] as { userId: string; createdAt: string }[],
 });
+
+/**
+ * F3 圍觀：示範好友正在做的還債任務（模擬另一支手機）。百分比從 App 開啟那刻起慢慢變多。
+ * 咪咪關掉「讓好友看見膨脹狀態」→ 跟伺服器一樣不會出現在圍觀列。
+ */
+export const DEMO_WATCH: readonly {
+  friend: number;
+  kind: 'steps' | 'home_workout' | 'stairs';
+  /** 一開始的完成百分比 */
+  startPercent: number;
+  /** 每分鐘增加幾 %（0＝不動） */
+  perMinute: number;
+  /** 最多到幾 %（模擬還在進行中） */
+  cap: number;
+  /** 剩幾小時 */
+  hoursLeft: number;
+  /** 除了我之外還有幾個人在看 */
+  otherWatchers: number;
+}[] = [
+  {
+    friend: 0,
+    kind: 'steps',
+    startPercent: 38,
+    perMinute: 6,
+    cap: 96,
+    hoursLeft: 5,
+    otherWatchers: 2,
+  },
+  {
+    friend: 1,
+    kind: 'home_workout',
+    startPercent: 50,
+    perMinute: 0,
+    cap: 50,
+    hoursLeft: 3,
+    otherWatchers: 0,
+  },
+  {
+    friend: 2,
+    kind: 'stairs',
+    startPercent: 60,
+    perMinute: 4,
+    cap: 90,
+    hoursLeft: 2,
+    otherWatchers: 1,
+  },
+];
+
+/**
+ * F3 加油：我接了會動的還債任務之後，示範好友什麼時候來看、送什麼加油（相對於接任務的時間）。
+ * 我關掉「讓好友看見膨脹狀態」就不會有人來（跟伺服器一樣）。
+ */
+export const DEMO_AUDIENCE: readonly {
+  afterMs: number;
+  friend: number;
+  type: 'watch' | 'cheer';
+  cheer?: 'fire' | 'clap' | 'muscle';
+}[] = [
+  { afterMs: 6_000, friend: 0, type: 'watch' },
+  { afterMs: 10_000, friend: 1, type: 'cheer', cheer: 'fire' },
+  { afterMs: 20_000, friend: 0, type: 'cheer', cheer: 'clap' },
+  { afterMs: 32_000, friend: 1, type: 'cheer', cheer: 'muscle' },
+];
