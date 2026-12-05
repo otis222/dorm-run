@@ -19,7 +19,7 @@ const TOAST_MS = 3500;
 type AudienceBarProps = { taskId: string; kind: TaskKind };
 
 /**
- * F3 任務主人這邊（S12）：「N 位好友在圍觀」＋疊在一起的頭像、收到幾個加油；
+ * F3 任務主人這邊（S12）：「N 位好友在圍觀」（10 分鐘內在看的人）＋疊在一起的頭像、收到幾個加油；
  * 有新的加油時上方跳出一顆奶油色膠囊（輕觸覺、螢幕閱讀器會念），3.5 秒後收起。
  * 飲食替代不能圍觀；沒有人在看也沒有加油時整條不出現。不閃爍、不催促。
  */
@@ -58,7 +58,7 @@ export function AudienceBar({ taskId, kind }: AudienceBarProps) {
     return () => clearTimeout(id);
   }, [toast]);
 
-  if (!watchable || (watchers.length === 0 && !toast)) return null;
+  if (!watchable || (watchers.length === 0 && cheers.length === 0 && !toast)) return null;
 
   return (
     <View style={styles.wrap}>
@@ -87,7 +87,7 @@ export function AudienceBar({ taskId, kind }: AudienceBarProps) {
           </SchemeProvider>
         </Animated.View>
       ) : null}
-      {watchers.length > 0 ? (
+      {watchers.length > 0 || cheers.length > 0 ? (
         <Animated.View layout={LinearTransition}>
           <Watchers watchers={watchers} cheers={cheers.length} />
         </Animated.View>
@@ -104,23 +104,38 @@ function Watchers({ watchers, cheers }: { watchers: AudienceEntry['person'][]; c
       rounded={radius.pill}
       style={styles.bar}
       accessible
-      accessibilityLabel={`${t.watch.audienceA11y(watchers.map((w) => w.displayName).join('、'))}${cheers > 0 ? `，${t.watch.received(cheers)}` : ''}`}
+      accessibilityLabel={[
+        watchers.length > 0
+          ? t.watch.audienceA11y(watchers.map((w) => w.displayName).join('、'))
+          : t.watch.audienceNone,
+        cheers > 0 ? t.watch.received(cheers) : null,
+      ]
+        .filter(Boolean)
+        .join('，')}
     >
-      <View style={[styles.heads, { width: HEAD + (heads.length - 1) * (HEAD - 10) }]}>
-        {heads.map((w, i) => (
-          <View
-            key={w.id}
-            style={[
-              styles.head,
-              { left: i * (HEAD - 10), zIndex: MAX_HEADS - i, borderColor: palette.surface },
-            ]}
-          >
-            <AvatarHead config={w.avatar ?? DEFAULT_AVATAR} size={HEAD} />
-          </View>
-        ))}
-      </View>
-      <Text variant="footnote" style={styles.flex} numberOfLines={1} tight>
-        {t.watch.audience(watchers.length)}
+      {heads.length > 0 ? (
+        <View style={[styles.heads, { width: HEAD + (heads.length - 1) * (HEAD - 10) }]}>
+          {heads.map((w, i) => (
+            <View
+              key={w.id}
+              style={[
+                styles.head,
+                { left: i * (HEAD - 10), zIndex: MAX_HEADS - i, borderColor: palette.surface },
+              ]}
+            >
+              <AvatarHead config={w.avatar ?? DEFAULT_AVATAR} size={HEAD} />
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <Text
+        variant="footnote"
+        color={watchers.length > 0 ? 'text' : 'textMuted'}
+        style={styles.flex}
+        numberOfLines={1}
+        tight
+      >
+        {watchers.length > 0 ? t.watch.audience(watchers.length) : t.watch.audienceNone}
       </Text>
       {cheers > 0 ? <Pill tone="butter" icon="fire" label={t.watch.received(cheers)} /> : null}
     </Glass>

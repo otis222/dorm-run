@@ -155,6 +155,9 @@ function Watching({ detail: d, now }: { detail: WatchDetail; now: number }) {
           <View style={styles.pillRow}>
             <Pill icon="eye-outline" label={t.watch.watchers(d.watchers)} />
           </View>
+          <Text variant="footnote" color="textMuted">
+            {t.watch.seenNote}
+          </Text>
         </View>
       </Card>
 

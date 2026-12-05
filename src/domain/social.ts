@@ -75,13 +75,18 @@ export function taskPercent(kind: TaskKind, progress: TaskProgress, target: Task
   return Math.max(0, Math.min(100, Math.floor((100 * progressAmount(kind, progress)) / goal)));
 }
 
-/** 任務主人這邊：誰在看（同一人只算一次，送過加油的也算有來看）、收到幾個加油 */
+/**
+ * 任務主人這邊：誰正在看（只算 10 分鐘內打開過圍觀頁的人，同一人一次；
+ * 很久以前送過加油的人不算「正在看」）、收到哪些加油（舊到新）
+ */
 export function summarizeAudience(entries: readonly AudienceEntry[]): {
   watchers: AudienceEntry['person'][];
   cheers: AudienceEntry[];
 } {
   const seen = new Map<string, AudienceEntry['person']>();
-  for (const e of entries) if (!seen.has(e.person.id)) seen.set(e.person.id, e.person);
+  for (const e of entries) {
+    if (e.type === 'watch' && !seen.has(e.person.id)) seen.set(e.person.id, e.person);
+  }
   return {
     watchers: [...seen.values()],
     cheers: entries.filter((e) => e.type === 'cheer'),

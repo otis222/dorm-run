@@ -106,15 +106,17 @@ describe('F3 cheers', () => {
     expect(cheersLeft(5)).toBe(0);
   });
 
-  it('summarizeAudience counts each person once and keeps cheers in order', () => {
+  it('summarizeAudience: only current watchers count as watching, cheers stay in order', () => {
     const a = { id: 'a', displayName: 'A', avatar: DEFAULT_AVATAR };
     const b = { id: 'b', displayName: 'B', avatar: DEFAULT_AVATAR };
     const out = summarizeAudience([
       { type: 'watch', person: a, cheer: null, at: '2026-12-05T10:00:00Z' },
       { type: 'cheer', person: b, cheer: 'fire', at: '2026-12-05T10:01:00Z' },
       { type: 'cheer', person: a, cheer: 'clap', at: '2026-12-05T10:02:00Z' },
+      { type: 'watch', person: a, cheer: null, at: '2026-12-05T10:03:00Z' },
     ]);
-    expect(out.watchers.map((p) => p.id)).toEqual(['a', 'b']);
+    // b 只送過加油、現在沒在看 → 不算在「N 位好友在圍觀」
+    expect(out.watchers.map((p) => p.id)).toEqual(['a']);
     expect(out.cheers.map((c) => c.cheer)).toEqual(['fire', 'clap']);
   });
 });

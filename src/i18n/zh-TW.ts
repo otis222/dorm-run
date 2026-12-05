@@ -773,6 +773,7 @@ export const zhTW = {
     cheerA11y: (label: string, left: number) => `送出「${label}」，還可以送 ${left} 次`,
     sent: (emoji: string) => `已送出 ${emoji}`,
     note: '加油不會改變對方的點數，只是讓他知道有人陪他動～',
+    seenNote: '對方會看到你來圍觀，也看得到你送的加油',
     gone: '這個任務已經結束，或對方沒有公開了',
     back: '回動態',
     errors: {
@@ -781,6 +782,7 @@ export const zhTW = {
     },
     // 任務主人（S12）
     audience: (n: number) => `${n} 位好友在圍觀`,
+    audienceNone: '現在沒有人在看',
     audienceA11y: (names: string) => `正在圍觀的好友：${names}`,
     received: (n: number) => `收到 ${n} 個加油`,
     toast: (name: string, label: string, emoji: string) => `${name}送你「${label}」${emoji}`,

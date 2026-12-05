@@ -357,6 +357,8 @@ function SettingSwitch({
         disabled={disabled}
         onValueChange={onChange}
         accessibilityLabel={label}
+        // 說明是另一個元素，螢幕閱讀器停在開關上時也要念到（例：分享範圍）
+        accessibilityHint={desc}
         trackColor={{ false: colors.track, true: colors.mint }}
         thumbColor={colors.surface}
         ios_backgroundColor={colors.track}
