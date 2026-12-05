@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Sprite } from '@/components/avatar';
 import { WobblingHourglass } from '@/components/CountdownRing';
 import { PersonRow } from '@/components/social/PersonRow';
+import { TASK_KIND_ICON, TASK_KIND_TONE } from '@/components/taskKind';
 import {
   Button,
   Card,
@@ -18,8 +19,6 @@ import {
   Screen,
   Sheet,
   Text,
-  type IconName,
-  type IconTileTone,
 } from '@/components/ui';
 import { GameRuleError } from '@/data/repos/errors';
 import {
@@ -42,18 +41,8 @@ import { formatNumber } from '@/lib/time';
 import { SchemeProvider, useAutoScheme, usePalette } from '@/theme/scheme';
 import { colors, radius, shadow, space } from '@/theme/tokens';
 
-const KIND_ICON: Record<TaskKind, IconName> = {
-  steps: 'walk',
-  home_workout: 'yoga',
-  meal_swap: 'food-apple-outline',
-  stairs: 'stairs',
-};
-const KIND_TONE: Record<TaskKind, IconTileTone> = {
-  steps: 'sky',
-  home_workout: 'rose',
-  meal_swap: 'mint',
-  stairs: 'butter',
-};
+const KIND_ICON = TASK_KIND_ICON;
+const KIND_TONE = TASK_KIND_TONE;
 
 /**
  * S11 選擇還債任務（稿⑨，修改）：走路／居家跟練／飲食替代（＋更多：爬樓梯），可多選、累積；

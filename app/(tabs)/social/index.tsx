@@ -7,6 +7,7 @@ import { CommentsSheet } from '@/components/social/CommentsSheet';
 import { PostCard } from '@/components/social/PostCard';
 import { Ranking } from '@/components/social/Ranking';
 import { ReactionBar } from '@/components/social/ReactionBar';
+import { WatchingRow } from '@/components/social/WatchingRow';
 import { Buddies } from '@/components/events';
 import {
   Button,
@@ -18,6 +19,7 @@ import {
   type SegmentOption,
 } from '@/components/ui';
 import type { Post } from '@/domain/types';
+import { useWatching } from '@/features/cheers/hooks';
 import { useMyProfile, useNow } from '@/features/game/hooks';
 import { useFeed, useFriendRequests, useFriends } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
@@ -76,9 +78,10 @@ function Social() {
   return <Buddies header={header} />;
 }
 
-/** S16 動態牆：無限捲動、下拉更新、空狀態引導加好友 */
+/** S16 動態牆：無限捲動、下拉更新、空狀態引導加好友；上方是 F3「好友正在動」圍觀列 */
 function Feed({ header }: { header: ReactElement }) {
   const feed = useFeed();
+  const watching = useWatching();
   const friends = useFriends();
   const me = useMyProfile().data;
   const posts: Post[] = feed.data?.pages.flatMap((p) => p.posts) ?? [];
@@ -97,7 +100,12 @@ function Feed({ header }: { header: ReactElement }) {
             <ReactionBar post={item} myId={me?.id} onComments={() => setCommentsFor(item)} />
           </PostCard>
         )}
-        ListHeaderComponent={header}
+        ListHeaderComponent={
+          <View style={styles.headerBlock}>
+            {header}
+            <WatchingRow />
+          </View>
+        }
         ListEmptyComponent={
           feed.isPending ? (
             <ActivityIndicator color={palette.text} />
@@ -130,7 +138,10 @@ function Feed({ header }: { header: ReactElement }) {
         refreshControl={
           <RefreshControl
             refreshing={feed.isRefetching && !feed.isFetchingNextPage}
-            onRefresh={() => void feed.refetch()}
+            onRefresh={() => {
+              void feed.refetch();
+              void watching.refetch();
+            }}
             tintColor={palette.text}
           />
         }

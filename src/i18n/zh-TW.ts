@@ -746,6 +746,45 @@ export const zhTW = {
     visibility: { private: '私人', close_friends: '摯友', friends: '好友' },
     a11yPost: (name: string, when: string) => `${name}，${when}`,
   },
+  // F3 圍觀＋加油：動態牆上方的「好友正在動」列、圍觀頁、任務主人看到的觀眾
+  watch: {
+    rowTitle: '好友正在動',
+    rowA11y: (name: string, kind: string, pct: number) =>
+      `${name}正在${kind}，完成 ${pct}%，點一下去圍觀`,
+    kindShort: { steps: '走路', home_workout: '跟練', stairs: '爬樓梯', meal_swap: '換餐' },
+    percent: (n: number) => `${n}%`,
+    joinMe: '我也動',
+    joinMeA11y: '我也去還債，打開「要怎麼還」',
+    title: (name: string) => `圍觀${name}`,
+    doing: {
+      steps: (name: string) => `${name}正在走路`,
+      home_workout: (name: string) => `${name}正在跟練`,
+      stairs: (name: string) => `${name}正在爬樓梯`,
+      meal_swap: (name: string) => `${name}正在換餐`,
+    },
+    done: '完成',
+    left: (s: string) => `剩 ${s}`,
+    watchers: (n: number) => (n <= 1 ? '現在只有你在看' : `${n} 位好友在看`),
+    ringA11y: (name: string, kind: string, pct: number) => `${name}的${kind}任務完成 ${pct}%`,
+    cheerTitle: '送個加油',
+    cheersLeft: (n: number) => (n > 0 ? `還可以送 ${n} 次` : '加油都送出去了，對方會看到的！'),
+    cheer: { fire: '加油', clap: '拍手', muscle: '衝啊' },
+    emoji: { fire: '🔥', clap: '👏', muscle: '💪' },
+    cheerA11y: (label: string, left: number) => `送出「${label}」，還可以送 ${left} 次`,
+    sent: (emoji: string) => `已送出 ${emoji}`,
+    note: '加油不會改變對方的點數，只是讓他知道有人陪他動～',
+    gone: '這個任務已經結束，或對方沒有公開了',
+    back: '回動態',
+    errors: {
+      not_watchable: '這個任務已經結束，或對方沒有公開了',
+      cheer_limit: '同一個任務最多送 3 次加油喔',
+    },
+    // 任務主人（S12）
+    audience: (n: number) => `${n} 位好友在圍觀`,
+    audienceA11y: (names: string) => `正在圍觀的好友：${names}`,
+    received: (n: number) => `收到 ${n} 個加油`,
+    toast: (name: string, label: string, emoji: string) => `${name}送你「${label}」${emoji}`,
+  },
   // S14 升級（簡易版：沒有 Lottie）
   levelUp: {
     title: (lv: number) => `Lv.${lv}！`,

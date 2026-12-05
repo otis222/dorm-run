@@ -20,6 +20,7 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, Sprite, type SpriteMood } from '@/components/avatar';
+import { TASK_KIND_ICON } from '@/components/taskKind';
 import {
   Backdrop,
   Button,
@@ -30,7 +31,6 @@ import {
   IconTile,
   ProgressBar,
   Text,
-  type IconName,
 } from '@/components/ui';
 import {
   complexion as complexionOf,
@@ -50,12 +50,7 @@ import { SchemeProvider, useAutoScheme, usePalette } from '@/theme/scheme';
 import { colors, layout, minTouch, radius, space } from '@/theme/tokens';
 
 const LINE_MS = 6000;
-const KIND_ICON: Record<Task['kind'], IconName> = {
-  steps: 'walk',
-  home_workout: 'yoga',
-  stairs: 'stairs',
-  meal_swap: 'food-apple-outline',
-};
+const KIND_ICON = TASK_KIND_ICON;
 
 /**
  * S07 主頁（稿⑤、11/25-3；視覺 v3 樣張「主頁・白天／宵夜」）：

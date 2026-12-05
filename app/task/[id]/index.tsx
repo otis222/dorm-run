@@ -15,6 +15,7 @@ import Animated, {
 import { Avatar, Sprite } from '@/components/avatar';
 import { WobblingHourglass } from '@/components/CountdownRing';
 import { ProgressRing } from '@/components/ProgressRing';
+import { TASK_KIND_TONE } from '@/components/taskKind';
 import {
   Button,
   Card,
@@ -25,7 +26,6 @@ import {
   Pill,
   Screen,
   Text,
-  type IconTileTone,
 } from '@/components/ui';
 import { GameRuleError } from '@/data/repos/errors';
 import {
@@ -35,7 +35,7 @@ import {
   targetAmount,
   taskProgressRatio,
 } from '@/domain/rules';
-import type { Task, TaskKind, TaskResult } from '@/domain/types';
+import type { Task, TaskResult } from '@/domain/types';
 import { addTodaySteps } from '@/features/activity/hooks';
 import { useMyBody, useMyBodyBase } from '@/features/body/hooks';
 import {
@@ -58,12 +58,7 @@ import { colors, motion, radius, shadow, space } from '@/theme/tokens';
 const POLL_MS = 4000;
 const RING_SIZE = 240;
 
-const KIND_TONE: Record<TaskKind, Exclude<IconTileTone, 'primary' | 'warm'>> = {
-  steps: 'sky',
-  home_workout: 'rose',
-  stairs: 'butter',
-  meal_swap: 'mint',
-};
+const KIND_TONE = TASK_KIND_TONE;
 
 /**
  * S12 任務進行中（視覺 v3 樣張「任務進行」）：

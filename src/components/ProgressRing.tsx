@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
@@ -36,7 +36,8 @@ export function ProgressRing({
   const circ = 2 * Math.PI * r;
   const frac = Math.max(0, Math.min(1, value));
   const inner = size - thickness * 2 - 8;
-  const gid = `ring-${tone}`;
+  // 每個環自己的漸層 id：同名 id 會撞到別頁（還掛著、被隱藏）的環，弧線就畫不出來
+  const gid = `ring-${tone}-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
   return (
     <View style={{ width: size, height: size }}>

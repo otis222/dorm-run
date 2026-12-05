@@ -72,6 +72,7 @@ function AuthGate() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="repay" options={{ presentation: 'modal' }} />
         <Stack.Screen name="task/[id]/index" />
+        <Stack.Screen name="watch/[taskId]" />
         <Stack.Screen name="task/[id]/proof" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="workout" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="meal/camera" options={{ presentation: 'fullScreenModal' }} />
