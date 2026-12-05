@@ -951,7 +951,8 @@ export const zhTW = {
       '好友可以按 🤨 質疑（吐槽貼圖之後開放）',
     ] as const,
     sharePuff: '讓好友看見膨脹狀態',
-    sharePuffDesc: '關掉後，好友看不到你的膨脹程度和「還債中」徽章',
+    sharePuffDesc:
+      '關掉後，好友看不到你的膨脹程度、「還債中」徽章，也看不到你正在做的還債任務進度、不能來圍觀或送加油',
     joinPuff: '加入膨脹榜',
     joinPuffDesc: '自願參加的互坑榜；同時開著「讓好友看見膨脹狀態」才會上榜',
     defaultShare: '動態預設可見範圍',
