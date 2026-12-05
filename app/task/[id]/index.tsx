@@ -15,6 +15,7 @@ import Animated, {
 import { Avatar, Sprite } from '@/components/avatar';
 import { WobblingHourglass } from '@/components/CountdownRing';
 import { ProgressRing } from '@/components/ProgressRing';
+import { AudienceBar } from '@/components/social/AudienceBar';
 import { TASK_KIND_TONE } from '@/components/taskKind';
 import {
   Button,
@@ -64,7 +65,7 @@ const KIND_TONE = TASK_KIND_TONE;
  * S12 任務進行中（視覺 v3 樣張「任務進行」）：
  * 上方玻璃倒數膠囊（沙漏輕晃）、中間進度環＋已還點數、夥伴列、依類型的動作、
  * 完成／先還這些／延後／上傳證明。依台北時間自動日夜。
- * 圍觀與加油（樣張上的好友頭像）是 F1，還沒做。
+ * 上方是 F3「N 位好友在圍觀」＋收到加油時跳出的膠囊（AudienceBar）。
  */
 export default function TaskScreen() {
   return (
@@ -173,6 +174,8 @@ function TaskView() {
           </Text>
         </Glass>
       </View>
+
+      <AudienceBar taskId={tk.id} kind={tk.kind} />
 
       {tk.kind === 'steps' ? <StepsPanel {...panel} /> : null}
       {tk.kind === 'home_workout' ? <WorkoutPanel {...panel} /> : null}
