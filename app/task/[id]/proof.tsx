@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { Sprite } from '@/components/avatar';
 import { localPhotoSource } from '@/components/meal';
@@ -61,6 +61,16 @@ const MAX_BOX = 420;
  * 畫面一律 3:4；影片不錄聲音、最長 5 秒、≤ 5 MB；頭貼不燒進檔案，播放時才疊上。
  */
 export default function ProofScreen() {
+  // iOS 原生 fullScreenModal 量不到根 Provider 的安全區（F01：相機、餐後反應頁在 iPhone 上
+  // 安全區變 0），在 modal 裡自己包一層 Provider
+  return (
+    <SafeAreaProvider>
+      <Proof />
+    </SafeAreaProvider>
+  );
+}
+
+function Proof() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const task = useTask(id).data;
   const me = useMyProfile().data;

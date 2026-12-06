@@ -81,8 +81,12 @@ export default function HomeScreen() {
     setRefreshing(false);
   }
 
+  // 底部也要留安全區：iOS 原生 tab 列浮在畫面上（只有第一個 ScrollView 會自動內縮），
+  // 不留的話 ScrollView 外的「補拍／拍照記錄」會被 tab 列蓋住、點不到（F01）。
+  // 這裡的安全區由 NativeTabs 每個 tab 的 SafeAreaProvider 量，iOS 已含 tab 列高度；
+  // Android 的內容本來就排在 tab 列上方，底部算出來是 0，不會多空白。
   return (
-    <SafeAreaView style={styles.root} edges={['top']}>
+    <SafeAreaView style={styles.root} edges={['top', 'bottom']}>
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={

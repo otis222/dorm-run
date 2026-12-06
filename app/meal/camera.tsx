@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { Sprite } from '@/components/avatar';
 import { Button, Card, Chip, IconButton, Screen, Text } from '@/components/ui';
@@ -42,8 +42,20 @@ async function pickPhoto(): Promise<Shot | null> {
 /**
  * S08 拍照：全螢幕相機（✕、閃光燈、取景框、快門、相簿、手動輸入）→ 確認（餐別、補拍的日子）
  * → 壓縮＋存本機＋進佇列 → S09。沒有相機權限也能用相簿或手動輸入（S06 驗收：全部拒絕也能用）。
+ *
+ * 外面再包一層 SafeAreaProvider（F01）：這頁是 iOS 原生 fullScreenModal，不在根 Provider 的原生
+ * 視圖底下，iPhone 實測安全區變 0（✕、閃光燈貼到動態島、快門列壓到 Home 橫條）。
+ * 在 modal 裡自己量，安全區才會是這個全螢幕畫面真正的上下邊距。
  */
 export default function CameraScreen() {
+  return (
+    <SafeAreaProvider>
+      <CameraContent />
+    </SafeAreaProvider>
+  );
+}
+
+function CameraContent() {
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);

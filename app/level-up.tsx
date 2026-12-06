@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Animated, {
   FadeIn,
   useAnimatedStyle,
@@ -27,6 +28,16 @@ import { colors, motion, space, stroke } from '@/theme/tokens';
  * 慶祝動畫 ≤ 1.5 秒、成功觸覺；減少動態時只淡入。then＝看完要去哪（預設主頁）。
  */
 export default function LevelUpScreen() {
+  // iOS 原生 fullScreenModal 量不到根 Provider 的安全區（F01：相機、餐後反應頁在 iPhone 上
+  // 安全區變 0），在 modal 裡自己包一層 Provider
+  return (
+    <SafeAreaProvider>
+      <LevelUp />
+    </SafeAreaProvider>
+  );
+}
+
+function LevelUp() {
   const { level, then } = useLocalSearchParams<{ level?: string; then?: string }>();
   const lv = Number(level) || 1;
   const me = useMyProfile().data;

@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { movesAssets, type MoveAssetName } from '@/components/avatar/assetMap';
 import { Sprite } from '@/components/avatar';
@@ -43,6 +44,16 @@ function reducer(s: PlayerState, action: 'tick' | 'skip'): PlayerState {
 
 /** 居家跟練播放器（S12 的跟練任務、主頁「動一動」都用這個） */
 export default function WorkoutScreen() {
+  // iOS 原生 fullScreenModal 量不到根 Provider 的安全區（F01：相機、餐後反應頁在 iPhone 上
+  // 安全區變 0），在 modal 裡自己包一層 Provider
+  return (
+    <SafeAreaProvider>
+      <Workout />
+    </SafeAreaProvider>
+  );
+}
+
+function Workout() {
   const { taskId } = useLocalSearchParams<{ taskId?: string }>();
   const task = useTask(taskId);
   const report = useReportProgress();
