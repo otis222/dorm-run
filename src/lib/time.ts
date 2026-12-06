@@ -75,3 +75,18 @@ export function taipeiParts(iso: string): {
     minutes: local.getUTCMinutes(),
   };
 }
+
+/** 宵夜夜色的時段：台北 21:00（含）到 05:00（不含） */
+export const NIGHT_START_HOUR = 21;
+export const NIGHT_END_HOUR = 5;
+
+/** 台北目前幾點（0–23） */
+export function taipeiHour(at: Date = new Date()): number {
+  return new Date(at.getTime() + TAIPEI_OFFSET).getUTCHours();
+}
+
+/** 背景要用晨光還是宵夜夜色 */
+export function dayPhase(at: Date = new Date()): 'day' | 'night' {
+  const h = taipeiHour(at);
+  return h >= NIGHT_START_HOUR || h < NIGHT_END_HOUR ? 'night' : 'day';
+}

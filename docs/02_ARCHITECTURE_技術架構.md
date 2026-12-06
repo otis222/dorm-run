@@ -181,7 +181,7 @@ export const repos: Repos = DEMO_MODE ? createDemoRepos() : createSupabaseRepos(
 |---|---|---|---|
 | profiles | 暱稱、handle、角色設定、等級、隱私開關 | 所有登入者 | 本人（等級／EXP 除外） |
 | body_profiles、weight_logs | 身高、體重、模式、目標 | **只有本人** | 本人 |
-| game_state | 未還債點、膨脹度、健康值、連續天數 | 本人＋好友（對方 share_puff） | 伺服器 |
+| game_state | 未還債點、膨脹度、健康值、連續天數 | 本人（0013 起；好友只能用 `friends_puff()` 看膨脹級數，對方要開 share_puff） | 伺服器 |
 | meals | 餐點（照片、品項、熱量、標籤、建議、債） | 本人 | App：slot／時間／照片／備註；其餘伺服器 |
 | tasks | 還債任務 | 本人＋雙人夥伴 | 伺服器 |
 | debt_ledger、exp_ledger | 流水帳（排行、除錯） | 本人 | 伺服器 |

@@ -71,6 +71,22 @@ export function eventErrorFromMessage(message: string): EventError | null {
   return null;
 }
 
+/** 圍觀＋加油的錯誤（0011 RPC 的 raise exception、Demo 共用 code） */
+export type CheerErrorCode = 'not_watchable' | 'cheer_limit';
+
+export class CheerError extends Error {
+  constructor(public code: CheerErrorCode) {
+    super(code);
+    this.name = 'CheerError';
+  }
+}
+
+export function cheerErrorFromMessage(message: string): CheerError | null {
+  if (message.includes('cheer_limit')) return new CheerError('cheer_limit');
+  if (message.includes('not_watchable')) return new CheerError('not_watchable');
+  return null;
+}
+
 /** 社交操作的錯誤（Demo 與 Supabase RPC 共用 code） */
 export type SocialErrorCode =
   | 'user_not_found'

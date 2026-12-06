@@ -10,9 +10,12 @@ type DevSettings = {
   realPedometer: boolean;
   /** Demo 假 AI：實際拍照時要回傳哪一種樣本（mcd、boba、chicken、buffet、salad、bento、not_food） */
   mealSample: string;
+  /** 背景日夜：auto＝依台北時間；day／night＝強制（白天也能測宵夜夜色） */
+  themeOverride: 'auto' | 'day' | 'night';
   setTimeScale: (v: 1 | 60) => void;
   setRealPedometer: (v: boolean) => void;
   setMealSample: (v: string) => void;
+  setThemeOverride: (v: 'auto' | 'day' | 'night') => void;
 };
 
 export const useDevSettings = create<DevSettings>()(
@@ -21,9 +24,11 @@ export const useDevSettings = create<DevSettings>()(
       timeScale: 1,
       realPedometer: false,
       mealSample: 'bento',
+      themeOverride: 'auto',
       setTimeScale: (timeScale) => set({ timeScale }),
       setRealPedometer: (realPedometer) => set({ realPedometer }),
       setMealSample: (mealSample) => set({ mealSample }),
+      setThemeOverride: (themeOverride) => set({ themeOverride }),
     }),
     { name: 'dorm-run/dev/v1', storage: createJSONStorage(() => AsyncStorage) },
   ),

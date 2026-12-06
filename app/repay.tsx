@@ -1,29 +1,24 @@
 import { goBack } from '@/lib/nav';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
 
 import { Sprite } from '@/components/avatar';
+import { WobblingHourglass } from '@/components/CountdownRing';
 import { PersonRow } from '@/components/social/PersonRow';
+import { TASK_KIND_ICON, TASK_KIND_TONE } from '@/components/taskKind';
 import {
   Button,
   Card,
   Chip,
+  Glass,
   Icon,
   IconButton,
+  IconTile,
   Pill,
   Screen,
   Sheet,
   Text,
-  type IconName,
 } from '@/components/ui';
 import { GameRuleError } from '@/data/repos/errors';
 import {
@@ -43,26 +38,27 @@ import { useAcceptTasks, useGameState, useNow, useTodayTasks } from '@/features/
 import { useFriends } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { formatNumber } from '@/lib/time';
-import { colors, radius, space, stroke } from '@/theme/tokens';
+import { SchemeProvider, useAutoScheme, usePalette } from '@/theme/scheme';
+import { colors, radius, shadow, space } from '@/theme/tokens';
 
-const KIND_ICON: Record<TaskKind, IconName> = {
-  steps: 'walk',
-  home_workout: 'yoga',
-  meal_swap: 'food-apple-outline',
-  stairs: 'stairs',
-};
-const KIND_BG: Record<TaskKind, string> = {
-  steps: colors.skySoft,
-  home_workout: colors.roseSoft,
-  meal_swap: colors.mintSoft,
-  stairs: colors.butterSoft,
-};
+const KIND_ICON = TASK_KIND_ICON;
+const KIND_TONE = TASK_KIND_TONE;
 
 /**
  * S11 選擇還債任務（稿⑨，修改）：走路／居家跟練／飲食替代（＋更多：爬樓梯），可多選、累積；
  * 期限 3／6／12（預設）／24h；「先不要」提示每日減半。沙漏輕晃，不閃爍、不用紅色。
+ * 視覺 v3：玻璃選項卡＋粉彩圖示磚；跟主頁一樣依台北時間自動日夜。
  */
 export default function RepayScreen() {
+  return (
+    <SchemeProvider scheme={useAutoScheme()}>
+      <Repay />
+    </SchemeProvider>
+  );
+}
+
+function Repay() {
+  const palette = usePalette();
   const { mealId, partnerId } = useLocalSearchParams<{ mealId?: string; partnerId?: string }>();
   const friends = useFriends();
   const game = useGameState();
@@ -146,7 +142,7 @@ export default function RepayScreen() {
           <Text variant="title1" accessibilityRole="header">
             {t.repay.title}
           </Text>
-          <Pill label={t.repay.owe(debt)} tone="warm" strong icon="scale-unbalanced" />
+          <Pill label={t.repay.owe(debt)} tone="warm" icon="scale-unbalanced" />
         </View>
       </View>
       <Text color="textMuted">{t.repay.pick}</Text>
@@ -179,18 +175,20 @@ export default function RepayScreen() {
         )
       ) : null}
 
-      <Text variant="headline">{t.repay.deadline}</Text>
-      <View style={styles.chips}>
-        {DEADLINE_HOURS.map((h) => (
-          <Chip
-            key={h}
-            label={t.repay.deadlineHours(h)}
-            selected={hours === h}
-            tone="sky"
-            onPress={() => setHours(h)}
-          />
-        ))}
-      </View>
+      <Card>
+        <Text variant="headline">{t.repay.deadline}</Text>
+        <View style={styles.chips}>
+          {DEADLINE_HOURS.map((h) => (
+            <Chip
+              key={h}
+              label={t.repay.deadlineHours(h)}
+              selected={hours === h}
+              tone="sky"
+              onPress={() => setHours(h)}
+            />
+          ))}
+        </View>
+      </Card>
 
       <FriendPick
         partner={partner}
@@ -216,10 +214,10 @@ export default function RepayScreen() {
       />
 
       {hint || errorCode ? (
-        <View style={styles.note}>
+        <Card tone="butter" style={styles.note}>
           <Icon name="emoticon-confused-outline" size={22} />
           <Text style={styles.flex}>{hint ?? (errorCode ? t.task.errors[errorCode] : '')}</Text>
-        </View>
+        </Card>
       ) : null}
 
       <Button
@@ -230,12 +228,12 @@ export default function RepayScreen() {
         onPress={submit}
       />
       <Button kind="secondary" label={t.repay.later} onPress={() => goBack()} />
-      <View style={styles.laterRow}>
-        <Icon name="weather-night" size={16} color={colors.textMuted} />
+      <Glass rounded={radius.lg} style={styles.laterRow}>
+        <Icon name="weather-night" size={16} color={palette.textMuted} />
         <Text variant="footnote" color="textMuted" style={styles.flex}>
           {t.repay.laterHint}
         </Text>
-      </View>
+      </Glass>
     </Screen>
   );
 }
@@ -273,9 +271,7 @@ function FriendPick({
       accessibilityLabel={`${t.repay.friend}，${duoTask ? t.repay.friendHint : t.repay.friendNoDuo}`}
     >
       <View style={styles.optionRow}>
-        <View style={[styles.iconCircle, { backgroundColor: colors.roseSoft }]}>
-          <Icon name="account-multiple-plus-outline" size={24} />
-        </View>
+        <IconTile name="account-multiple-plus-outline" tone="rose" size={48} />
         <View style={styles.flex}>
           <Text variant="headline" color={duoTask ? 'text' : 'textMuted'}>
             {t.repay.friend}
@@ -344,6 +340,7 @@ function OptionCard({
   selected: boolean;
   onPress: () => void;
 }) {
+  const palette = usePalette();
   const n = formatNumber(targetAmount(option.target));
   const title = t.repay.optionTitle[option.kind](n);
   return (
@@ -356,9 +353,7 @@ function OptionCard({
       accessibilityHint={t.repay.optionDesc[option.kind]}
     >
       <View style={styles.optionRow}>
-        <View style={[styles.iconCircle, { backgroundColor: KIND_BG[option.kind] }]}>
-          <Icon name={KIND_ICON[option.kind]} size={26} />
-        </View>
+        <IconTile name={KIND_ICON[option.kind]} tone={KIND_TONE[option.kind]} size={52} />
         <View style={styles.flex}>
           <Text variant="headline">{title}</Text>
           <Text variant="footnote" color="textMuted">
@@ -373,7 +368,7 @@ function OptionCard({
         <Icon
           name={selected ? 'checkbox-marked-circle' : 'checkbox-blank-circle-outline'}
           size={28}
-          color={selected ? colors.ink : colors.border}
+          color={selected ? palette.ink : palette.textMuted}
         />
       </View>
       <Pill
@@ -385,29 +380,12 @@ function OptionCard({
   );
 }
 
-/** 沙漏輕晃（不閃爍） */
+/** 標題旁的沙漏：奶油色圓章，輕晃不閃爍 */
 function Hourglass() {
-  const reduceMotion = useReducedMotion();
-  const r = useSharedValue(0);
-  useEffect(() => {
-    if (reduceMotion) return;
-    r.set(
-      withRepeat(
-        withSequence(
-          withTiming(-12, { duration: 300 }),
-          withTiming(12, { duration: 600 }),
-          withTiming(0, { duration: 300 }),
-          withTiming(0, { duration: 1200 }),
-        ),
-        -1,
-      ),
-    );
-  }, [reduceMotion, r]);
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${r.get()}deg` }] }));
   return (
-    <Animated.View style={[styles.hourglass, style]}>
-      <Icon name="timer-sand" size={34} />
-    </Animated.View>
+    <View style={styles.hourglass}>
+      <WobblingHourglass size={34} color={colors.ink} />
+    </View>
   );
 }
 
@@ -423,31 +401,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.butter,
-    borderWidth: stroke,
-    borderColor: colors.ink,
+    ...shadow.card,
   },
   optionRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  iconCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: stroke,
-    borderColor: colors.ink,
-  },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   sheetList: { maxHeight: 360 },
   sheetListContent: { gap: space.md, paddingVertical: space.xs },
-  note: {
+  note: { flexDirection: 'row', alignItems: 'center', padding: space.md },
+  laterRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.md,
-    borderWidth: stroke,
-    borderColor: colors.warm,
-    backgroundColor: colors.butterSoft,
+    gap: space.xs,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
   },
-  laterRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, justifyContent: 'center' },
 });

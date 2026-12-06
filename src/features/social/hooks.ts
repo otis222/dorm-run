@@ -275,7 +275,7 @@ export function useInboxRealtime() {
   );
 }
 
-/** S21 社交與隱私：吐槽強度、讓好友看見膨脹狀態、加入膨脹榜（只改 App 能寫的欄位） */
+/** S21 社交與隱私：吐槽強度、讓好友看見膨脹與還債進度、加入膨脹榜（只改 App 能寫的欄位） */
 export function useUpdatePrivacy() {
   const client = useQueryClient();
   return useMutation({

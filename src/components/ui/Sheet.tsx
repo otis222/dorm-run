@@ -3,7 +3,8 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '@/i18n/zh-TW';
-import { colors, layout, radius, space } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { layout, radius, shadow, space } from '@/theme/tokens';
 
 import { Text } from './Text';
 
@@ -17,6 +18,7 @@ type SheetProps = {
 /** 底部 Sheet（iOS 風格）：點背景或「完成」關閉；裡面有輸入框時，iOS 跟著鍵盤往上推 */
 export function Sheet({ visible, title, onClose, children }: SheetProps) {
   const insets = useSafeAreaInsets();
+  const palette = usePalette();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
@@ -24,13 +26,18 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <Pressable
-          style={styles.backdrop}
+          style={[styles.backdrop, { backgroundColor: palette.overlay }]}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t.common.close}
         />
-        <View style={[styles.panel, { paddingBottom: insets.bottom + space.lg }]}>
-          <View style={styles.grabber} />
+        <View
+          style={[
+            styles.panel,
+            { paddingBottom: insets.bottom + space.lg, backgroundColor: palette.bg },
+          ]}
+        >
+          <View style={[styles.grabber, { backgroundColor: palette.border }]} />
           <View style={styles.header}>
             <Text variant="headline" accessibilityRole="header">
               {title}
@@ -55,11 +62,12 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.overlay },
+  backdrop: { ...StyleSheet.absoluteFill },
+  // 蓋在暗化遮罩上，玻璃會變灰、字也不好讀 → 實色底
   panel: {
-    backgroundColor: colors.bg,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
+    borderTopLeftRadius: radius.xl + space.sm,
+    borderTopRightRadius: radius.xl + space.sm,
+    boxShadow: shadow.float,
     paddingHorizontal: layout.pagePadding,
     paddingTop: space.sm,
     gap: space.md,
@@ -71,7 +79,6 @@ const styles = StyleSheet.create({
     width: 40,
     height: 5,
     borderRadius: 3,
-    backgroundColor: colors.border,
   },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

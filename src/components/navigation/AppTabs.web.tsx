@@ -11,13 +11,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
-import { colors, minTouch, radius, space, stroke } from '@/theme/tokens';
+import { colors, minTouch, radius, shadow, space } from '@/theme/tokens';
 
 import { TABS } from './tabConfig';
 
 /**
  * Web 預覽專用：NativeTabs 在 web 會畫在頂端，這裡改成跟手機一樣的底部 tab 列。
  * 只影響 web（開發預覽），手機一律用 AppTabs.tsx 的原生 tab。
+ * v3：浮起來的玻璃膠囊（模擬 iOS 26 的液態玻璃 tab 列）。
  */
 export default function AppTabs() {
   return (
@@ -38,7 +39,11 @@ export default function AppTabs() {
 
 function BottomBar(props: TabListProps) {
   const insets = useSafeAreaInsets();
-  return <View {...props} style={[styles.bar, { paddingBottom: insets.bottom + space.xs }]} />;
+  return (
+    <View style={[styles.barWrap, { paddingBottom: insets.bottom + space.sm }]}>
+      <View {...props} style={styles.bar} />
+    </View>
+  );
 }
 
 function TabButton({
@@ -69,12 +74,15 @@ function TabButton({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   slot: { flex: 1 },
+  barWrap: { paddingHorizontal: space.lg, paddingTop: space.xs, backgroundColor: colors.bg },
   bar: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
-    borderTopWidth: stroke,
-    borderTopColor: colors.line,
-    paddingTop: space.xs,
+    backgroundColor: colors.glassStrong,
+    borderWidth: 1,
+    borderColor: colors.glassEdge,
+    borderRadius: radius.pill,
+    paddingVertical: space.xs + 2,
+    boxShadow: shadow.glass.day,
   },
   tab: { flex: 1, alignItems: 'center', minHeight: minTouch, gap: 2 },
   iconWrap: { paddingHorizontal: space.lg, paddingVertical: 2, borderRadius: radius.pill },

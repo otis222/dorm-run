@@ -4,7 +4,8 @@ import { AvatarHead } from '@/components/avatar';
 import { Icon, Text } from '@/components/ui';
 import type { BoardEntry } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
-import { colors, radius, space, stroke, toneColors } from '@/theme/tokens';
+import { SchemeProvider } from '@/theme/scheme';
+import { colors, radius, shadow, space, toneColors } from '@/theme/tokens';
 
 /** 台座：No.1 最高（butter）、No.2（sky）、No.3（rose） */
 const STEP = [
@@ -46,17 +47,13 @@ export function Podium({ top, myId, scoreLabel }: PodiumProps) {
             <Text variant="caption" color="textMuted" numberOfLines={1} align="center">
               {scoreLabel(e.score)}
             </Text>
-            <View
-              style={[
-                styles.step,
-                {
-                  height: step.height,
-                  backgroundColor: step.tone.bg,
-                  borderColor: step.tone.line,
-                },
-              ]}
-            >
-              <Text variant="title2">{e.rank}</Text>
+            <View style={[styles.step, { height: step.height, backgroundColor: step.tone.bg }]}>
+              {/* 粉彩台座上一律墨色字（夜間也是） */}
+              <SchemeProvider scheme="day">
+                <Text variant="title1" num="black">
+                  {e.rank}
+                </Text>
+              </SchemeProvider>
             </View>
           </View>
         );
@@ -71,9 +68,9 @@ const styles = StyleSheet.create({
   step: {
     alignSelf: 'stretch',
     marginTop: space.xs,
-    borderTopLeftRadius: radius.md,
-    borderTopRightRadius: radius.md,
-    borderWidth: stroke,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    ...shadow.card,
     alignItems: 'center',
     justifyContent: 'center',
   },

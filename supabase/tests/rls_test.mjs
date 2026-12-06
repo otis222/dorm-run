@@ -182,14 +182,27 @@ r = await as(B, `update public.profiles set join_puff_board = true where id = '$
 r = await as(A, `select * from public.weekly_board('puff')`);
 check('puff board shows opt-in only', r.ok && r.rows.length === 1 && r.rows[0].display_name === 'Bob', JSON.stringify(r));
 
-// 11 game_state visibility
-r = await as(B, `select user_id from public.game_state`);
-check('B sees own + A game_state', r.ok && r.rows.length === 2, JSON.stringify(r));
+// 11 game_state visibility（0013：只有本人讀得到；好友只能透過 friends_puff() 看膨脹級數）
+await db.exec(`update public.game_state set debt_points = 7, puff_level = 2 where user_id = '${A}'`);
+r = await as(B, `select user_id, debt_points from public.game_state`);
+check('B sees only own game_state (no friend debt_points)', r.ok && r.rows.length === 1 && r.rows[0].user_id === B, JSON.stringify(r));
 r = await as(C, `select user_id from public.game_state`);
 check('C sees only own game_state', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(B, `select * from public.friends_puff()`);
+check('friends_puff: B sees A puff level only', r.ok && r.rows.length === 1 && r.rows[0].user_id === A && r.rows[0].puff_level === 2 && Object.keys(r.rows[0]).sort().join() === 'puff_level,user_id', JSON.stringify(r));
+r = await as(C, `select * from public.friends_puff()`);
+check('friends_puff: non-friend C sees nobody', r.ok && r.rows.length === 0, JSON.stringify(r));
+await db.exec(`update public.profiles set share_puff = false where id = '${B}'`);
+r = await as(A, `select * from public.friends_puff()`);
+check('friends_puff: B share_puff off -> A sees nobody', r.ok && r.rows.length === 0, JSON.stringify(r));
+await db.exec(`update public.profiles set share_puff = true where id = '${B}'`);
 r = await as(A, `update public.profiles set share_puff = false where id = '${A}'`);
+r = await as(B, `select * from public.friends_puff()`);
+check('friends_puff: empty after A turns share_puff off', r.ok && r.rows.length === 0, JSON.stringify(r));
 r = await as(B, `select user_id from public.game_state`);
 check('B cannot see A after share_puff off', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await (async () => { await db.exec('begin'); try { await db.exec(`set local role anon`); await db.query(`select * from public.friends_puff()`); return { ok: true }; } catch (e) { return { ok: false, err: e.message }; } finally { await db.exec('rollback'); } })();
+check('friends_puff: anon cannot call', !r.ok, JSON.stringify(r));
 r = await as(A, `update public.game_state set debt_points = 0`);
 check('client cannot write game_state', !r.ok, JSON.stringify(r));
 
@@ -380,6 +393,91 @@ r = await as(B, `update public.events set status = 'cancelled' where id = '${pho
 check('event: host can cancel', r.ok, r.err);
 r = await as(C, `update public.events set status = 'open' where id = '${photoEv}' returning id`);
 check('event: non-host cannot change the event', r.ok && r.rows.length === 0, JSON.stringify(r));
+
+// 15f 圍觀＋加油（0011）：B、C 是好友；A 和 B 互相封鎖（15 blocks）。只露種類與百分比、上限 3 次
+await db.exec(`update public.profiles set share_puff = true where id in ('${B}','${C}')`);
+const cheerTask = '66666666-6666-6666-6666-666666666666';
+const swapTask = '77777777-7777-7777-7777-777777777777';
+const cTask = '88888888-8888-8888-8888-888888888888';
+await db.exec(`insert into public.tasks (id, user_id, kind, title, target, progress, repay_points, status, accepted_at, deadline_at) values
+  ('${cheerTask}','${B}','steps','走路','{"steps":4000}','{"steps":1000}', 4, 'accepted', now(), now() + interval '6 hours'),
+  ('${swapTask}','${B}','meal_swap','加青菜','{"swaps":2}','{}', 2, 'accepted', now() - interval '1 minute', now() + interval '6 hours'),
+  ('${cTask}','${C}','stairs','爬樓梯','{"floors":5}','{"floors":5}', 2, 'accepted', now(), now() + interval '6 hours')`);
+r = await as(C, `select * from public.watching_friends()`);
+check('cheer: friend sees active move task with percent only (10% steps)', r.ok && r.rows.length === 1 && r.rows[0].task_id === cheerTask && r.rows[0].percent === 20 && r.rows[0].kind === 'steps' && !('target' in r.rows[0]) && !('repay_points' in r.rows[0]), JSON.stringify(r));
+check('cheer: meal_swap is not listed', r.ok && r.rows.every((x) => x.task_id !== swapTask), JSON.stringify(r));
+r = await as(B, `select * from public.watching_friends()`);
+check('cheer: C stairs task listed for B (100% capped)', r.ok && r.rows.length === 1 && r.rows[0].percent === 100, JSON.stringify(r));
+r = await db.query(`select private.task_percent('steps', '{"steps":4000}', '{"steps":3999}') a, private.task_percent('steps', '{"steps":4000}', '{"steps":4000}') b, private.task_percent('home_workout', '{"sets":3}', '{"sets":2}') c, private.task_percent('steps', '{"steps":0}', '{"steps":10}') d`);
+check('cheer: percent floors to 10% steps, 100 only when done', JSON.stringify(r.rows[0]) === JSON.stringify({ a: 90, b: 100, c: 60, d: 0 }), JSON.stringify(r.rows));
+r = await as(A, `select * from public.watching_friends()`);
+check('cheer: blocked non-friend sees nobody', r.ok && r.rows.length === 0, JSON.stringify(r));
+await db.exec(`update public.profiles set share_puff = false where id = '${B}'`);
+r = await as(C, `select * from public.watching_friends()`);
+check('cheer: share_puff off hides the task', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(C, `select * from public.watch_task('${cheerTask}')`);
+check('cheer: share_puff off blocks watch_task', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
+await db.exec(`update public.profiles set share_puff = true where id = '${B}'`);
+r = await as(C, `select * from public.watch_task('${cheerTask}')`);
+check('cheer: friend opens watch page (watchers 1)', r.ok && r.rows[0]?.watchers === 1 && r.rows[0]?.my_cheers === 0, JSON.stringify(r));
+r = await as(A, `select * from public.watch_task('${cheerTask}')`);
+check('cheer: blocked user cannot watch', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
+r = await as(C, `select id from public.tasks where id = '${cheerTask}'`);
+check('cheer: watching does not open the tasks table', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select * from public.watch_task('${cTask}')`);
+check('cheer: unblocked stranger cannot watch', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
+r = await as(A, `select public.send_cheer('${cTask}', 'fire')`);
+check('cheer: unblocked stranger cannot cheer', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
+r = await as(C, `select * from public.watch_task('${swapTask}')`);
+check('cheer: friend cannot open a meal_swap task', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
+r = await as(C, `select private.can_watch_task('${cheerTask}', '${C}')`);
+check('cheer: can_watch_task is not callable by clients', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+const before = (await db.query(`select p.exp, p.level, g.debt_points, g.puff_level, k.status, k.progress::text pr from public.profiles p join public.game_state g on g.user_id = p.id join public.tasks k on k.user_id = p.id where p.id = '${B}' and k.id = '${cheerTask}'`)).rows[0];
+const sent = [];
+for (const k of ['fire', 'clap', 'muscle']) {
+  r = await as(C, `select public.send_cheer('${cheerTask}', '${k}') as left`);
+  sent.push(r.ok ? r.rows[0].left : r.err);
+}
+check('cheer: three cheers leave 2, 1, 0', JSON.stringify(sent) === '[2,1,0]', JSON.stringify(sent));
+r = await as(C, `select public.send_cheer('${cheerTask}', 'fire')`);
+check('cheer: fourth cheer hits the limit', !r.ok && /cheer_limit/.test(r.err), JSON.stringify(r));
+r = await as(C, `select public.send_cheer('${cTask}', 'fire')`);
+check('cheer: cannot cheer own task', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
+r = await as(A, `select public.send_cheer('${cheerTask}', 'fire')`);
+check('cheer: blocked user cannot cheer', !r.ok && /not_watchable/.test(r.err), JSON.stringify(r));
+r = await as(C, `insert into public.task_cheers (task_id, from_user, to_user, kind) values ('${cheerTask}','${C}','${B}','fire')`);
+check('cheer: client cannot insert cheers directly', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+r = await as(C, `insert into public.task_watchers (task_id, watcher, owner) values ('${cTask}','${B}','${C}')`);
+check('cheer: client cannot insert watchers directly', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+r = await as(B, `select kind from public.task_cheers where task_id = '${cheerTask}'`);
+check('cheer: owner reads received cheers', r.ok && r.rows.length === 3, JSON.stringify(r));
+r = await as(A, `select id from public.task_cheers`);
+check('cheer: outsider reads no cheers', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select kind, display_name, cheer from public.task_audience('${cheerTask}')`);
+check('cheer: owner audience = 1 watcher + 3 cheers', r.ok && r.rows.filter((x) => x.kind === 'watch').length === 1 && r.rows.filter((x) => x.kind === 'cheer').length === 3 && r.rows.every((x) => x.display_name === 'Carol'), JSON.stringify(r));
+r = await as(C, `select * from public.task_audience('${cheerTask}')`);
+check('cheer: non-owner gets empty audience', r.ok && r.rows.length === 0, JSON.stringify(r));
+const after = (await db.query(`select p.exp, p.level, g.debt_points, g.puff_level, k.status, k.progress::text pr from public.profiles p join public.game_state g on g.user_id = p.id join public.tasks k on k.user_id = p.id where p.id = '${B}' and k.id = '${cheerTask}'`)).rows[0];
+check('cheer: cheers do not change EXP, level, debt, puff or the task', before !== undefined && JSON.stringify(before) === JSON.stringify(after) && (await db.query(`select count(*)::int n from public.exp_ledger where ref_id = '${cheerTask}'`)).rows[0].n === 0, JSON.stringify({ before, after }));
+await db.exec(`update public.profiles set share_puff = false where id = '${B}'`);
+r = await as(B, `select * from public.task_audience('${cheerTask}')`);
+check('cheer: owner with share_puff off gets empty audience', r.ok && r.rows.length === 0, JSON.stringify(r));
+await db.exec(`update public.profiles set share_puff = true where id = '${B}'`);
+await db.exec(`update public.tasks set deadline_at = now() - interval '1 minute' where id = '${cheerTask}'`);
+r = await as(C, `select * from public.watching_friends()`);
+check('cheer: expired task disappears', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select * from public.task_audience('${cheerTask}')`);
+check('cheer: expired task has no audience', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select * from public.watch_task('${cTask}')`);
+check('cheer: B watches C stairs task', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(C, `select kind from public.task_audience('${cTask}')`);
+check('cheer: C sees B watching', r.ok && r.rows.length === 1 && r.rows[0].kind === 'watch', JSON.stringify(r));
+await db.exec(`delete from public.friendships where (user_id='${B}' and friend_id='${C}') or (user_id='${C}' and friend_id='${B}')`);
+r = await as(C, `select * from public.task_audience('${cTask}')`);
+check('cheer: after unfriending the watcher is no longer listed', r.ok && r.rows.length === 0, JSON.stringify(r));
+await db.exec(`update public.task_watchers set last_seen = now() - interval '2 days' where task_id = '${cTask}'`);
+r = await db.query(`select private.cleanup_task_watchers() as n`);
+check('cheer: cleanup removes watcher rows older than 1 day', r.rows[0].n === 1 && (await db.query(`select count(*)::int n from public.task_watchers where task_id = '${cTask}'`)).rows[0].n === 0, JSON.stringify(r.rows));
 
 // 16 anon has nothing
 await db.exec('begin');

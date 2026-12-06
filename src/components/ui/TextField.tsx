@@ -7,7 +7,8 @@ import {
   type TextInputProps,
 } from 'react-native';
 
-import { colors, maxFontScale, minTouch, radius, space, stroke, typography } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { maxFontScale, minTouch, radius, space, typography } from '@/theme/tokens';
 
 import { Icon } from './Icon';
 import { Text } from './Text';
@@ -23,6 +24,7 @@ type TextFieldProps = Omit<TextInputProps, 'style' | 'ref'> & {
 
 export function TextField({ label, hint, error, ref, onFocus, onBlur, ...rest }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
+  const palette = usePalette();
   return (
     <View style={styles.wrap}>
       <Text variant="subhead" tight>
@@ -32,7 +34,7 @@ export function TextField({ label, hint, error, ref, onFocus, onBlur, ...rest }:
         ref={ref}
         accessibilityLabel={label}
         accessibilityHint={error ?? hint}
-        placeholderTextColor={colors.textMuted}
+        placeholderTextColor={palette.textMuted}
         maxFontSizeMultiplier={maxFontScale}
         onFocus={(e) => {
           setFocused(true);
@@ -42,12 +44,21 @@ export function TextField({ label, hint, error, ref, onFocus, onBlur, ...rest }:
           setFocused(false);
           onBlur?.(e);
         }}
-        style={[styles.input, focused && styles.inputFocused, error ? styles.inputError : null]}
+        style={[
+          styles.input,
+          {
+            backgroundColor: palette.glassStrong,
+            borderColor: palette.glassEdge,
+            color: palette.text,
+          },
+          focused && [styles.inputFocused, { borderColor: palette.ink }],
+          error ? { borderColor: palette.warmLip, backgroundColor: palette.butterSoft } : null,
+        ]}
         {...rest}
       />
       {error ? (
         <View style={styles.msgRow} accessibilityLiveRegion="polite">
-          <Icon name="alert-circle-outline" size={16} color={colors.primaryText} />
+          <Icon name="alert-circle-outline" size={16} color={palette.primaryText} />
           <Text variant="footnote" style={styles.msgText}>
             {error}
           </Text>
@@ -69,13 +80,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
     borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: stroke,
-    borderColor: colors.border,
-    color: colors.text,
+    borderWidth: 1,
   },
-  inputFocused: { borderColor: colors.ink },
-  inputError: { borderColor: colors.warm, backgroundColor: colors.butterSoft },
+  inputFocused: { borderWidth: 1.5 },
   msgRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   msgText: { flex: 1 },
 });

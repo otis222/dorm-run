@@ -4,6 +4,7 @@ import { age, bmi, effectiveGoalMode, taipeiYear } from '@/domain/rules';
 import type { GameState, Profile, Session } from '@/domain/types';
 
 import type { Repos } from '../types';
+import { createDemoCheers } from './cheers';
 import { createDemoGame } from './game';
 import { createDemoMeals } from './meals';
 import {
@@ -176,6 +177,7 @@ export function createDemoRepos(): Repos {
     meals: createDemoMeals(),
     social: createDemoSocial(),
     presence: createDemoPresence(),
+    cheers: createDemoCheers(),
     events: createDemoEvents(),
 
     dev: {

@@ -45,4 +45,8 @@ export const qk = {
   events: ['events'] as const,
   event: (id: string) => ['events', 'detail', id] as const,
   friendPresence: ['presence', 'friends'] as const,
+  // F3：圍觀＋加油
+  watching: ['cheers', 'watching'] as const,
+  watch: (taskId: string) => ['cheers', 'watch', taskId] as const,
+  audience: (taskId: string) => ['cheers', 'audience', taskId] as const,
 };
