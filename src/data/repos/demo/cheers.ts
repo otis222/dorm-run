@@ -3,7 +3,7 @@
  * 我接了會動的任務之後示範好友會來看、送加油（DEMO_AUDIENCE）。規則跟 0011 一樣：
  * 好友、沒封鎖、對方開「讓好友看見膨脹狀態」、每位好友對同一個任務最多 3 次。
  */
-import { CHEER_LIMIT, WATCHABLE_KINDS, cheersLeft } from '@/domain/social';
+import { CHEER_LIMIT, WATCHABLE_KINDS, cheersLeft, stepPercent } from '@/domain/social';
 import type { AudienceEntry, WatchDetail, WatchTarget } from '@/domain/types';
 
 import { CheerError } from '../errors';
@@ -30,7 +30,7 @@ function visibleTargets(s: DemoState, now: number): (WatchTarget & { watchers: n
     if (!p || !p.sharePuff || !friends.has(p.id) || blocked.has(p.id)) return [];
     const taskId = watchId(p.handle);
     const minutes = (now - ANCHOR) / 60_000;
-    const percent = Math.min(seed.cap, Math.floor(seed.startPercent + minutes * seed.perMinute));
+    const percent = stepPercent(Math.min(seed.cap, seed.startPercent + minutes * seed.perMinute));
     return [
       {
         taskId,

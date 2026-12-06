@@ -182,14 +182,27 @@ r = await as(B, `update public.profiles set join_puff_board = true where id = '$
 r = await as(A, `select * from public.weekly_board('puff')`);
 check('puff board shows opt-in only', r.ok && r.rows.length === 1 && r.rows[0].display_name === 'Bob', JSON.stringify(r));
 
-// 11 game_state visibility
-r = await as(B, `select user_id from public.game_state`);
-check('B sees own + A game_state', r.ok && r.rows.length === 2, JSON.stringify(r));
+// 11 game_state visibility（0013：只有本人讀得到；好友只能透過 friends_puff() 看膨脹級數）
+await db.exec(`update public.game_state set debt_points = 7, puff_level = 2 where user_id = '${A}'`);
+r = await as(B, `select user_id, debt_points from public.game_state`);
+check('B sees only own game_state (no friend debt_points)', r.ok && r.rows.length === 1 && r.rows[0].user_id === B, JSON.stringify(r));
 r = await as(C, `select user_id from public.game_state`);
 check('C sees only own game_state', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(B, `select * from public.friends_puff()`);
+check('friends_puff: B sees A puff level only', r.ok && r.rows.length === 1 && r.rows[0].user_id === A && r.rows[0].puff_level === 2 && Object.keys(r.rows[0]).sort().join() === 'puff_level,user_id', JSON.stringify(r));
+r = await as(C, `select * from public.friends_puff()`);
+check('friends_puff: non-friend C sees nobody', r.ok && r.rows.length === 0, JSON.stringify(r));
+await db.exec(`update public.profiles set share_puff = false where id = '${B}'`);
+r = await as(A, `select * from public.friends_puff()`);
+check('friends_puff: B share_puff off -> A sees nobody', r.ok && r.rows.length === 0, JSON.stringify(r));
+await db.exec(`update public.profiles set share_puff = true where id = '${B}'`);
 r = await as(A, `update public.profiles set share_puff = false where id = '${A}'`);
+r = await as(B, `select * from public.friends_puff()`);
+check('friends_puff: empty after A turns share_puff off', r.ok && r.rows.length === 0, JSON.stringify(r));
 r = await as(B, `select user_id from public.game_state`);
 check('B cannot see A after share_puff off', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await (async () => { await db.exec('begin'); try { await db.exec(`set local role anon`); await db.query(`select * from public.friends_puff()`); return { ok: true }; } catch (e) { return { ok: false, err: e.message }; } finally { await db.exec('rollback'); } })();
+check('friends_puff: anon cannot call', !r.ok, JSON.stringify(r));
 r = await as(A, `update public.game_state set debt_points = 0`);
 check('client cannot write game_state', !r.ok, JSON.stringify(r));
 
@@ -391,10 +404,12 @@ await db.exec(`insert into public.tasks (id, user_id, kind, title, target, progr
   ('${swapTask}','${B}','meal_swap','加青菜','{"swaps":2}','{}', 2, 'accepted', now() - interval '1 minute', now() + interval '6 hours'),
   ('${cTask}','${C}','stairs','爬樓梯','{"floors":5}','{"floors":5}', 2, 'accepted', now(), now() + interval '6 hours')`);
 r = await as(C, `select * from public.watching_friends()`);
-check('cheer: friend sees active move task with percent only', r.ok && r.rows.length === 1 && r.rows[0].task_id === cheerTask && r.rows[0].percent === 25 && r.rows[0].kind === 'steps' && !('target' in r.rows[0]) && !('repay_points' in r.rows[0]), JSON.stringify(r));
+check('cheer: friend sees active move task with percent only (10% steps)', r.ok && r.rows.length === 1 && r.rows[0].task_id === cheerTask && r.rows[0].percent === 20 && r.rows[0].kind === 'steps' && !('target' in r.rows[0]) && !('repay_points' in r.rows[0]), JSON.stringify(r));
 check('cheer: meal_swap is not listed', r.ok && r.rows.every((x) => x.task_id !== swapTask), JSON.stringify(r));
 r = await as(B, `select * from public.watching_friends()`);
 check('cheer: C stairs task listed for B (100% capped)', r.ok && r.rows.length === 1 && r.rows[0].percent === 100, JSON.stringify(r));
+r = await db.query(`select private.task_percent('steps', '{"steps":4000}', '{"steps":3999}') a, private.task_percent('steps', '{"steps":4000}', '{"steps":4000}') b, private.task_percent('home_workout', '{"sets":3}', '{"sets":2}') c, private.task_percent('steps', '{"steps":0}', '{"steps":10}') d`);
+check('cheer: percent floors to 10% steps, 100 only when done', JSON.stringify(r.rows[0]) === JSON.stringify({ a: 90, b: 100, c: 60, d: 0 }), JSON.stringify(r.rows));
 r = await as(A, `select * from public.watching_friends()`);
 check('cheer: blocked non-friend sees nobody', r.ok && r.rows.length === 0, JSON.stringify(r));
 await db.exec(`update public.profiles set share_puff = false where id = '${B}'`);

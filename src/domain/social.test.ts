@@ -6,6 +6,7 @@ import {
   puffFromScore,
   rankEntries,
   summarizeAudience,
+  stepPercent,
   taskPercent,
 } from './social';
 import { DEFAULT_AVATAR, type Post } from './types';
@@ -91,12 +92,23 @@ describe('rankEntries', () => {
 });
 
 describe('F3 cheers', () => {
-  it('taskPercent floors, caps at 100 and survives a zero goal', () => {
-    expect(taskPercent('steps', { steps: 2480 }, { steps: 4000 })).toBe(62);
+  it('taskPercent floors to 10% steps, caps at 100 and survives a zero goal', () => {
+    expect(taskPercent('steps', { steps: 2480 }, { steps: 4000 })).toBe(60);
+    expect(taskPercent('steps', { steps: 3999 }, { steps: 4000 })).toBe(90);
     expect(taskPercent('home_workout', { sets: 1 }, { sets: 2 })).toBe(50);
+    expect(taskPercent('home_workout', { sets: 2 }, { sets: 3 })).toBe(60);
     expect(taskPercent('stairs', { floors: 9 }, { floors: 5 })).toBe(100);
     expect(taskPercent('steps', {}, { steps: 4000 })).toBe(0);
     expect(taskPercent('steps', { steps: 10 }, { steps: 0 })).toBe(0);
+  });
+
+  it('stepPercent only ever shows multiples of 10 within 0–100', () => {
+    expect(stepPercent(-5)).toBe(0);
+    expect(stepPercent(9.9)).toBe(0);
+    expect(stepPercent(38)).toBe(30);
+    expect(stepPercent(99.9)).toBe(90);
+    expect(stepPercent(100)).toBe(100);
+    expect(stepPercent(140)).toBe(100);
   });
 
   it('cheersLeft never goes below zero', () => {

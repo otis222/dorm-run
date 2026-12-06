@@ -68,11 +68,18 @@ export const WATCHABLE_KINDS: readonly TaskKind[] = ['steps', 'home_workout', 's
 
 export const cheersLeft = (used: number): number => Math.max(0, CHEER_LIMIT - used);
 
-/** 完成百分比 0–100（整數、無條件捨去、最多 100）；0011 private.task_percent 同一套 */
+/** 好友看到的百分比一階幾 %（太細會讓人從步數變化反推目標＝債點） */
+export const WATCH_PERCENT_STEP = 10;
+
+/** 0–100 的百分比捨去成 10% 一階（100 只在真的做完時出現） */
+export const stepPercent = (percent: number): number =>
+  Math.floor(Math.max(0, Math.min(100, percent)) / WATCH_PERCENT_STEP) * WATCH_PERCENT_STEP;
+
+/** 好友看到的完成百分比 0–100（10% 一階、無條件捨去）；0013 private.task_percent 同一套 */
 export function taskPercent(kind: TaskKind, progress: TaskProgress, target: TaskTarget): number {
   const goal = targetAmount(target);
   if (goal <= 0) return 0;
-  return Math.max(0, Math.min(100, Math.floor((100 * progressAmount(kind, progress)) / goal)));
+  return stepPercent((100 * progressAmount(kind, progress)) / goal);
 }
 
 /**

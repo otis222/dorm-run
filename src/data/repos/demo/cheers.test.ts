@@ -27,6 +27,7 @@ describe('demo cheers (F3 圍觀＋加油)', () => {
       );
       expect(w.percent).toBeGreaterThanOrEqual(0);
       expect(w.percent).toBeLessThanOrEqual(100);
+      expect(w.percent % 10).toBe(0);
     }
   });
 
