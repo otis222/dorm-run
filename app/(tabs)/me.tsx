@@ -357,6 +357,8 @@ function SettingSwitch({
         disabled={disabled}
         onValueChange={onChange}
         accessibilityLabel={label}
+        // 說明是另一個元素，螢幕閱讀器停在開關上時也要念到（例：分享範圍）
+        accessibilityHint={desc}
         trackColor={{ false: colors.track, true: colors.mint }}
         thumbColor={colors.surface}
         ios_backgroundColor={colors.track}
@@ -391,8 +393,20 @@ function DevCard() {
   const game = useGameState();
   const addDebt = useDevAddDebt();
   const simulateInvite = useDevSimulateInvite();
-  const { timeScale, realPedometer, mealSample, setTimeScale, setRealPedometer, setMealSample } =
-    useDevSettings();
+  const {
+    timeScale,
+    realPedometer,
+    mealSample,
+    themeOverride,
+    setTimeScale,
+    setRealPedometer,
+    setMealSample,
+    setThemeOverride,
+  } = useDevSettings();
+  const nextTheme = () =>
+    setThemeOverride(
+      themeOverride === 'auto' ? 'night' : themeOverride === 'night' ? 'day' : 'auto',
+    );
   // 拍照時假 AI 回傳哪一種：點一下換下一個
   const nextSample = () => {
     const i = DEMO_SAMPLE_IDS.findIndex((id) => id === mealSample);
@@ -452,6 +466,13 @@ function DevCard() {
           icon="food-outline"
           tone="butter"
           onPress={nextSample}
+        />
+        <Chip
+          label={t.me.devTheme(themeOverride)}
+          icon="weather-night"
+          tone="lilac"
+          selected={themeOverride !== 'auto'}
+          onPress={nextTheme}
         />
       </View>
     </Card>

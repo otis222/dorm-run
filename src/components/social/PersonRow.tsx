@@ -5,6 +5,7 @@ import { AvatarHead } from '@/components/avatar';
 import { Icon, Text } from '@/components/ui';
 import type { PublicProfile } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
+import { usePalette } from '@/theme/scheme';
 import { colors, space } from '@/theme/tokens';
 
 type PersonRowProps = {
@@ -19,6 +20,7 @@ type PersonRowProps = {
 
 /** 一個人的列：圓形頭像（一律一般體型）＋暱稱、@ID、等級＋右側動作 */
 export function PersonRow({ person, close = false, detail, children }: PersonRowProps) {
+  const palette = usePalette();
   return (
     <View style={styles.row}>
       <View
@@ -29,8 +31,8 @@ export function PersonRow({ person, close = false, detail, children }: PersonRow
         {person.avatar ? (
           <AvatarHead config={person.avatar} size={48} />
         ) : (
-          <View style={styles.noAvatar}>
-            <Icon name="account" size={26} color={colors.textMuted} />
+          <View style={[styles.noAvatar, { backgroundColor: palette.surfaceAlt }]}>
+            <Icon name="account" size={26} color={palette.textMuted} />
           </View>
         )}
         <View style={styles.flex}>
@@ -63,6 +65,5 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surfaceAlt,
   },
 });

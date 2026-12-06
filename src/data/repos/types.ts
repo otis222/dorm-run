@@ -6,6 +6,10 @@
  * M3：meals；M4：social；M5：presence（雷達）、events（動友）。
  */
 import type {
+  AudienceEntry,
+  CheerKind,
+  WatchDetail,
+  WatchTarget,
   ActivityDay,
   BoardEntry,
   BoardKind,
@@ -255,6 +259,20 @@ export interface PresenceRepo {
   listFriends(): Promise<FriendPresence[]>;
 }
 
+/** F3 圍觀＋加油（0011_cheers.sql） */
+export interface CheersRepo {
+  /** 動態牆圍觀列：好友正在做的還債任務（每人一個） */
+  watching(): Promise<WatchTarget[]>;
+  /** 打開圍觀頁（順便記「我正在看」）。看不到 → CheerError('not_watchable') */
+  watch(taskId: string): Promise<WatchDetail>;
+  /** 送加油，回傳還剩幾次。超過 → CheerError('cheer_limit') */
+  send(taskId: string, kind: CheerKind): Promise<number>;
+  /** 我的任務：10 分鐘內在看的人與收到的加油（舊到新）；不是我的任務 → 空陣列 */
+  audience(taskId: string): Promise<AudienceEntry[]>;
+  /** 有人送加油給我（Realtime）→ onCheer；回傳取消訂閱 */
+  subscribe(onCheer: () => void): () => void;
+}
+
 export interface DevRepo {
   reset(): Promise<void>;
   /** 「製造 4 點債」：跑驗收流程用（Demo 沒有拍照 AI 前的替代） */
@@ -275,6 +293,7 @@ export interface Repos {
   meals: MealRepo;
   social: SocialRepo;
   presence: PresenceRepo;
+  cheers: CheersRepo;
   events: EventsRepo;
   dev?: DevRepo;
 }

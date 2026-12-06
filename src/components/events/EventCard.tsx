@@ -1,12 +1,13 @@
 import { StyleSheet, View } from 'react-native';
 
 import { AvatarHead } from '@/components/avatar';
-import { Card, Icon, type IconName, Pill, Text } from '@/components/ui';
+import { Card, Icon, IconTile, type IconName, Pill, Text } from '@/components/ui';
 import { eventPhase, isFull } from '@/domain/events';
 import type { EventSport, GroupEvent } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
 import { taipeiParts } from '@/lib/time';
-import { colors, radius, space, stroke } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { space } from '@/theme/tokens';
 
 export const SPORT_ICON: Record<EventSport, IconName> = {
   badminton: 'badminton',
@@ -42,15 +43,14 @@ export function EventCard({
   const full = isFull(event);
   const count = full ? t.events.full : t.events.count(event.memberCount, event.capacity);
   const when = eventWhen(event.startsAt);
+  const palette = usePalette();
   return (
     <Card
       onPress={onPress}
       accessibilityLabel={t.events.a11yCard(eventTitle(event), when, event.placeName, count)}
     >
       <View style={styles.row}>
-        <View style={styles.icon}>
-          <Icon name={SPORT_ICON[event.sport]} size={24} />
-        </View>
+        <IconTile name={SPORT_ICON[event.sport]} tone="sky" size={44} />
         <View style={styles.flex}>
           <Text variant="headline" numberOfLines={1}>
             {eventTitle(event)}
@@ -62,7 +62,7 @@ export function EventCard({
         <Pill label={count} tone={full ? 'warm' : 'sky'} size="sm" />
       </View>
       <View style={styles.row}>
-        <Icon name="map-marker-outline" size={18} color={colors.textMuted} />
+        <Icon name="map-marker-outline" size={18} color={palette.textMuted} />
         <Text variant="subhead" style={styles.flex} numberOfLines={1}>
           {event.placeName}
         </Text>
@@ -82,14 +82,4 @@ export function EventCard({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  icon: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: stroke,
-    borderColor: colors.skyLip,
-    backgroundColor: colors.skySoft,
-  },
 });

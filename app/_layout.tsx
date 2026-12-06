@@ -1,4 +1,6 @@
 import { Huninn_400Regular } from '@expo-google-fonts/huninn/400Regular';
+import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
+import { Nunito_900Black } from '@expo-google-fonts/nunito/900Black';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack, type Href } from 'expo-router';
@@ -27,8 +29,13 @@ function entryHref(route: EntryRoute, start: OnboardingStart): Href {
 }
 
 export default function RootLayout() {
-  // 粉圓字體約 4.5 MB；載入前保留啟動畫面，載入失敗就退回系統字體（不擋使用）
-  const [fontsLoaded, fontError] = useFonts({ [fonts.rounded]: Huninn_400Regular });
+  // 中文用系統字；粉圓（對話泡泡，約 4.5 MB）與 Nunito（數字）載入前保留啟動畫面，
+  // 載入失敗就退回系統字體（不擋使用）
+  const [fontsLoaded, fontError] = useFonts({
+    [fonts.rounded]: Huninn_400Regular,
+    [fonts.num]: Nunito_800ExtraBold,
+    [fonts.numBlack]: Nunito_900Black,
+  });
   const ready = fontsLoaded || fontError !== null;
 
   return (
@@ -65,6 +72,7 @@ function AuthGate() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="repay" options={{ presentation: 'modal' }} />
         <Stack.Screen name="task/[id]/index" />
+        <Stack.Screen name="watch/[taskId]" />
         <Stack.Screen name="task/[id]/proof" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="workout" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="meal/camera" options={{ presentation: 'fullScreenModal' }} />

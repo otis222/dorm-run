@@ -10,10 +10,13 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 
+import { Glass, useReduceTransparency } from '@/components/ui/Glass';
 import { Text } from '@/components/ui/Text';
 import { t } from '@/i18n/zh-TW';
-import { colors, radius, space, stroke } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { bubbleTail, radius, space } from '@/theme/tokens';
 
 import { spriteAssets } from './assetMap';
 
@@ -108,66 +111,51 @@ export function Sprite({
   );
 }
 
+/** 對話泡泡（v3）：玻璃底＋粉圓字；尾巴是貼在外面的三角形（不跟泡泡重疊，半透明才不會一塊深一塊淺） */
 function Bubble({ line, tail }: { line: string; tail: 'down' | 'left' | 'right' }) {
+  const palette = usePalette();
+  const solid = useReduceTransparency();
+  const fill = solid ? palette.surface : palette.glassStrong;
+  const long = bubbleTail * 1.6;
+  const vertical = tail === 'down';
   return (
-    <View style={styles.bubble} importantForAccessibility="no-hide-descendants">
-      <Text variant="callout">{line}</Text>
-      <View
+    <View style={styles.bubbleWrap} importantForAccessibility="no-hide-descendants">
+      <Glass strong rounded={radius.lg} style={styles.bubble}>
+        <Text variant="bubble">{line}</Text>
+      </Glass>
+      <Svg
+        width={vertical ? long : bubbleTail}
+        height={vertical ? bubbleTail : long}
         style={[
           styles.tail,
           tail === 'down' && styles.tailDown,
           tail === 'left' && styles.tailLeft,
           tail === 'right' && styles.tailRight,
         ]}
-      />
+      >
+        <Path
+          d={
+            tail === 'down'
+              ? `M0 0 L${long} 0 L${long / 2} ${bubbleTail} Z`
+              : tail === 'left'
+                ? `M${bubbleTail} 0 L0 ${long / 2} L${bubbleTail} ${long} Z`
+                : `M0 0 L${bubbleTail} ${long / 2} L0 ${long} Z`
+          }
+          fill={fill}
+        />
+      </Svg>
     </View>
   );
 }
-
-const TAIL = 14;
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', gap: space.md },
   row: { flexDirection: 'row' },
   rowReverse: { flexDirection: 'row-reverse' },
-  bubble: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: stroke,
-    borderColor: colors.ink,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    maxWidth: 260,
-    flexShrink: 1,
-  },
-  tail: {
-    position: 'absolute',
-    width: TAIL,
-    height: TAIL,
-    backgroundColor: colors.surface,
-    borderColor: colors.ink,
-    transform: [{ rotate: '45deg' }],
-  },
-  tailDown: {
-    bottom: -TAIL / 2 - 1,
-    alignSelf: 'center',
-    left: '50%',
-    marginLeft: -TAIL / 2,
-    borderRightWidth: stroke,
-    borderBottomWidth: stroke,
-  },
-  tailLeft: {
-    left: -TAIL / 2 - 1,
-    top: '50%',
-    marginTop: -TAIL / 2,
-    borderLeftWidth: stroke,
-    borderBottomWidth: stroke,
-  },
-  tailRight: {
-    right: -TAIL / 2 - 1,
-    top: '50%',
-    marginTop: -TAIL / 2,
-    borderRightWidth: stroke,
-    borderTopWidth: stroke,
-  },
+  bubbleWrap: { maxWidth: 260, flexShrink: 1 },
+  bubble: { paddingHorizontal: space.md + 2, paddingVertical: space.sm + 2 },
+  tail: { position: 'absolute' },
+  tailDown: { bottom: -bubbleTail + 1, left: '50%', marginLeft: (-bubbleTail * 1.6) / 2 },
+  tailLeft: { left: -bubbleTail + 1, top: '50%', marginTop: (-bubbleTail * 1.6) / 2 },
+  tailRight: { right: -bubbleTail + 1, top: '50%', marginTop: (-bubbleTail * 1.6) / 2 },
 });

@@ -9,7 +9,8 @@ import { usePostPhoto } from '@/features/social/hooks';
 import { ProofMedia } from '@/components/proof';
 import { t } from '@/i18n/zh-TW';
 import { timeAgo } from '@/lib/time';
-import { colors, radius, space } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { radius, space } from '@/theme/tokens';
 
 /** 徽章一律「圖示＋文字」（docs/04：狀態不能只靠顏色） */
 const BADGE: Record<PostBadge, { icon: IconName; tone: 'sky' | 'mint' | 'butter' }> = {
@@ -31,6 +32,7 @@ type PostCardProps = {
 export function PostCard({ post, mine, now, children }: PostCardProps) {
   const when = t.time.ago(timeAgo(post.createdAt, now));
   const badge = post.badge ? BADGE[post.badge] : null;
+  const palette = usePalette();
   return (
     <Card>
       <View
@@ -41,8 +43,8 @@ export function PostCard({ post, mine, now, children }: PostCardProps) {
         {post.author.avatar ? (
           <AvatarHead config={post.author.avatar} size={44} />
         ) : (
-          <View style={styles.noAvatar}>
-            <Icon name="account" size={24} color={colors.textMuted} />
+          <View style={[styles.noAvatar, { backgroundColor: palette.surfaceAlt }]}>
+            <Icon name="account" size={24} color={palette.textMuted} />
           </View>
         )}
         <View style={styles.flex}>
@@ -70,17 +72,18 @@ export function PostCard({ post, mine, now, children }: PostCardProps) {
 
 function PostPhoto({ post }: { post: Post }) {
   const photo = usePostPhoto(post);
+  const palette = usePalette();
   if (!photo.data) {
     return (
-      <View style={[styles.photo, styles.photoEmpty]}>
-        <Icon name="image-outline" size={32} color={colors.textMuted} />
+      <View style={[styles.photo, styles.photoEmpty, { backgroundColor: palette.surfaceAlt }]}>
+        <Icon name="image-outline" size={32} color={palette.textMuted} />
       </View>
     );
   }
   return (
     <Image
       source={photo.data}
-      style={styles.photo}
+      style={[styles.photo, { backgroundColor: palette.surfaceAlt }]}
       contentFit="cover"
       transition={150}
       accessibilityLabel={t.feed.photo(post.author.displayName)}
@@ -97,13 +100,11 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surfaceAlt,
   },
   photo: {
     width: '100%',
     aspectRatio: 4 / 3,
     borderRadius: radius.lg,
-    backgroundColor: colors.surfaceAlt,
   },
   photoEmpty: { alignItems: 'center', justifyContent: 'center' },
 });

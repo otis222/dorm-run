@@ -1,4 +1,14 @@
-import { applyReaction, canReact, puffFromScore, rankEntries } from './social';
+import {
+  CHEER_LIMIT,
+  applyReaction,
+  canReact,
+  cheersLeft,
+  puffFromScore,
+  rankEntries,
+  summarizeAudience,
+  stepPercent,
+  taskPercent,
+} from './social';
 import { DEFAULT_AVATAR, type Post } from './types';
 
 const post = (over: Partial<Post> = {}, roastLevel: 0 | 1 | 2 = 1): Post => ({
@@ -78,5 +88,47 @@ describe('rankEntries', () => {
   it('shows the puff board as a level only', () => {
     expect(puffFromScore(207)).toBe(2);
     expect(puffFromScore(3)).toBe(0);
+  });
+});
+
+describe('F3 cheers', () => {
+  it('taskPercent floors to 10% steps, caps at 100 and survives a zero goal', () => {
+    expect(taskPercent('steps', { steps: 2480 }, { steps: 4000 })).toBe(60);
+    expect(taskPercent('steps', { steps: 3999 }, { steps: 4000 })).toBe(90);
+    expect(taskPercent('home_workout', { sets: 1 }, { sets: 2 })).toBe(50);
+    expect(taskPercent('home_workout', { sets: 2 }, { sets: 3 })).toBe(60);
+    expect(taskPercent('stairs', { floors: 9 }, { floors: 5 })).toBe(100);
+    expect(taskPercent('steps', {}, { steps: 4000 })).toBe(0);
+    expect(taskPercent('steps', { steps: 10 }, { steps: 0 })).toBe(0);
+  });
+
+  it('stepPercent only ever shows multiples of 10 within 0–100', () => {
+    expect(stepPercent(-5)).toBe(0);
+    expect(stepPercent(9.9)).toBe(0);
+    expect(stepPercent(38)).toBe(30);
+    expect(stepPercent(99.9)).toBe(90);
+    expect(stepPercent(100)).toBe(100);
+    expect(stepPercent(140)).toBe(100);
+  });
+
+  it('cheersLeft never goes below zero', () => {
+    expect(CHEER_LIMIT).toBe(3);
+    expect(cheersLeft(0)).toBe(3);
+    expect(cheersLeft(3)).toBe(0);
+    expect(cheersLeft(5)).toBe(0);
+  });
+
+  it('summarizeAudience: only current watchers count as watching, cheers stay in order', () => {
+    const a = { id: 'a', displayName: 'A', avatar: DEFAULT_AVATAR };
+    const b = { id: 'b', displayName: 'B', avatar: DEFAULT_AVATAR };
+    const out = summarizeAudience([
+      { type: 'watch', person: a, cheer: null, at: '2026-12-05T10:00:00Z' },
+      { type: 'cheer', person: b, cheer: 'fire', at: '2026-12-05T10:01:00Z' },
+      { type: 'cheer', person: a, cheer: 'clap', at: '2026-12-05T10:02:00Z' },
+      { type: 'watch', person: a, cheer: null, at: '2026-12-05T10:03:00Z' },
+    ]);
+    // b 只送過加油、現在沒在看 → 不算在「N 位好友在圍觀」
+    expect(out.watchers.map((p) => p.id)).toEqual(['a']);
+    expect(out.cheers.map((c) => c.cheer)).toEqual(['fire', 'clap']);
   });
 });

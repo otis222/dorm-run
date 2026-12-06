@@ -7,7 +7,8 @@ import type { Post, PostComment } from '@/domain/types';
 import { useAddComment, useComments, useDeleteComment } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { timeAgo } from '@/lib/time';
-import { colors, space } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { space } from '@/theme/tokens';
 
 type CommentsSheetProps = {
   post: Post | null;
@@ -23,6 +24,7 @@ export function CommentsSheet({ post, myId, now, onClose }: CommentsSheetProps) 
   const remove = useDeleteComment();
   const [draft, setDraft] = useState('');
   const canSend = draft.trim().length > 0 && !add.isPending;
+  const palette = usePalette();
 
   function send() {
     if (!post || !canSend) return;
@@ -41,7 +43,7 @@ export function CommentsSheet({ post, myId, now, onClose }: CommentsSheetProps) 
     <Sheet visible={post !== null} title={t.comments.title} onClose={close}>
       <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
         {comments.isPending ? (
-          <ActivityIndicator color={colors.ink} />
+          <ActivityIndicator color={palette.text} />
         ) : (comments.data?.length ?? 0) === 0 ? (
           <Text color="textMuted">{t.comments.empty}</Text>
         ) : (

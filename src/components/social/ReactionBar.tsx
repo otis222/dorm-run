@@ -6,7 +6,8 @@ import { REACTION_KINDS, canReact } from '@/domain/social';
 import type { Post, ReactionKind } from '@/domain/types';
 import { useSetReaction } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
-import { colors, radius, space, stroke } from '@/theme/tokens';
+import { SchemeProvider, usePalette, useScheme } from '@/theme/scheme';
+import { colors, radius, space } from '@/theme/tokens';
 
 type ReactionBarProps = {
   post: Post;
@@ -17,9 +18,12 @@ type ReactionBarProps = {
 /**
  * 👍 讚、😂 笑、🔥 加油、👀 圍觀、🤨 質疑（發文者吐槽強度 0 或自己的貼文不顯示）＋ 💬 留言。
  * 再點一次收回；按下輕觸覺（docs/04：反應 light impact）。
+ * v3：沒按的是淡色膠囊、按了變奶油色（加 ✓ 以外的區別：底色＋粗數字；報讀有「已按」）。
  */
 export function ReactionBar({ post, myId, onComments }: ReactionBarProps) {
   const setReaction = useSetReaction();
+  const palette = usePalette();
+  const scheme = useScheme();
 
   function toggle(kind: ReactionKind) {
     const on = !post.myReactions.includes(kind);
@@ -42,18 +46,21 @@ export function ReactionBar({ post, myId, onComments }: ReactionBarProps) {
             accessibilityLabel={t.reactions.a11y(t.reactions.label[kind], n, mine)}
             style={({ pressed }) => [
               styles.chip,
-              mine && styles.chipMine,
+              { backgroundColor: mine ? colors.butter : palette.track },
               pressed && styles.pressed,
             ]}
           >
-            <Text variant="callout" tight>
-              {t.reactions.emoji[kind]}
-            </Text>
-            {n > 0 ? (
-              <Text variant="footnote" tight>
-                {n}
+            {/* 奶油色底上一律墨色字（夜間也是） */}
+            <SchemeProvider scheme={mine ? 'day' : scheme}>
+              <Text variant="callout" tight>
+                {t.reactions.emoji[kind]}
               </Text>
-            ) : null}
+              {n > 0 ? (
+                <Text variant="footnote" num tight>
+                  {n}
+                </Text>
+              ) : null}
+            </SchemeProvider>
           </Pressable>
         );
       })}
@@ -62,13 +69,18 @@ export function ReactionBar({ post, myId, onComments }: ReactionBarProps) {
         hitSlop={4}
         accessibilityRole="button"
         accessibilityLabel={t.reactions.comments(post.commentCount)}
-        style={({ pressed }) => [styles.chip, styles.comment, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.chip,
+          styles.comment,
+          { backgroundColor: palette.track },
+          pressed && styles.pressed,
+        ]}
       >
         <Text variant="callout" tight>
           💬
         </Text>
         {post.commentCount > 0 ? (
-          <Text variant="footnote" tight>
+          <Text variant="footnote" num tight>
             {post.commentCount}
           </Text>
         ) : null}
@@ -84,15 +96,11 @@ const styles = StyleSheet.create({
     minWidth: 44,
     paddingHorizontal: space.sm,
     borderRadius: radius.pill,
-    borderWidth: stroke,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
   },
-  chipMine: { backgroundColor: colors.butterSoft, borderColor: colors.butterLip },
   comment: { marginLeft: 'auto' },
   pressed: { transform: [{ scale: 0.95 }] },
 });

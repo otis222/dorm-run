@@ -4,7 +4,8 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n/zh-TW';
-import { colors, minTouch, radius, stroke } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { minTouch, radius } from '@/theme/tokens';
 
 import { IconButton } from './IconButton';
 
@@ -19,6 +20,7 @@ type StepHeaderProps = {
 
 /** 開場流程頂列：返回鈕＋進度點（目前這一步是長膠囊）＋右側選用按鈕（例：略過） */
 export function StepHeader({ step, total = 5, backHref, right }: StepHeaderProps) {
+  const palette = usePalette();
   return (
     <View style={styles.row}>
       <View style={styles.side}>
@@ -41,7 +43,12 @@ export function StepHeader({ step, total = 5, backHref, right }: StepHeaderProps
           return (
             <View
               key={n}
-              style={[styles.dot, n < step && styles.done, n === step && styles.current]}
+              style={[
+                styles.dot,
+                { backgroundColor: palette.glassStrong },
+                n < step && { backgroundColor: palette.textMuted },
+                n === step && [styles.current, { backgroundColor: palette.primary }],
+              ]}
             />
           );
         })}
@@ -60,10 +67,6 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: stroke,
-    borderColor: colors.border,
   },
-  done: { backgroundColor: colors.textMuted, borderColor: colors.textMuted },
-  current: { width: 28, backgroundColor: colors.primary, borderColor: colors.ink },
+  current: { width: 28 },
 });

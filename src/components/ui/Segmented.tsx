@@ -1,8 +1,10 @@
 import * as Haptics from 'expo-haptics';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
-import { colors, lip, minTouch, radius, space, stroke } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { minTouch, radius, shadow, space } from '@/theme/tokens';
 
+import { Glass } from './Glass';
 import { Text } from './Text';
 
 export type SegmentOption<T extends string> = { value: T; label: string };
@@ -14,15 +16,21 @@ type SegmentedProps<T extends string> = {
   accessibilityLabel?: string;
 };
 
-/** 分段控制（可見範圍、好友頁頂部、登入／註冊）：選中的那格是小立體按鈕 */
+/** 分段控制（可見範圍、好友頁頂部、登入／註冊）：玻璃底，選中的那格是實色膠囊＋粗一點的字 */
 export function Segmented<T extends string>({
   options,
   value,
   onChange,
   accessibilityLabel,
 }: SegmentedProps<T>) {
+  const palette = usePalette();
   return (
-    <View style={styles.wrap} accessibilityRole="tablist" accessibilityLabel={accessibilityLabel}>
+    <Glass
+      rounded={radius.pill}
+      style={styles.wrap}
+      accessibilityRole="tablist"
+      accessibilityLabel={accessibilityLabel}
+    >
       {options.map((opt) => {
         const selected = opt.value === value;
         return (
@@ -36,25 +44,30 @@ export function Segmented<T extends string>({
               void Haptics.selectionAsync();
               onChange(opt.value);
             }}
-            style={[styles.item, selected && styles.selected]}
+            style={[
+              styles.item,
+              selected && [styles.selected, { backgroundColor: palette.surface }],
+            ]}
           >
-            <Text variant="callout" tight align="center" color={selected ? 'text' : 'textMuted'}>
+            <Text
+              variant="callout"
+              tight
+              align="center"
+              color={selected ? 'text' : 'textMuted'}
+              style={selected ? styles.selectedText : null}
+            >
               {opt.label}
             </Text>
           </Pressable>
         );
       })}
-    </View>
+    </Glass>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: {
     flexDirection: 'row',
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.pill,
-    borderWidth: stroke,
-    borderColor: colors.line,
     padding: space.xs,
     gap: space.xs,
   },
@@ -65,12 +78,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: space.sm,
-    borderWidth: stroke,
-    borderColor: 'transparent',
   },
-  selected: {
-    backgroundColor: colors.surface,
-    borderColor: colors.ink,
-    borderBottomWidth: stroke + lip - 1,
-  },
+  selected: shadow.card,
+  selectedText: { fontWeight: '700' },
 });

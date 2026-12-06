@@ -9,7 +9,8 @@ import Animated, {
 
 import { clamp } from '@/domain/rules';
 import { t } from '@/i18n/zh-TW';
-import { colors, layout, motion, radius, space, stroke } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { colors, layout, motion, radius, space } from '@/theme/tokens';
 
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
@@ -34,11 +35,11 @@ function fillColor(tone: ProgressTone, value: number): string {
     case 'exp':
       return colors.butterLip;
     case 'health':
-      return colors.mint;
+      return colors.mintLip;
     case 'steps':
       return colors.skyLip;
     case 'intake':
-      return value > 1 ? colors.warm : colors.skyLip;
+      return value > 1 ? colors.warmLip : colors.skyLip;
   }
 }
 
@@ -50,6 +51,7 @@ export function ProgressBar({
   icon,
   thin = false,
 }: ProgressBarProps) {
+  const palette = usePalette();
   const ratio = clamp(value, 0, 1);
   const reduceMotion = useReducedMotion();
   const width = useSharedValue(reduceMotion ? ratio : 0);
@@ -73,7 +75,7 @@ export function ProgressBar({
       {label || valueText ? (
         <View style={styles.row}>
           <View style={styles.labelRow}>
-            {icon ? <Icon name={icon} size={15} color={colors.textMuted} /> : null}
+            {icon ? <Icon name={icon} size={15} color={palette.textMuted} /> : null}
             {label ? (
               <Text variant="footnote" color="textMuted" tight>
                 {label}
@@ -81,13 +83,15 @@ export function ProgressBar({
             ) : null}
           </View>
           {valueText ? (
-            <Text variant="footnote" color="textMuted" tight>
+            <Text variant="footnote" color="textMuted" tight num>
               {valueText}
             </Text>
           ) : null}
         </View>
       ) : null}
-      <View style={[styles.track, { height, borderRadius: height / 2 }]}>
+      <View
+        style={[styles.track, { height, borderRadius: height / 2, backgroundColor: palette.track }]}
+      >
         <Animated.View
           style={[
             styles.fill,
@@ -104,11 +108,6 @@ const styles = StyleSheet.create({
   wrap: { gap: space.xs },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  track: {
-    backgroundColor: colors.track,
-    overflow: 'hidden',
-    borderWidth: stroke / 2,
-    borderColor: colors.line,
-  },
+  track: { overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radius.pill },
 });

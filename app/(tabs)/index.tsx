@@ -20,7 +20,18 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, Sprite, type SpriteMood } from '@/components/avatar';
-import { Button, Card, Icon, IconButton, ProgressBar, Text, type IconName } from '@/components/ui';
+import { TASK_KIND_ICON } from '@/components/taskKind';
+import {
+  Backdrop,
+  Button,
+  Card,
+  Glass,
+  Icon,
+  IconButton,
+  IconTile,
+  ProgressBar,
+  Text,
+} from '@/components/ui';
 import {
   complexion as complexionOf,
   levelProgress,
@@ -35,18 +46,27 @@ import { useActiveTasks, useGameState, useMyProfile, useNow } from '@/features/g
 import { useInboxUnread } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { formatCountdown, formatNumber } from '@/lib/time';
-import { colors, layout, lip, radius, space, stroke } from '@/theme/tokens';
+import { SchemeProvider, useAutoScheme, usePalette } from '@/theme/scheme';
+import { colors, layout, minTouch, radius, space } from '@/theme/tokens';
 
 const LINE_MS = 6000;
-const KIND_ICON: Record<Task['kind'], IconName> = {
-  steps: 'walk',
-  home_workout: 'yoga',
-  stairs: 'stairs',
-  meal_swap: 'food-apple-outline',
-};
+const KIND_ICON = TASK_KIND_ICON;
 
-/** S07 主頁（稿⑤、11/25-3）：等級、健康值、角色舞台、債務膠囊、今天的卡片、拍照大按鈕 */
+/**
+ * S07 主頁（稿⑤、11/25-3；視覺 v3 樣張「主頁・白天／宵夜」）：
+ * 等級、健康值、角色舞台（玻璃台座）、債務膠囊、今天的卡片、拍照大按鈕。
+ * 第一個開自動日夜的頁面：台北 21:00–05:00 換宵夜夜色。
+ */
 export default function HomeScreen() {
+  return (
+    <SchemeProvider scheme={useAutoScheme()}>
+      <Home />
+    </SchemeProvider>
+  );
+}
+
+function Home() {
+  const palette = usePalette();
   const client = useQueryClient();
   const { width } = useWindowDimensions();
   const profile = useMyProfile();
@@ -83,10 +103,15 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
+      <Backdrop />
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            tintColor={palette.textMuted}
+          />
         }
       >
         <Hud
@@ -106,7 +131,7 @@ export default function HomeScreen() {
                 puff={puff}
                 complexion={look.complexion}
                 pimples={look.pimples}
-                width={Math.min(200, width * 0.46)}
+                width={Math.min(STAGE_AVATAR_MAX, width * 0.52)}
                 showPlatform
               />
             ) : null
@@ -144,12 +169,14 @@ export default function HomeScreen() {
           accessibilityRole="button"
           accessibilityLabel={t.home.albumA11y}
           onPress={() => router.push('/meal/camera?mode=album' as Href)}
-          style={styles.album}
+          style={({ pressed }) => pressed && styles.pressed}
         >
-          <Icon name="image-plus" size={26} />
-          <Text variant="caption" tight>
-            {t.home.album}
-          </Text>
+          <Glass floating interactive rounded={radius.lg} style={styles.album}>
+            <Icon name="image-plus" size={24} />
+            <Text variant="caption" tight>
+              {t.home.album}
+            </Text>
+          </Glass>
         </Pressable>
         <View style={styles.cameraWrap}>
           <Button
@@ -178,34 +205,43 @@ function Hud({
   health: number;
 }) {
   const unread = useInboxUnread();
+  const palette = usePalette();
   return (
     <View style={styles.hud}>
-      <View style={styles.levelBadge} accessible accessibilityLabel={t.home.levelLabel(level)}>
-        <Text variant="caption" tight>
-          Lv
+      <Glass rounded={radius.pill} style={styles.hudLevel}>
+        <View
+          style={[styles.levelBadge, { backgroundColor: palette.butter }]}
+          accessible
+          accessibilityLabel={t.home.levelLabel(level)}
+        >
+          <Text variant="caption" tight num style={styles.levelLv}>
+            Lv
+          </Text>
+          <Text variant="headline" tight num="black" style={styles.levelNum}>
+            {level}
+          </Text>
+        </View>
+        <View style={styles.flex}>
+          <ProgressBar
+            tone="exp"
+            label={t.home.exp}
+            value={needed > 0 ? into / needed : 0}
+            valueText={t.home.expValue(into, needed)}
+            thin
+          />
+        </View>
+      </Glass>
+      <Glass
+        rounded={radius.pill}
+        style={styles.hudHealth}
+        accessible
+        accessibilityLabel={`${t.home.health} ${health}`}
+      >
+        <Icon name="heart" size={18} color={palette.roseLip} />
+        <Text variant="headline" tight num>
+          {health}
         </Text>
-        <Text variant="title3" tight>
-          {level}
-        </Text>
-      </View>
-      <View style={styles.hudBars}>
-        <ProgressBar
-          tone="exp"
-          icon="star-four-points"
-          label={t.home.exp}
-          value={needed > 0 ? into / needed : 0}
-          valueText={t.home.expValue(into, needed)}
-          thin
-        />
-        <ProgressBar
-          tone="health"
-          icon="heart"
-          label={t.home.health}
-          value={health / 100}
-          valueText={`${health}`}
-          thin
-        />
-      </View>
+      </Glass>
       <IconButton
         icon="bell-outline"
         accessibilityLabel={t.home.inbox}
@@ -253,7 +289,6 @@ function Stage({
 
   return (
     <View style={[styles.stage, { width }]}>
-      <View style={styles.window} />
       <View style={styles.bubbleRow}>
         <Sprite
           size={72}
@@ -282,12 +317,13 @@ function DebtCapsule({
   now: number;
   onPress: () => void;
 }) {
+  const palette = usePalette();
   if (debt <= 0) {
     return (
-      <View style={[styles.capsule, styles.capsuleLight]}>
-        <Icon name="feather" size={20} />
+      <Glass rounded={radius.pill} style={[styles.capsule, styles.capsuleLight]}>
+        <Icon name="feather" size={20} color={palette.mintLip} />
         <Text variant="headline">{t.home.light}</Text>
-      </View>
+      </Glass>
     );
   }
   const left = task?.deadlineAt ? formatCountdown(Date.parse(task.deadlineAt) - now) : null;
@@ -296,29 +332,33 @@ function DebtCapsule({
       accessibilityRole="button"
       accessibilityLabel={t.home.debtA11y(debt)}
       onPress={onPress}
-      style={({ pressed }) => [styles.capsule, styles.capsuleDebt, pressed && styles.pressed]}
+      style={({ pressed }) => pressed && styles.pressed}
     >
-      <Icon name="timer-sand" size={22} />
-      <Text variant="headline" style={styles.flex}>
-        {left ? t.home.debtCapsule(debt, left) : t.home.debtChoose(debt)}
-      </Text>
-      <Icon name="chevron-right" size={24} />
+      <Glass rounded={radius.pill} strong style={styles.capsule}>
+        <View style={[styles.capsuleIcon, { backgroundColor: palette.warm }]}>
+          <Icon name="timer-sand" size={18} color={colors.ink} />
+        </View>
+        <Text variant="headline" num style={styles.flex}>
+          {left ? t.home.debtCapsule(debt, left) : t.home.debtChoose(debt)}
+        </Text>
+        <Icon name="chevron-right" size={24} color={palette.textMuted} />
+      </Glass>
     </Pressable>
   );
 }
 
+/** 卡片左上角的圓形色塊圖示（粉彩底＋墨色圖示，日夜都一樣） */
 function TaskCard({ task, now }: { task: Task; now: number }) {
   const left = task.deadlineAt ? formatCountdown(Date.parse(task.deadlineAt) - now) : '';
   const done = progressAmount(task.kind, task.progress);
   const goal = targetAmount(task.target);
   return (
     <Card
-      tone="sky"
       style={styles.card}
       onPress={() => router.push(`/task/${task.id}` as Href)}
       accessibilityLabel={task.title}
     >
-      <Icon name={KIND_ICON[task.kind]} size={26} />
+      <IconTile name={KIND_ICON[task.kind]} tone="sky" />
       <Text variant="headline" numberOfLines={1}>
         {task.title}
       </Text>
@@ -327,7 +367,7 @@ function TaskCard({ task, now }: { task: Task; now: number }) {
         value={taskProgressRatio(task.kind, task.progress, task.target)}
         thin
       />
-      <Text variant="caption">
+      <Text variant="caption" color="textMuted" num>
         {`${formatNumber(done)} / ${formatNumber(goal)}・${t.home.taskLeft(left)}`}
       </Text>
     </Card>
@@ -337,13 +377,13 @@ function TaskCard({ task, now }: { task: Task; now: number }) {
 function StepsCard({ steps, rangeQuery }: { steps: number; rangeQuery: boolean }) {
   const reached = steps >= 6000;
   return (
-    <Card tone={reached ? 'mint' : 'surface'} style={styles.card}>
-      <Icon name={reached ? 'shoe-print' : 'walk'} size={26} />
+    <Card style={styles.card}>
+      <IconTile name={reached ? 'shoe-print' : 'walk'} tone={reached ? 'mint' : 'sky'} />
       <Text variant="headline" numberOfLines={1}>
         {reached ? t.home.stepsDone : t.home.stepsTitle}
       </Text>
       <ProgressBar tone="steps" value={steps / 6000} thin />
-      <Text variant="caption" color="textMuted">
+      <Text variant="caption" color="textMuted" num={rangeQuery}>
         {rangeQuery ? t.home.stepsCard(formatNumber(steps), '6,000') : t.home.stepsAndroid}
       </Text>
     </Card>
@@ -353,12 +393,11 @@ function StepsCard({ steps, rangeQuery }: { steps: number; rangeQuery: boolean }
 function MoveCard() {
   return (
     <Card
-      tone="alt"
       style={styles.card}
       onPress={() => router.push('/workout' as Href)}
       accessibilityLabel={t.home.moveTitle}
     >
-      <Icon name="yoga" size={26} />
+      <IconTile name="yoga" tone="lilac" />
       <Text variant="headline">{t.home.moveTitle}</Text>
       <Text variant="caption" color="textMuted">
         {t.home.moveDesc}
@@ -370,10 +409,10 @@ function MoveCard() {
 function TipCard() {
   const [tip] = useState(() => t.home.tips[Math.floor(Math.random() * t.home.tips.length)] ?? '');
   return (
-    <Card tone="butter" style={styles.card}>
-      <Icon name="lightbulb-on-outline" size={26} />
+    <Card style={styles.card}>
+      <IconTile name="lightbulb-on-outline" tone="butter" />
       <Text variant="headline">{t.home.tipTitle}</Text>
-      <Text variant="caption" numberOfLines={3}>
+      <Text variant="caption" color="textMuted" numberOfLines={3}>
         {tip}
       </Text>
     </Card>
@@ -381,9 +420,11 @@ function TipCard() {
 }
 
 const CARD_W = 168;
+const STAGE_AVATAR_MAX = 230;
+const LEVEL_BADGE = 40;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1 },
   flex: { flex: 1 },
   content: {
     paddingHorizontal: layout.pagePadding,
@@ -391,58 +432,60 @@ const styles = StyleSheet.create({
     paddingBottom: space.lg,
     gap: space.md,
   },
-  hud: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  hud: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  hudLevel: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: minTouch + space.xs,
+    paddingLeft: space.xs,
+    paddingRight: space.lg,
+  },
   levelBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.butter,
-    borderWidth: stroke,
-    borderBottomWidth: stroke + lip - 1,
-    borderColor: colors.ink,
+    width: LEVEL_BADGE,
+    height: LEVEL_BADGE,
+    borderRadius: LEVEL_BADGE / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hudBars: { flex: 1, gap: space.xs },
+  // 徽章是奶油色實色底：日夜都用墨色字
+  levelLv: { color: colors.ink, lineHeight: 12, fontSize: 10 },
+  levelNum: { color: colors.ink, lineHeight: 20 },
+  hudHealth: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    minHeight: minTouch,
+    paddingHorizontal: space.md,
+  },
   stage: {
     alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingTop: space.md,
-    paddingBottom: space.xs,
-    minHeight: 330,
+    paddingTop: space.sm,
+    minHeight: 360,
   },
-  window: {
-    position: 'absolute',
-    top: 0,
-    bottom: 34,
-    left: 0,
-    right: 0,
-    borderRadius: radius.xl,
-    backgroundColor: colors.skySoft,
-    borderWidth: stroke,
-    borderColor: colors.skySoftLine,
-  },
-  bubbleRow: { alignSelf: 'stretch', paddingHorizontal: space.md, marginBottom: -space.sm },
+  bubbleRow: { alignSelf: 'stretch', paddingHorizontal: space.xs, marginBottom: -space.md },
   capsule: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    minHeight: 52,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.pill,
-    borderWidth: stroke,
-    borderBottomWidth: stroke + lip,
+    minHeight: layout.buttonHeight,
+    paddingLeft: space.sm,
+    paddingRight: space.md,
   },
-  capsuleDebt: { backgroundColor: colors.warm, borderColor: colors.ink },
-  capsuleLight: {
-    backgroundColor: colors.mintSoft,
-    borderColor: colors.mintLip,
+  capsuleIcon: {
+    width: minTouch - space.sm,
+    height: minTouch - space.sm,
+    borderRadius: radius.pill,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  pressed: { transform: [{ translateY: 2 }], borderBottomWidth: stroke + 1 },
+  capsuleLight: { justifyContent: 'center' },
+  pressed: { transform: [{ scale: 0.98 }] },
   cardsScroll: { marginHorizontal: -layout.pagePadding },
-  cards: { paddingHorizontal: layout.pagePadding, gap: space.md },
-  card: { width: CARD_W, minHeight: 150 },
+  cards: { paddingHorizontal: layout.pagePadding, paddingBottom: space.md, gap: space.md },
+  card: { width: CARD_W, minHeight: 156 },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -450,18 +493,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: layout.pagePadding,
     paddingTop: space.sm,
     paddingBottom: space.md,
-    backgroundColor: colors.bg,
-    borderTopWidth: stroke,
-    borderTopColor: colors.track,
   },
   album: {
     width: 64,
-    height: 60,
-    borderRadius: radius.lg,
-    borderWidth: stroke,
-    borderBottomWidth: stroke + lip,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+    height: 58,
     alignItems: 'center',
     justifyContent: 'center',
   },

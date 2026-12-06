@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {
   ActivityDay,
   BodyProfile,
+  CheerKind,
   GameState,
   Meal,
   Presence,
@@ -78,6 +79,8 @@ export type DemoState = {
   presence: Presence | null;
   /** M5：揪團活動（示範活動＋我建立的） */
   events: DemoEvent[];
+  /** F3：我送給示範好友的加油 */
+  cheersSent: { taskId: string; kind: CheerKind; at: string }[];
 };
 
 export type DemoEvent = DemoEventSeed;
@@ -134,6 +137,7 @@ export const emptyDemoState = (): DemoState => ({
   duos: [],
   presence: null,
   events: initialDemoEvents(),
+  cheersSent: [],
 });
 
 let state: DemoState | null = null;
