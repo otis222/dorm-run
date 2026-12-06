@@ -123,7 +123,7 @@ export const DEMO_PARTNER_FINISH_MS = 30_000;
 /**
  * 示範動態（S16）：好友吃了什麼、還債中／還清了。時間相對於「建立 Demo 資料的當下」。
  * 文案只講行為與心情，不評論身材、不寫「吃了要跑多少」。
- * 咪咪關掉「讓好友看見膨脹狀態」→ 她的貼文不會有徽章（跟伺服器 post_badge 一樣）。
+ * 咪咪關掉「讓好友看見膨脹與還債進度」→ 她的貼文不會有徽章（跟伺服器 post_badge 一樣）。
  */
 const SEED_POSTS: {
   id: string;
@@ -457,7 +457,7 @@ export const initialDemoSocial = () => ({
 
 /**
  * F3 圍觀：示範好友正在做的還債任務（模擬另一支手機）。百分比從 App 開啟那刻起慢慢變多。
- * 咪咪關掉「讓好友看見膨脹狀態」→ 跟伺服器一樣不會出現在圍觀列。
+ * 咪咪關掉「讓好友看見膨脹與還債進度」→ 跟伺服器一樣不會出現在圍觀列。
  */
 export const DEMO_WATCH: readonly {
   friend: number;
@@ -504,7 +504,7 @@ export const DEMO_WATCH: readonly {
 
 /**
  * F3 加油：我接了會動的還債任務之後，示範好友什麼時候來看、送什麼加油（相對於接任務的時間）。
- * 我關掉「讓好友看見膨脹狀態」就不會有人來（跟伺服器一樣）。
+ * 我關掉「讓好友看見膨脹與還債進度」就不會有人來（跟伺服器一樣）。
  */
 export const DEMO_AUDIENCE: readonly {
   afterMs: number;

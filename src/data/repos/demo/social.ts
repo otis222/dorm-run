@@ -182,7 +182,7 @@ function toPost(s: DemoState, p: DemoPost): Post | null {
     media: p.media,
     mealId: p.mealId,
     overlay: p.overlay ?? null,
-    // 發文者關掉「讓好友看見膨脹狀態」→ 別人看不到徽章
+    // 發文者關掉「讓好友看見膨脹與還債進度」→ 別人看不到徽章
     badge: mine ? myBadge(s, p) : person.sharePuff || p.badge === 'level_up' ? p.badge : null,
     reactions: countReactions(s, p.id),
     myReactions: s.reactions

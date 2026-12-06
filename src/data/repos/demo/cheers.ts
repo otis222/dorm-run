@@ -1,7 +1,7 @@
 /**
  * Demo 版圍觀＋加油（F3）：示範好友正在走路／跟練／爬樓梯（DEMO_WATCH，模擬另一支手機），
  * 我接了會動的任務之後示範好友會來看、送加油（DEMO_AUDIENCE）。規則跟 0011 一樣：
- * 好友、沒封鎖、對方開「讓好友看見膨脹狀態」、每位好友對同一個任務最多 3 次。
+ * 好友、沒封鎖、對方開「讓好友看見膨脹與還債進度」、每位好友對同一個任務最多 3 次。
  */
 import { CHEER_LIMIT, WATCHABLE_KINDS, cheersLeft, stepPercent } from '@/domain/social';
 import type { AudienceEntry, WatchDetail, WatchTarget } from '@/domain/types';

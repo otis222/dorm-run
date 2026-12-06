@@ -14,7 +14,7 @@ create policy game_state_read on public.game_state for select to authenticated u
   user_id = (select auth.uid())
 );
 
--- 2. 好友的膨脹級數：好友、沒封鎖、對方開 share_puff（「讓好友看見膨脹狀態」）
+-- 2. 好友的膨脹級數：好友、沒封鎖、對方開 share_puff（「讓好友看見膨脹與還債進度」）
 create or replace function public.friends_puff()
 returns table (user_id uuid, puff_level smallint)
 language sql stable security definer set search_path = '' as $$

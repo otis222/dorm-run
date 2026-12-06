@@ -228,7 +228,7 @@ export type WatchPerson = Pick<PublicProfile, 'id' | 'handle' | 'displayName' | 
 
 /**
  * 好友正在做的還債任務（走路／跟練／樓梯）。只有種類與完成百分比，
- * 沒有目標數字與點數（免得反推債）；對方關掉「讓好友看見膨脹狀態」就不會出現。
+ * 沒有目標數字與點數（免得反推債）；對方關掉「讓好友看見膨脹與還債進度」就不會出現。
  */
 export type WatchTarget = {
   taskId: string;
@@ -275,7 +275,7 @@ export type PostKind =
 
 /**
  * 徽章由伺服器依任務狀態算（0004 private.post_badge）：🏃 還債中／✅ 還清了。
- * 發文者關掉「讓好友看見膨脹狀態」時，別人看到的一律是 null。
+ * 發文者關掉「讓好友看見膨脹與還債進度」時，別人看到的一律是 null。
  */
 export type PostBadge = 'repaying' | 'repaid' | 'level_up';
 
