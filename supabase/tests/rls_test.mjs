@@ -565,6 +565,46 @@ check('f03: D blocks F', r.ok, r.err);
 seen = await seesOfD(F);
 check('f03: blocked by author: F sees nothing', seen.ok && seen.ids === '', JSON.stringify(seen));
 
+// 15b G3／F06：改身高或出生年進入能量模式也清債（0014）
+const G = '77777777-7777-7777-7777-777777777777';
+await db.exec(`insert into auth.users values ('${G}','gina@x')`);
+r = await as(G, `insert into public.profiles (id, handle, display_name) values ('${G}','gina_h','Gina') returning id`);
+check('g3: profile insert gina_h', r.ok, r.err);
+r = await as(G, `insert into public.body_profiles (user_id, height_cm, birth_year) values ('${G}', 160, 2000)`);
+check('g3: body insert without weight log is a no-op', r.ok, r.err);
+r = await as(G, `insert into public.weight_logs (user_id, weight_kg) values ('${G}', 50)`);
+check('g3: weight log BMI 19.5 succeeds', r.ok, r.err);
+await db.exec(`update public.game_state set debt_points = 5, puff_level = 2 where user_id = '${G}'`);
+r = await as(G, `update public.body_profiles set goal_mode = 'maintain' where user_id = '${G}'`);
+r = await db.query(`select debt_points from public.game_state where user_id = '${G}'`);
+check('g3: changing only goal_mode keeps debt', r.rows[0].debt_points === 5, JSON.stringify(r.rows));
+r = await as(G, `update public.body_profiles set height_cm = 162 where user_id = '${G}'`);
+r = await db.query(`select debt_points, puff_level from public.game_state where user_id = '${G}'`);
+check('g3: height change that stays BMI >= 18.5 keeps debt', r.rows[0].debt_points === 5 && r.rows[0].puff_level === 2, JSON.stringify(r.rows));
+r = await as(G, `update public.body_profiles set height_cm = 170 where user_id = '${G}'`);
+check('g3: owner can update height_cm', r.ok, r.err);
+r = await db.query(`select debt_points, puff_level from public.game_state where user_id = '${G}'`);
+check('g3: height change into BMI < 18.5 clears debt and puff', r.rows[0].debt_points === 0 && r.rows[0].puff_level === 0, JSON.stringify(r.rows));
+r = await db.query(`select delta, reason from public.debt_ledger where user_id = '${G}' order by created_at desc limit 1`);
+check('g3: clearing writes a ledger row', r.rows[0]?.delta === -5 && r.rows[0]?.reason === 'admin', JSON.stringify(r.rows));
+await db.exec(`update public.body_profiles set height_cm = 160 where user_id = '${G}'`);
+await db.exec(`update public.game_state set debt_points = 4, puff_level = 1 where user_id = '${G}'`);
+r = await as(G, `update public.body_profiles set birth_year = extract(year from (now() at time zone 'Asia/Taipei'))::int - 16 where user_id = '${G}'`);
+check('g3: owner can update birth_year', r.ok, r.err);
+r = await db.query(`select debt_points, puff_level from public.game_state where user_id = '${G}'`);
+check('g3: birth_year change into under 18 clears debt', r.rows[0].debt_points === 0 && r.rows[0].puff_level === 0, JSON.stringify(r.rows));
+r = await as(G, `insert into public.body_profiles (user_id, height_cm, birth_year) values ('${G}', 150, 2000) on conflict (user_id) do update set height_cm = excluded.height_cm, birth_year = excluded.birth_year`);
+check('g3: upsert path (App saveBody) still works', r.ok, r.err);
+await db.exec(`update public.game_state set debt_points = 3, puff_level = 1 where user_id = '${G}'`);
+r = await as(A, `update public.body_profiles set height_cm = 220 where user_id = '${G}' returning user_id`);
+check('g3: other user cannot change G height', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await db.query(`select debt_points from public.game_state where user_id = '${G}'`);
+check('g3: other user cannot trigger G debt clearing', r.rows[0].debt_points === 3, JSON.stringify(r.rows));
+r = await as(G, `update public.game_state set debt_points = 0 where user_id = '${G}'`);
+check('g3: client still cannot write game_state directly', !r.ok || (r.rows?.length ?? 0) === 0, JSON.stringify(r));
+r = await db.query(`select debt_points from public.game_state where user_id = '${G}'`);
+check('g3: game_state unchanged after direct client write attempt', r.rows[0].debt_points === 3, JSON.stringify(r.rows));
+
 // 16 anon has nothing
 await db.exec('begin');
 let anonErr = null;

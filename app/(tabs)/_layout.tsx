@@ -1,4 +1,5 @@
 import AppTabs from '@/components/navigation/AppTabs';
+import { useWeighReminderSync } from '@/features/body/hooks';
 import { useDemoSchedules } from '@/features/game/hooks';
 import { useMealQueueRunner } from '@/features/meals/hooks';
 import { useInboxRealtime } from '@/features/social/hooks';
@@ -11,5 +12,7 @@ export default function TabsLayout() {
   useMealQueueRunner();
   // 收件匣：Supabase 用 Realtime 即時通知（Demo 靠定時重抓）
   useInboxRealtime();
+  // 每週量體重提醒（S21 開關，預設開）：開著就排週日 09:00 的本機通知，關掉就取消
+  useWeighReminderSync();
   return <AppTabs />;
 }

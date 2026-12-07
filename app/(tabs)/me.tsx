@@ -1,9 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 
-import { AvatarHead } from '@/components/avatar';
+import { Avatar, AvatarHead } from '@/components/avatar';
 import { PersonRow } from '@/components/social/PersonRow';
 import {
   Button,
@@ -11,6 +18,7 @@ import {
   CardDivider,
   Chip,
   Icon,
+  IconButton,
   Pill,
   ProgressBar,
   Screen,
@@ -21,23 +29,44 @@ import {
 } from '@/components/ui';
 import { DEMO_SAMPLE_IDS } from '@/data/repos/demo/mealSamples';
 import {
+  bodyEditInput,
+  bodyEditState,
+  bodyGoalSummary,
+  isHealthierBase,
+  isTargetAllowed,
+  parseHeight,
+  stepTargetWeight,
+  type BodyGoalSummary,
+} from '@/domain/bodyGoal';
+import {
+  HEIGHT_RANGE,
   WEIGHT_RANGE,
-  age,
   bmi,
   bmiCategory,
   bmiDisplay,
-  effectiveGoalMode,
+  bodyBase,
   levelProgress,
+  suggestedTarget,
   taipeiYear,
+  type BodyBase,
+  type GoalMode,
 } from '@/domain/rules';
-import type { RoastLevel } from '@/domain/types';
-import { useLatestWeight, useLogWeight, useMyBody } from '@/features/body/hooks';
+import type { AvatarConfig, BodyProfile, RoastLevel } from '@/domain/types';
+import {
+  useDailyBudget,
+  useLatestWeight,
+  useLogWeight,
+  useMyBody,
+  useUpdateBody,
+  useWeighReminder,
+} from '@/features/body/hooks';
 import {
   useDevAddDebt,
   useDevSimulateInvite,
   useGameState,
   useMyProfile,
 } from '@/features/game/hooks';
+import { authErrorMessage } from '@/features/session/errors';
 import { useDemoReset, useSignOut } from '@/features/session/hooks';
 import { useBlocked, useBoard, useUnblock, useUpdatePrivacy } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
@@ -46,7 +75,8 @@ import { env } from '@/lib/env';
 import { formatNumber } from '@/lib/time';
 import { useDevSettings } from '@/stores/dev';
 import { useShareSettings, type ShareChoice } from '@/stores/share';
-import { colors, space } from '@/theme/tokens';
+import { usePalette } from '@/theme/scheme';
+import { colors, motion, radius, space } from '@/theme/tokens';
 
 const ROAST: readonly SegmentOption<'0' | '1' | '2'>[] = [
   { value: '0', label: t.me.roast[0] },
@@ -152,17 +182,21 @@ function ProfileCard() {
   );
 }
 
-/** 身體資料（只有自己看得到）：體重、BMI 與國健署分級、身高、模式；更新體重 */
+/** 身體資料（只有自己看得到）：體重、BMI 與國健署分級、身高、模式、小目標與建議熱量；更新體重、編輯身體資料、每週提醒 */
 function BodyCard() {
   const body = useMyBody().data;
   const weight = useLatestWeight().data;
+  const me = useMyProfile().data;
+  const budget = useDailyBudget();
   const log = useLogWeight();
   const [year] = useState(() => taipeiYear(Date.now()));
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<'none' | 'weight' | 'body'>('none');
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [savedBody, setSavedBody] = useState(false);
+  const [evolve, setEvolve] = useState<{ from: BodyBase; to: BodyBase } | null>(null);
 
-  function save() {
+  function saveWeight() {
     const v = Number(draft.replace(',', '.'));
     if (!Number.isFinite(v) || v < WEIGHT_RANGE.min || v > WEIGHT_RANGE.max) {
       setError(t.me.weightRange(WEIGHT_RANGE.min, WEIGHT_RANGE.max));
@@ -170,13 +204,30 @@ function BodyCard() {
     }
     setError(null);
     const snapped = Math.round(v / WEIGHT_RANGE.step) * WEIGHT_RANGE.step;
+    // 體型進化：只看 BMI 分級的體型往健康方向變，不看、不誇體重變化
+    const from = body && weight ? bodyBase(bmi(body.heightCm, weight.weightKg)) : null;
     log.mutate(snapped, {
       onSuccess: () => {
-        setEditing(false);
+        setEditing('none');
         setDraft('');
+        setSavedBody(false);
+        const to = body ? bodyBase(bmi(body.heightCm, snapped)) : null;
+        setEvolve(from && to && isHealthierBase(from, to) ? { from, to } : null);
       },
     });
   }
+
+  const summary =
+    body && weight
+      ? bodyGoalSummary({
+          heightCm: body.heightCm,
+          weightKg: weight.weightKg,
+          goalMode: body.goalMode,
+          targetWeightKg: body.targetWeightKg,
+          birthYear: body.birthYear,
+          currentYear: year,
+        })
+      : null;
 
   return (
     <Card>
@@ -186,7 +237,15 @@ function BodyCard() {
         </Text>
         <Pill label={t.result.privateNote} tone="alt" icon="lock-outline" />
       </View>
-      {body && weight ? (
+      {evolve && me?.avatar ? (
+        <BodyEvolve
+          config={me.avatar}
+          from={evolve.from}
+          to={evolve.to}
+          onDone={() => setEvolve(null)}
+        />
+      ) : null}
+      {body && weight && summary ? (
         <>
           <Text>{t.me.weightNow(weight.weightKg.toFixed(1))}</Text>
           <View style={styles.wrap}>
@@ -198,22 +257,17 @@ function BodyCard() {
             <Pill label={t.me.height(body.heightCm)} />
           </View>
           <Text variant="footnote" color="textMuted">
-            {t.me.modeNow(
-              t.result.mode[
-                effectiveGoalMode(
-                  body.goalMode,
-                  bmi(body.heightCm, weight.weightKg),
-                  age(body.birthYear, year),
-                )
-              ],
-            )}
+            {t.me.modeNow(t.result.mode[summary.mode])}
             {`・${t.result.categorySource}`}
           </Text>
+          <CardDivider />
+          <BodyGoal summary={summary} budget={budget?.budget ?? null} />
+          <CardDivider />
         </>
       ) : (
         <Text color="textMuted">{t.me.bodyEmpty}</Text>
       )}
-      {editing ? (
+      {editing === 'weight' ? (
         <>
           <TextField
             label={t.me.weightLabel}
@@ -224,30 +278,365 @@ function BodyCard() {
           />
           <View style={styles.row}>
             <View style={styles.flex}>
-              <Button kind="secondary" label={t.common.cancel} onPress={() => setEditing(false)} />
+              <Button kind="secondary" label={t.common.cancel} onPress={() => setEditing('none')} />
             </View>
             <View style={styles.flex}>
-              <Button label={t.me.save} disabled={log.isPending} onPress={save} />
+              <Button label={t.me.save} disabled={log.isPending} onPress={saveWeight} />
             </View>
           </View>
         </>
-      ) : body ? (
-        <Button
-          kind="secondary"
-          icon="scale-bathroom"
-          label={t.me.updateWeight}
-          onPress={() => setEditing(true)}
+      ) : editing === 'body' && body && weight ? (
+        <BodyEditForm
+          body={body}
+          weightKg={weight.weightKg}
+          year={year}
+          onCancel={() => setEditing('none')}
+          onSaved={() => {
+            setEditing('none');
+            setSavedBody(true);
+            setEvolve(null);
+          }}
         />
+      ) : body ? (
+        <>
+          <Button
+            kind="secondary"
+            icon="scale-bathroom"
+            label={t.me.updateWeight}
+            onPress={() => setEditing('weight')}
+          />
+          {weight ? (
+            <Button
+              kind="secondary"
+              icon="account-edit-outline"
+              label={t.me.editBody}
+              onPress={() => setEditing('body')}
+            />
+          ) : null}
+        </>
       ) : null}
-      {log.isSuccess && !editing ? (
+      {(log.isSuccess || savedBody) && editing === 'none' ? (
         <Text variant="footnote" color="textMuted" accessibilityLiveRegion="polite">
           {t.me.saved}
         </Text>
+      ) : null}
+      {body ? (
+        <>
+          <CardDivider />
+          <WeighReminderSwitch />
+        </>
       ) : null}
       <Text variant="footnote" color="textMuted">
         {env.demoMode ? t.me.sourceDemo : t.me.source}
       </Text>
     </Card>
+  );
+}
+
+/** 小目標（依模式）＋每日建議熱量。能量模式不出現任何減重數字；到目標時只中性提示下一步 */
+function BodyGoal({ summary, budget }: { summary: BodyGoalSummary; budget: number | null }) {
+  return (
+    <View style={styles.goal}>
+      <View style={styles.rowTight}>
+        <Icon name="flag-outline" size={18} color={colors.textMuted} />
+        <Text variant="subhead" color="textMuted">
+          {t.me.goalTitle}
+        </Text>
+      </View>
+      {summary.mode === 'lose' ? (
+        <>
+          <Text variant="headline">{t.me.goalStage(summary.target)}</Text>
+          {summary.reached ? <Text variant="callout">{t.me.goalReached}</Text> : null}
+          <GoalRow
+            label={t.result.healthyRange}
+            value={t.result.rangeValue(summary.range.min, summary.range.max)}
+          />
+          <GoalRow label={t.result.ideal} value={t.result.kg(summary.ideal)} />
+        </>
+      ) : summary.mode === 'maintain' ? (
+        <>
+          <Text variant="headline">{t.me.goalMaintain(summary.range.min, summary.range.max)}</Text>
+          <Text variant="callout">{t.me.goalMaintainTip}</Text>
+        </>
+      ) : (
+        <>
+          <Text variant="headline">{t.me.goalEnergy}</Text>
+          <Text variant="callout">
+            {summary.reason === 'age' ? t.result.energyReasonAge : t.result.energyReasonBmi}
+          </Text>
+        </>
+      )}
+      {budget !== null ? (
+        <>
+          <View style={styles.rowTight}>
+            <Icon name="silverware-fork-knife" size={18} color={colors.textMuted} />
+            <Text variant="callout">{t.me.budget(budget)}</Text>
+          </View>
+          <Text variant="caption" color="textMuted">
+            {t.me.budgetNote}
+          </Text>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+function GoalRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.goalRow}>
+      <Text variant="callout" color="textMuted" style={styles.flex}>
+        {label}
+      </Text>
+      <Text variant="callout" num>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+const MODE_CHOICES: readonly SegmentOption<'maintain' | 'lose'>[] = [
+  { value: 'maintain', label: t.result.mode.maintain },
+  { value: 'lose', label: t.result.mode.lose },
+];
+
+/**
+ * 編輯身體資料：身高、模式（減重／維持；能量模式由 rules 判斷、不能手選）、第一階段目標（±0.5 kg）。
+ * 目標夾在 [BMI 18.5 下限, 目前體重]；改身高後舊目標自動夾回合法值。不新增體重紀錄。
+ */
+function BodyEditForm({
+  body,
+  weightKg,
+  year,
+  onCancel,
+  onSaved,
+}: {
+  body: BodyProfile;
+  weightKg: number;
+  year: number;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
+  const save = useUpdateBody();
+  const [heightText, setHeightText] = useState(String(body.heightCm));
+  const [heightError, setHeightError] = useState<string | null>(null);
+  const [chosenMode, setChosenMode] = useState<GoalMode>(body.goalMode);
+  const [target, setTarget] = useState(
+    () => body.targetWeightKg ?? suggestedTarget(body.heightCm, weightKg),
+  );
+  const [blocked, setBlocked] = useState<'floor' | 'ceiling' | null>(null);
+
+  // 身高還沒輸入完整時先用原本的身高算，存檔時再擋
+  const heightCm = parseHeight(heightText) ?? body.heightCm;
+  const state = bodyEditState({
+    heightCm,
+    weightKg,
+    birthYear: body.birthYear,
+    currentYear: year,
+    chosenMode,
+    target,
+  });
+
+  function step(dir: 1 | -1) {
+    const r = stepTargetWeight(heightCm, weightKg, state.target, dir);
+    setTarget(r.target);
+    setBlocked(r.blocked);
+  }
+
+  function submit() {
+    const h = parseHeight(heightText);
+    if (h === null) {
+      setHeightError(t.me.heightRange(HEIGHT_RANGE.min, HEIGHT_RANGE.max));
+      return;
+    }
+    setHeightError(null);
+    if (state.mode === 'lose' && !isTargetAllowed(h, state.target)) {
+      setBlocked('floor');
+      return;
+    }
+    save.mutate(bodyEditInput(body, state, h, weightKg), { onSuccess: onSaved });
+  }
+
+  return (
+    <View style={styles.form}>
+      <TextField
+        label={t.me.heightLabel}
+        value={heightText}
+        onChangeText={(v) => {
+          setHeightText(v);
+          setHeightError(null);
+          setBlocked(null);
+        }}
+        keyboardType="number-pad"
+        error={heightError}
+      />
+      <Text variant="subhead">{t.me.modeLabel}</Text>
+      {state.mode === 'energy' ? (
+        <View style={styles.rowTight}>
+          <Icon name="battery-charging-high" size={22} />
+          <View style={styles.flex}>
+            <Text variant="headline">{t.me.energyOnly}</Text>
+            <Text variant="callout">
+              {state.energyReason === 'age' ? t.result.energyReasonAge : t.result.energyReasonBmi}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <>
+          <Segmented
+            options={MODE_CHOICES.filter((o) => state.allowed.includes(o.value))}
+            value={state.mode === 'lose' ? 'lose' : 'maintain'}
+            onChange={(v) => {
+              setChosenMode(v);
+              setBlocked(null);
+            }}
+            accessibilityLabel={t.me.modeLabel}
+          />
+          <Text variant="footnote" color="textMuted">
+            {t.result.modeDesc[state.mode]}
+          </Text>
+        </>
+      )}
+      {state.mode === 'lose' ? (
+        <>
+          <Text variant="subhead">{t.result.target}</Text>
+          <View style={styles.stepper}>
+            <IconButton
+              icon="minus"
+              size={52}
+              accessibilityLabel={t.result.targetMinus}
+              onPress={() => step(-1)}
+            />
+            <Text variant="title2" num style={styles.flexCenter} accessibilityLiveRegion="polite">
+              {t.result.kg(state.target)}
+            </Text>
+            <IconButton
+              icon="plus"
+              size={52}
+              accessibilityLabel={t.result.targetPlus}
+              onPress={() => step(1)}
+            />
+          </View>
+          <Text
+            variant="footnote"
+            color={blocked ? 'text' : 'textMuted'}
+            align="center"
+            accessibilityLiveRegion="polite"
+          >
+            {blocked === 'floor'
+              ? t.me.targetFloorBlocked(state.minTarget)
+              : blocked === 'ceiling'
+                ? t.me.targetCeilingBlocked
+                : t.result.targetFloor(state.minTarget)}
+          </Text>
+        </>
+      ) : null}
+      {save.error ? (
+        <Text variant="footnote" accessibilityLiveRegion="polite">
+          {authErrorMessage(save.error)}
+        </Text>
+      ) : null}
+      <View style={styles.row}>
+        <View style={styles.flex}>
+          <Button kind="secondary" label={t.common.cancel} onPress={onCancel} />
+        </View>
+        <View style={styles.flex}>
+          <Button label={t.me.save} disabled={save.isPending} onPress={submit} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const EVOLVE_SIZE = 120;
+const EVOLVE_FADE_MS = 900;
+
+/**
+ * 體型進化：舊體型交叉淡化到新體型＋一句只講習慣的鼓勵（不提體重數字）。
+ * 系統開了「減少動態」：不交叉淡化，只把新體型淡入。
+ */
+function BodyEvolve({
+  config,
+  from,
+  to,
+  onDone,
+}: {
+  config: AvatarConfig;
+  from: BodyBase;
+  to: BodyBase;
+  onDone: () => void;
+}) {
+  const palette = usePalette();
+  const reduceMotion = useReducedMotion();
+  const oldOpacity = useSharedValue(reduceMotion ? 0 : 1);
+  const newOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      oldOpacity.set(0);
+      newOpacity.set(withTiming(1, { duration: motion.transition }));
+      return;
+    }
+    oldOpacity.set(withDelay(motion.transition, withTiming(0, { duration: EVOLVE_FADE_MS })));
+    newOpacity.set(withDelay(motion.transition, withTiming(1, { duration: EVOLVE_FADE_MS })));
+  }, [reduceMotion, oldOpacity, newOpacity]);
+
+  const oldStyle = useAnimatedStyle(() => ({ opacity: oldOpacity.get() }));
+  const newStyle = useAnimatedStyle(() => ({ opacity: newOpacity.get() }));
+
+  return (
+    <View
+      style={[styles.evolve, { backgroundColor: palette.mintSoft }]}
+      accessibilityLiveRegion="polite"
+    >
+      <View
+        style={styles.evolveStage}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={t.me.evolveA11y}
+      >
+        {/* 舊體型在一般排版裡撐出大小，新體型疊在上面 */}
+        <Animated.View style={oldStyle}>
+          <Avatar config={config} bodyBase={from} width={EVOLVE_SIZE} alive={false} />
+        </Animated.View>
+        <Animated.View style={[StyleSheet.absoluteFill, newStyle]}>
+          <Avatar config={config} bodyBase={to} width={EVOLVE_SIZE} alive={false} />
+        </Animated.View>
+      </View>
+      <Text variant="title3" align="center">
+        {t.me.evolveTitle}
+      </Text>
+      <Text variant="callout" align="center">
+        {t.me.evolveLine}
+      </Text>
+      <Button kind="secondary" size="sm" label={t.me.evolveDone} onPress={onDone} />
+    </View>
+  );
+}
+
+/** 每週量體重提醒（預設開）；通知權限沒開時在旁邊說明，不一直跳權限 */
+function WeighReminderSwitch() {
+  const { enabled, status, setEnabled } = useWeighReminder();
+  return (
+    <>
+      <SettingSwitch
+        label={t.me.weighReminder}
+        desc={t.me.weighReminderDesc}
+        value={enabled}
+        onChange={setEnabled}
+      />
+      {enabled && status === 'denied' ? (
+        <View style={styles.rowTight}>
+          <Icon name="bell-off-outline" size={18} color={colors.textMuted} />
+          <Text variant="footnote" color="textMuted" style={styles.flex}>
+            {t.me.weighPermissionOff}
+          </Text>
+        </View>
+      ) : enabled && status === 'unsupported' ? (
+        <Text variant="footnote" color="textMuted">
+          {t.me.weighUnsupported}
+        </Text>
+      ) : null}
+    </>
   );
 }
 
@@ -377,8 +766,11 @@ function HelpCard() {
           {t.me.helpTitle}
         </Text>
       </View>
+      {/* F06／F07：兩段求助內文比內文小一階（callout 16／23），電話完整、放大字級照常換行 */}
       {t.me.helpLines.map((line) => (
-        <Text key={line}>{line}</Text>
+        <Text key={line} variant="callout">
+          {line}
+        </Text>
       ))}
       <Text variant="footnote" color="textMuted">
         {t.me.helpNote}
@@ -484,4 +876,12 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.xs },
+  rowTight: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  goal: { gap: space.xs },
+  goalRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
+  form: { gap: space.md },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  flexCenter: { flex: 1, textAlign: 'center' },
+  evolve: { alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.md },
+  evolveStage: { width: EVOLVE_SIZE },
 });

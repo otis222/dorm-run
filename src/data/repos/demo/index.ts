@@ -42,6 +42,24 @@ const initialGame = (): GameState => ({
   updatedAt: now(),
 });
 
+/**
+ * 能量模式（BMI < 18.5 或未滿 18 歲）一律不背債：跟 DB trigger（0006 記體重、0014 改身高／出生年）
+ * 同一個判斷。模式本身不影響（能量模式由 BMI＋年齡決定，使用者選的不算）。
+ */
+function clearDebtIfEnergy(
+  game: GameState | null,
+  heightCm: number,
+  weightKg: number,
+  birthYear: number | null,
+): GameState | null {
+  const energy =
+    effectiveGoalMode(null, bmi(heightCm, weightKg), age(birthYear, taipeiYear(Date.now()))) ===
+    'energy';
+  return energy && game && game.debtPoints > 0
+    ? { ...game, debtPoints: 0, puffLevel: 0, updatedAt: now() }
+    : game;
+}
+
 export function createDemoRepos(): Repos {
   const demoGame = createDemoGame();
 
@@ -138,10 +156,15 @@ export function createDemoRepos(): Repos {
       },
       async saveBody(input) {
         await tick();
-        const next = await updateDemoState((s) => ({
-          ...s,
-          body: { ...input, userId: requireSession(s.session).userId, updatedAt: now() },
-        }));
+        const next = await updateDemoState((s) => {
+          const userId = requireSession(s.session).userId;
+          // 對應 0014：改身高／出生年後若進入能量模式，用最新一筆體重判斷並清債
+          const latest = s.weights[0];
+          const game = latest
+            ? clearDebtIfEnergy(s.game, input.heightCm, latest.weightKg, input.birthYear)
+            : s.game;
+          return { ...s, body: { ...input, userId, updatedAt: now() }, game };
+        });
         if (!next.body) throw new Error('demo: saveBody failed');
         return next.body;
       },
@@ -150,18 +173,10 @@ export function createDemoRepos(): Repos {
         const log = { id: `w_${Date.now()}`, weightKg, loggedAt: now() };
         await updateDemoState((s) => {
           requireSession(s.session);
-          // 體重更新後若進入能量模式（BMI < 18.5 或未滿 18 歲），清零既有債與膨脹
-          const energy =
-            s.body !== null &&
-            effectiveGoalMode(
-              s.body.goalMode,
-              bmi(s.body.heightCm, weightKg),
-              age(s.body.birthYear, taipeiYear(Date.now())),
-            ) === 'energy';
-          const game: GameState | null =
-            energy && s.game && s.game.debtPoints > 0
-              ? { ...s.game, debtPoints: 0, puffLevel: 0, updatedAt: now() }
-              : s.game;
+          // 對應 0006：體重更新後若進入能量模式（BMI < 18.5 或未滿 18 歲），清零既有債與膨脹
+          const game = s.body
+            ? clearDebtIfEnergy(s.game, s.body.heightCm, weightKg, s.body.birthYear)
+            : s.game;
           return { ...s, weights: [log, ...s.weights], game };
         });
         return log;
