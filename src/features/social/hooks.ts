@@ -5,11 +5,13 @@ import {
   useQueryClient,
   type InfiniteData,
 } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+import { AppState } from 'react-native';
 
 import { repos } from '@/data/repos';
 import { SocialError } from '@/data/repos/errors';
-import { applyReaction } from '@/domain/social';
+import { applyReaction, withCloseFlag } from '@/domain/social';
 import type {
   AvatarConfig,
   BoardKind,
@@ -91,12 +93,29 @@ export function useRemoveFriend() {
   });
 }
 
+/**
+ * ☆ 摯友：畫面先變（樂觀更新），伺服器失敗就還原成原本的 ☆ 並讓畫面顯示錯誤（F03）；
+ * 不論成功失敗都重抓好友與動態牆（摯友範圍的貼文誰看得到會跟著變）。
+ */
 export function useSetCloseFriend() {
+  const client = useQueryClient();
   const refresh = useRefreshSocial();
   return useMutation({
     mutationFn: ({ userId, close }: { userId: string; close: boolean }) =>
       repos.social.setCloseFriend(userId, close),
-    onSettled: () => refresh(),
+    onMutate: async ({ userId, close }) => {
+      await client.cancelQueries({ queryKey: qk.friends });
+      const previous = client.getQueryData<Friend[]>(qk.friends);
+      client.setQueryData<Friend[]>(qk.friends, (list) => withCloseFlag(list, userId, close));
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.previous) client.setQueryData(qk.friends, context.previous);
+    },
+    // 不等重抓完：畫面上的成功／失敗提示在伺服器回覆後就出現
+    onSettled: () => {
+      void refresh();
+    },
   });
 }
 
@@ -128,6 +147,28 @@ export function useFeed() {
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
+}
+
+/**
+ * F03：tab 畫面不會卸載、React Native 也沒有「視窗聚焦」事件 → 好友剛發的動態要手動下拉才看得到。
+ * 改成：切回這個分頁、或 App 從背景回來（而且這頁開著）時，重抓已過期（staleTime 30 秒）的
+ * 動態牆與好友列表。
+ */
+export function useRefreshFeedOnFocus() {
+  const client = useQueryClient();
+  useFocusEffect(
+    useCallback(() => {
+      const run = () => {
+        void client.refetchQueries({ queryKey: qk.feed, type: 'active', stale: true });
+        void client.refetchQueries({ queryKey: qk.friends, type: 'active', stale: true });
+      };
+      run();
+      const sub = AppState.addEventListener('change', (state) => {
+        if (state === 'active') run();
+      });
+      return () => sub.remove();
+    }, [client]),
+  );
 }
 
 /** 貼文照片：簽名網址 1 小時有效 → 50 分鐘內沿用 */

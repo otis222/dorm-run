@@ -26,6 +26,7 @@ import type { SocialRepo } from '../types';
 import {
   DEMO_AUTO_ACCEPT_MS,
   DEMO_BOARD_SCORES,
+  DEMO_CLOSE_TO_ME,
   DEMO_FRIEND_RESPONSES,
   DEMO_FRIENDS,
   DEMO_PEOPLE,
@@ -152,19 +153,19 @@ function myBadge(s: DemoState, post: DemoPost): PostBadge | null {
 }
 
 /**
- * 看得到的動態：自己的全部；好友的「好友」範圍；「摯友」範圍只有我也把他設成 ☆ 時看得到
- * （Demo 沒有對方那一邊的設定，用我的設定代替）；封鎖、非好友、私人一律看不到。
+ * 看得到的動態（跟 posts_read RLS 一樣）：自己的全部；好友的「好友」範圍；
+ * 「摯友」範圍要「發文的人把我設成摯友」才看得到（DEMO_CLOSE_TO_ME 模擬對方那一邊的設定）——
+ * 我把他設成 ☆ 不算（F03：單方面設摯友不能拿到對方的摯友內容）；封鎖、非好友、私人一律看不到。
  */
-function visiblePosts(s: DemoState, social: DemoSocial): DemoPost[] {
+export function visiblePosts(s: DemoState, social: DemoSocial): DemoPost[] {
   const me = s.session?.userId;
   const blocked = new Set(social.blocked.map((b) => b.userId));
-  const friends = new Map(social.friends.map((f) => [f.userId, f]));
+  const friends = new Set(social.friends.map((f) => f.userId));
   return s.posts.filter((p) => {
     if (p.authorId === me) return true;
-    const f = friends.get(p.authorId);
-    if (!f || blocked.has(p.authorId)) return false;
+    if (!friends.has(p.authorId) || blocked.has(p.authorId)) return false;
     if (p.visibility === 'friends') return true;
-    return p.visibility === 'close_friends' && f.isClose;
+    return p.visibility === 'close_friends' && DEMO_CLOSE_TO_ME.has(p.authorId);
   });
 }
 

@@ -5,6 +5,7 @@ import type {
   AudienceEntry,
   BoardEntry,
   CheerKind,
+  Friend,
   Post,
   ReactionKind,
   TaskKind,
@@ -35,6 +36,16 @@ export function applyReaction(post: Post, kind: ReactionKind, on: boolean): Post
     reactions: { ...post.reactions, [kind]: n },
     myReactions: on ? [...post.myReactions, kind] : post.myReactions.filter((k) => k !== kind),
   };
+}
+
+/** 好友列表裡把某人的 ☆ 換成 close（☆ 的樂觀更新；找不到就原樣回傳） */
+export function withCloseFlag(
+  list: Friend[] | undefined,
+  userId: string,
+  close: boolean,
+): Friend[] | undefined {
+  if (!list?.some((f) => f.id === userId)) return list;
+  return list.map((f) => (f.id === userId ? { ...f, isClose: close } : f));
 }
 
 /**

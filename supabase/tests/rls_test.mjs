@@ -479,6 +479,92 @@ await db.exec(`update public.task_watchers set last_seen = now() - interval '2 d
 r = await db.query(`select private.cleanup_task_watchers() as n`);
 check('cheer: cleanup removes watcher rows older than 1 day', r.rows[0].n === 1 && (await db.query(`select count(*)::int n from public.task_watchers where task_id = '${cTask}'`)).rows[0].n === 0, JSON.stringify(r.rows));
 
+// 15g F03 摯友與好友動態：三個新帳號 D、E、F（D＝發文者、E＝好友、F＝陌生人），不影響前面的情境。
+//   摯友範圍看的是「發文者把你設成摯友」；單方面把對方設成摯友拿不到對方的摯友內容；私人與封鎖一律看不到。
+const D = '44444444-4444-4444-4444-444444444444';
+const E = '55555555-5555-5555-5555-555555555555';
+const F = '66666666-6666-6666-6666-666666666666';
+await db.exec(`insert into auth.users values ('${D}','dana@x'),('${E}','evan@x'),('${F}','fay@x')`);
+for (const [u,h,n] of [[D,'dana_h','Dana'],[E,'evan_h','Evan'],[F,'fay_h','Fay']]) {
+  r = await as(u, `insert into public.profiles (id, handle, display_name) values ('${u}','${h}','${n}') returning id`);
+  check('f03: profile '+h, r.ok, r.err);
+}
+r = await as(D, `select public.send_friend_request('evan_h') as s`);
+check('f03: D->E request pending', r.ok && r.rows[0].s === 'pending', JSON.stringify(r));
+r = await as(E, `select public.accept_friend_request('${D}')`);
+check('f03: E accepts D', r.ok, r.err);
+const f03Post = async (visibility) => {
+  const x = await as(D, `insert into public.posts (user_id, kind, visibility, caption) values ('${D}','meal','${visibility}','f03 ${visibility}') returning id`);
+  check('f03: D posts '+visibility, x.ok, x.err);
+  return x.rows?.[0]?.id;
+};
+const dFriends = await f03Post('friends');
+const dClose = await f03Post('close_friends');
+const dPrivate = await f03Post('private');
+const sorted = (a) => [...a].sort().join(',');
+/** viewer 透過 posts 表與 feed_page 各看一次 D 的貼文，兩邊要一樣 */
+async function seesOfD(viewer) {
+  const a = await as(viewer, `select id from public.posts where user_id = '${D}'`);
+  const b = await as(viewer, `select id from public.feed_page() where user_id = '${D}'`);
+  if (!a.ok || !b.ok) return { ok: false, err: a.err ?? b.err };
+  const ids = sorted(a.rows.map((x) => x.id));
+  return { ok: ids === sorted(b.rows.map((x) => x.id)), ids };
+}
+let seen = await seesOfD(E);
+check('f03: friend E sees only the friends post', seen.ok && seen.ids === sorted([dFriends]), JSON.stringify(seen));
+seen = await seesOfD(F);
+check('f03: stranger F sees nothing', seen.ok && seen.ids === '', JSON.stringify(seen));
+// E 單方面把 D 設成摯友 → 拿不到 D 的摯友貼文
+r = await as(E, `select public.set_close_friend('${D}', true)`);
+check('f03: E stars D (one-sided)', r.ok, r.err);
+r = await as(E, `select is_close from public.friendships where user_id = '${E}' and friend_id = '${D}'`);
+check('f03: E star saved on E row', r.ok && r.rows[0]?.is_close === true, JSON.stringify(r));
+seen = await seesOfD(E);
+check('f03: one-sided star does not reveal D close post', seen.ok && seen.ids === sorted([dFriends]), JSON.stringify(seen));
+r = await as(E, `update public.friendships set is_close = true where user_id = '${D}' and friend_id = '${E}'`);
+check('f03: E cannot flip D star directly', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+r = await db.query(`select is_close from public.friendships where user_id = '${D}' and friend_id = '${E}'`);
+check('f03: D row still not close', r.rows[0]?.is_close === false, JSON.stringify(r.rows));
+// D 把 E 設成摯友 → E 看得到摯友貼文（私人仍看不到）；重新讀取仍是 ☆
+r = await as(D, `select public.set_close_friend('${E}', true)`);
+check('f03: D stars E', r.ok, r.err);
+seen = await seesOfD(E);
+check('f03: starred E sees friends + close, never private', seen.ok && seen.ids === sorted([dFriends, dClose]), JSON.stringify(seen));
+r = await as(D, `select f.friend_id, f.is_close from public.friendships f where f.user_id = '${D}' and f.status = 'accepted'`);
+check('f03: D star persists (fresh read)', r.ok && r.rows.length === 1 && r.rows[0].is_close === true, JSON.stringify(r));
+r = await as(E, `select id from public.posts where id = '${dPrivate}'`);
+check('f03: private post hidden even from close friend', r.ok && r.rows.length === 0, JSON.stringify(r));
+// 不能把非好友設成摯友（不會長出好友關係），陌生人照樣看不到
+r = await as(D, `select public.set_close_friend('${F}', true)`);
+r = await db.query(`select count(*)::int n from public.friendships where user_id = '${D}' and friend_id = '${F}'`);
+check('f03: starring a stranger creates nothing', r.rows[0].n === 0, JSON.stringify(r.rows));
+seen = await seesOfD(F);
+check('f03: stranger F still sees nothing', seen.ok && seen.ids === '', JSON.stringify(seen));
+// D 取消 E 的摯友 → E 又只看得到好友貼文
+r = await as(D, `select public.set_close_friend('${E}', false)`);
+check('f03: D unstars E', r.ok, r.err);
+seen = await seesOfD(E);
+check('f03: after unstar E sees only friends post', seen.ok && seen.ids === sorted([dFriends]), JSON.stringify(seen));
+// F 成為好友但沒被設摯友 → 只看得到好友貼文
+r = await as(D, `select public.send_friend_request('fay_h') as s`);
+r = await as(F, `select public.accept_friend_request('${D}')`);
+check('f03: F accepts D', r.ok, r.err);
+seen = await seesOfD(F);
+check('f03: unstarred friend F sees only friends post', seen.ok && seen.ids === sorted([dFriends]), JSON.stringify(seen));
+// 封鎖：D 再把 E 設成摯友，E 封鎖 D → E 什麼都看不到，☆ 跟著好友關係一起消失
+r = await as(D, `select public.set_close_friend('${E}', true)`);
+check('f03: D stars E again', r.ok, r.err);
+r = await as(E, `insert into public.blocks (blocker, blocked) values ('${E}','${D}')`);
+check('f03: E blocks D', r.ok, r.err);
+seen = await seesOfD(E);
+check('f03: blocked: E sees nothing of D', seen.ok && seen.ids === '', JSON.stringify(seen));
+r = await db.query(`select count(*)::int n from public.friendships where (user_id = '${D}' and friend_id = '${E}') or (user_id = '${E}' and friend_id = '${D}')`);
+check('f03: blocked: friendship and star removed', r.rows[0].n === 0, JSON.stringify(r.rows));
+r = await as(D, `insert into public.blocks (blocker, blocked) values ('${D}','${F}')`);
+check('f03: D blocks F', r.ok, r.err);
+seen = await seesOfD(F);
+check('f03: blocked by author: F sees nothing', seen.ok && seen.ids === '', JSON.stringify(seen));
+
 // 16 anon has nothing
 await db.exec('begin');
 let anonErr = null;
