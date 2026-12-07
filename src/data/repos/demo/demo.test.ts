@@ -54,4 +54,47 @@ describe('demo repos', () => {
     expect(await repos.body.getBody()).toBeNull();
     expect(await repos.body.latestWeight()).toBeNull();
   });
+
+  describe('G3：改身高／出生年進入能量模式時清債（對應 0014）', () => {
+    const body = {
+      heightCm: 160,
+      sex: 'unspecified' as const,
+      birthYear: 2000,
+      activityLevel: 'light' as const,
+      goalMode: 'maintain' as const,
+      targetWeightKg: null,
+    };
+
+    async function setup() {
+      await repos.auth.signIn({ email: 'a@b.c', password: 'x' });
+      await repos.profile.upsertMe({
+        handle: 'dorm_me',
+        displayName: '我',
+        avatar: DEFAULT_AVATAR,
+      });
+      await repos.body.logWeight(50); // 160 cm → BMI 19.5
+      await repos.body.saveBody(body);
+      await repos.dev?.addDebt(5);
+      expect((await repos.game.getState())?.debtPoints).toBeGreaterThan(0);
+    }
+
+    it('keeps debt when the new height still gives BMI ≥ 18.5', async () => {
+      await setup();
+      const before = (await repos.game.getState())?.debtPoints;
+      await repos.body.saveBody({ ...body, heightCm: 162, goalMode: 'lose', targetWeightKg: 49 });
+      expect((await repos.game.getState())?.debtPoints).toBe(before);
+    });
+
+    it('clears debt and puff when a taller height drops BMI below 18.5', async () => {
+      await setup();
+      await repos.body.saveBody({ ...body, heightCm: 170 }); // BMI 17.3
+      expect(await repos.game.getState()).toMatchObject({ debtPoints: 0, puffLevel: 0 });
+    });
+
+    it('clears debt when the birth year makes the user under 18', async () => {
+      await setup();
+      await repos.body.saveBody({ ...body, birthYear: new Date().getFullYear() - 16 });
+      expect(await repos.game.getState()).toMatchObject({ debtPoints: 0, puffLevel: 0 });
+    });
+  });
 });
