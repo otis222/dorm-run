@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AvatarHead } from '@/components/avatar';
-import { Button, IconButton, Sheet, Text, TextField } from '@/components/ui';
+import { Button, Chip, IconButton, Sheet, Text, TextField } from '@/components/ui';
 import type { Post, PostComment } from '@/domain/types';
 import { useAddComment, useComments, useDeleteComment } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
@@ -68,6 +68,23 @@ export function CommentsSheet({ post, myId, now, onClose }: CommentsSheetProps) 
           ))
         )}
       </ScrollView>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.quick}
+        accessibilityLabel={t.comments.quickLabel}
+        keyboardShouldPersistTaps="handled"
+      >
+        {t.comments.quick.map((phrase) => (
+          <Chip
+            key={phrase}
+            label={phrase}
+            tone="butter"
+            selected={draft === phrase}
+            onPress={() => setDraft(phrase)}
+          />
+        ))}
+      </ScrollView>
       <TextField
         label={t.comments.label}
         hint={t.comments.hint}
@@ -87,4 +104,5 @@ const styles = StyleSheet.create({
   list: { maxHeight: 320 },
   listContent: { gap: space.md, paddingVertical: space.xs },
   item: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  quick: { gap: space.sm, paddingVertical: space.xs },
 });
