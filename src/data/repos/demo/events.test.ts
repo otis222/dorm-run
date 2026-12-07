@@ -95,6 +95,36 @@ describe('demo events（S18／S19 動友與揪團）', () => {
     await expect(repos.events.join('demo-event-1')).rejects.toEqual(new EventError('not_found'));
   });
 
+  // F09（12/04 回饋）：動友 → 陌生人只看得到公開活動；好友限定活動只給好友；封鎖兩邊都看不到
+  it('F09: events from non-friends are always public (strangers never see friends-only)', async () => {
+    const friendIds = new Set(DEMO_FRIENDS.map((f) => f.id));
+    const fromOthers = (await repos.events.list()).filter((e) => !friendIds.has(e.host.id));
+    expect(fromOthers.length).toBeGreaterThan(0);
+    expect(fromOthers.every((e) => e.visibility === 'public')).toBe(true);
+  });
+
+  it('F09: unfriending hides that person’s friends-only events (and they cannot be joined)', async () => {
+    const acheng = DEMO_FRIENDS[1]?.id ?? '';
+    expect(await repos.events.get('demo-event-1')).toMatchObject({ visibility: 'friends' });
+    await repos.social.removeFriend(acheng);
+    expect((await repos.events.list()).some((e) => e.id === 'demo-event-1')).toBe(false);
+    expect(await repos.events.get('demo-event-1')).toBeNull();
+    await expect(repos.events.join('demo-event-1')).rejects.toEqual(new EventError('not_found'));
+  });
+
+  it('F09: blocking a stranger hides their public event too', async () => {
+    const club = DEMO_STRANGERS[0]?.id ?? '';
+    expect((await repos.events.list()).some((e) => e.id === 'demo-event-2')).toBe(true);
+    await repos.social.block(club);
+    expect((await repos.events.list()).some((e) => e.id === 'demo-event-2')).toBe(false);
+    expect(await repos.events.get('demo-event-2')).toBeNull();
+    await expect(repos.events.join('demo-event-2')).rejects.toEqual(new EventError('not_found'));
+  });
+
+  // F09 已知缺口（要改 SQL，待人類決定，見 docs/reports/F09_F10_驗證報告.md）：
+  // 已經加入的活動，封鎖主辦人（或被主辦人封鎖）後仍看得到、仍是成員，Supabase 的 events_read 也一樣。
+  it.todo('F09 pending decision: what happens to an event I already joined after a block');
+
   it('a group photo after the start gives +25 EXP once and shows in the feed', async () => {
     const before = (await repos.profile.getMe())?.exp ?? 0;
     const r = await repos.events.groupPhoto('demo-event-5', 'sample:salad');

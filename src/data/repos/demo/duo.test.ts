@@ -102,6 +102,80 @@ describe('demo duo (揪朋友一起還債)', () => {
     expect(await repos.social.listInvites()).toEqual([]);
   });
 
+  // F10（12/04 回饋）：邀請、接受／拒絕、完成，獎勵不重複發——受邀那一端也要驗
+  const acceptIncoming = async () => {
+    await repos.dev?.simulateInvite();
+    const [inv] = await repos.social.listInvites();
+    const mine = await repos.game.respondInvite(inv?.id ?? '', true);
+    if (!mine) throw new Error('no task');
+    return { inviteId: inv?.id ?? '', task: mine };
+  };
+  const expOf = async () => (await repos.profile.getMe())?.exp ?? 0;
+
+  it('F10: the invitee finishing after the friend gets ×1.5 once; completing again is refused', async () => {
+    const { task } = await acceptIncoming();
+    jest.setSystemTime(t0 + DEMO_PARTNER_FINISH_MS + 1_000);
+    await repos.game.reportProgress(task.id, { steps: 3000 });
+    const before = await expOf();
+    const r = await repos.game.completeTask(task.id);
+    expect(r.settlement.breakdown.duo).toBe(30);
+    expect(await expOf()).toBe(before + r.settlement.exp);
+    await expect(repos.game.completeTask(task.id)).rejects.toMatchObject({ code: 'not_active' });
+    await repos.game.getState(); // 已經用 ×1.5 結算過：之後不會再補發
+    expect(await expOf()).toBe(before + r.settlement.exp);
+  });
+
+  it('F10: the invitee finishing first is topped up exactly once when the friend finishes', async () => {
+    const { task } = await acceptIncoming();
+    await repos.game.reportProgress(task.id, { steps: 3000 });
+    const solo = await repos.game.completeTask(task.id);
+    expect(solo.settlement.breakdown.duo).toBe(0);
+    const afterSolo = await expOf();
+    jest.setSystemTime(t0 + DEMO_PARTNER_FINISH_MS + 1_000);
+    await repos.game.getState();
+    const afterTopUp = await expOf();
+    expect(afterTopUp).toBeGreaterThan(afterSolo);
+    await repos.game.getState();
+    await repos.profile.getMe();
+    expect(await expOf()).toBe(afterTopUp);
+  });
+
+  it('F10: declining creates no task and no reward', async () => {
+    const activeBefore = await repos.game.listActiveTasks();
+    const expBefore = await expOf();
+    await repos.dev?.simulateInvite();
+    const [inv] = await repos.social.listInvites();
+    expect(await repos.game.respondInvite(inv?.id ?? '', false)).toBeNull();
+    const activeAfter = await repos.game.listActiveTasks();
+    expect(activeAfter.length).toBe(activeBefore.length);
+    expect(await expOf()).toBe(expBefore);
+    await expect(repos.game.respondInvite(inv?.id ?? '', true)).rejects.toMatchObject({
+      code: 'invite_gone',
+    });
+  });
+
+  it('F10: an invite from a friend I then block disappears and cannot be accepted', async () => {
+    await repos.dev?.simulateInvite();
+    const [inv] = await repos.social.listInvites();
+    await repos.social.block(star?.id ?? '');
+    expect(await repos.social.listInvites()).toEqual([]);
+    await expect(repos.game.respondInvite(inv?.id ?? '', true)).rejects.toMatchObject({
+      code: 'invite_gone',
+    });
+  });
+
+  it('F10: blocking the friend I invited before they accept leaves me solo (no bonus later)', async () => {
+    const task = await walkWithStar();
+    await repos.social.block(star?.id ?? '');
+    jest.setSystemTime(t0 + DEMO_AUTO_ACCEPT_MS + DEMO_PARTNER_FINISH_MS + 1_000);
+    expect((await repos.game.getTask(task.id))?.partnerId).toBeNull();
+    const r = await walkAll(task.id);
+    expect(r.settlement.breakdown.duo).toBe(0);
+    const exp = await expOf();
+    await repos.game.getState();
+    expect(await expOf()).toBe(exp);
+  });
+
   it('inbox activity lists friends reacting to my posts, newest first', async () => {
     await repos.social.shareMeal({ mealId: 'm1', visibility: 'friends', caption: null });
     expect(await repos.social.inboxActivity()).toEqual([]);
