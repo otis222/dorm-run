@@ -23,7 +23,7 @@ import {
   type IconName,
 } from '@/components/ui';
 import { ValueSlider } from '@/components/ValueSlider';
-import { appleStage, bmi, HEIGHT_RANGE, WEIGHT_RANGE } from '@/domain/rules';
+import { HEIGHT_RANGE, WEIGHT_RANGE } from '@/domain/rules';
 import type { ActivityLevel, Sex } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
 import { useOnboardingStore } from '@/stores/onboarding';
@@ -47,7 +47,6 @@ export default function BodyScreen() {
   const [birthYearError, setBirthYearError] = useState<string | null>(null);
 
   const appleSize = Math.min(width - 140, height * 0.32, 300);
-  const stage = appleStage(bmi(body.heightCm, body.weightKg));
 
   function onBirthYear(text: string) {
     const digits = text.replace(/\D/g, '').slice(0, 4);
@@ -107,7 +106,8 @@ export default function BodyScreen() {
             </View>
             <View style={styles.appleWrap}>
               <AppleGauge
-                stage={stage}
+                heightCm={body.heightCm}
+                weightKg={body.weightKg}
                 size={appleSize}
                 accessibilityLabel={t.body.appleLabel(body.heightCm, body.weightKg)}
               />

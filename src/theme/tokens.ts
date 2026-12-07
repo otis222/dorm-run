@@ -264,3 +264,23 @@ export const shadow = {
   primary: 'inset 0 1px 0 rgba(255,255,255,0.55), 0 10px 20px rgba(255,122,69,0.35)',
   float: '0 -8px 30px rgba(43,34,51,0.16)',
 } as const;
+
+/** S03 蘋果角色（程式畫的亮面蘋果）專用色；白天夜間共用，蘋果是插圖不是介面 */
+export const appleArt = {
+  skinLight: '#FF7A6B',
+  skin: '#E8322B',
+  skinDark: '#B3141C',
+  highlight: '#FFFFFF',
+  flesh: '#FCE6C4',
+  fleshEdge: '#F0C58E',
+  stem: '#7A4A2A',
+  face: '#4A2219',
+  mouth: '#8E2A22',
+  tongue: '#FF8A8A',
+  blush: '#FF8FA3',
+  seed: '#5A3420',
+  shadow: 'rgba(120,40,50,0.16)',
+  sweat: '#8CCBF2',
+  rays: '#FFC94D',
+  zzz: '#A08BEA',
+} as const;
