@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   interpolateColor,
@@ -15,37 +15,49 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { SlideToConfirm } from '@/components/SlideToConfirm';
 import { Pill, StepHeader, Text } from '@/components/ui';
-import { ValueSlider } from '@/components/ValueSlider';
 import { DEFAULT_AVATAR } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
 import { colors, layout, minTouch, motion, space } from '@/theme/tokens';
 
-const AUTO_FILL_AT = 0.9;
+/** 滑到底後先讓「叮」光效播一下再進 S03 */
+const LEAVE_DELAY = 650;
 
 /**
- * S02 漸變動畫開場（稿②、11/25-01）：滑桿 0→1，角色由圓滾滾沒精神 → 標準有活力。
+ * S02 漸變動畫開場（稿②、11/25-01；2026-12-07 改成只留底部一條）：
+ * 底部「Are you ready?」往右滑 0→1，角色跟著由圓滾滾沒精神 → 標準有活力，滑到底進 S03。
  * 全部由 shared value 驅動（UI thread）；文案用「沒精神 → 有活力」，不出現胖／醜字樣。
  */
 export default function IntroScreen() {
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
-  const [value, setValue] = useState(0);
-  const [unlocked, setUnlocked] = useState(false);
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const progress = useSharedValue(0);
   const shine = useSharedValue(0);
 
   const avatarWidth = Math.min(width * 0.52, height * 0.27);
 
+  useEffect(
+    () => () => {
+      if (leaving.current) clearTimeout(leaving.current);
+    },
+    [],
+  );
+
   function finish() {
-    setValue(1);
-    if (unlocked) return;
-    setUnlocked(true);
+    if (leaving.current) return;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     // 「叮」光效：減少動態時只淡入
     shine.set(
       reduceMotion
         ? withTiming(0.35, { duration: motion.transition })
         : withSequence(withTiming(1, { duration: 300 }), withTiming(0.35, { duration: 600 })),
+    );
+    leaving.current = setTimeout(
+      () => {
+        leaving.current = null;
+        router.push('/body');
+      },
+      reduceMotion ? 0 : LEAVE_DELAY,
     );
   }
 
@@ -80,23 +92,6 @@ export default function IntroScreen() {
           {t.intro.title}
         </Text>
 
-        <View style={styles.sliderRow}>
-          <Pill label={`🍟🧋 ${t.intro.left}`} tone="alt" />
-          <Pill label={`${t.intro.right} 🏃✨`} tone="mint" />
-        </View>
-        <ValueSlider
-          min={0}
-          max={1}
-          step={0.01}
-          hapticEvery={0.1}
-          value={value}
-          onChange={setValue}
-          onRelease={(v) => v >= AUTO_FILL_AT && finish()}
-          progress={progress}
-          accessibilityLabel={t.intro.sliderLabel}
-          accessibilityValueText={`${Math.round(value * 100)}%`}
-        />
-
         <View style={styles.stage}>
           <Animated.View
             style={[
@@ -116,22 +111,22 @@ export default function IntroScreen() {
             width={avatarWidth}
             transition={progress}
             showPlatform
-            accessibilityLabel={t.intro.avatarLabel(value)}
+            accessibilityLabel={t.intro.avatarLabel}
           />
         </View>
 
         <View style={styles.bottom}>
-          {unlocked ? null : (
-            <Text variant="callout" color="textMuted" align="center">
-              {t.intro.hint}
-            </Text>
-          )}
+          <View style={styles.sliderRow}>
+            <Pill label={`🍟🧋 ${t.intro.left}`} tone="alt" />
+            <Pill label={`${t.intro.right} 🏃✨`} tone="mint" />
+          </View>
           <SlideToConfirm
             label={t.intro.ready}
             hint={t.intro.readyHint}
             accessibilityLabel={t.intro.unlockLabel}
-            disabled={!unlocked}
-            onConfirm={() => router.push('/body')}
+            progress={progress}
+            hapticSteps={10}
+            onConfirm={finish}
           />
         </View>
       </SafeAreaView>
@@ -148,7 +143,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'flex-end',
   },
-  sliderRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.sm },
+  sliderRow: { flexDirection: 'row', justifyContent: 'space-between' },
   halo: {
     position: 'absolute',
     borderRadius: 9999,
