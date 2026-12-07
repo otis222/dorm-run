@@ -59,7 +59,9 @@ export function Ranking({ header }: { header: ReactElement }) {
       : '';
 
   return (
-    <Screen scroll={false} calm contentStyle={styles.screen}>
+    // 底部也留安全區（F01）：iOS 原生 tab 列浮在畫面上，不留的話「我的名次」會被蓋住；
+    // Android 的內容本來就在 tab 列上方，底部算出來是 0
+    <Screen scroll={false} calm edges={['top', 'bottom']} contentStyle={styles.screen}>
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={

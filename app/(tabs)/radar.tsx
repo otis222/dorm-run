@@ -133,7 +133,9 @@ export default function RadarScreen() {
   }
 
   return (
-    <Screen scroll={false} edges={['top']}>
+    // 底部也留安全區（F01）：iOS 原生 tab 列浮在畫面上，不留的話下方好友列會被蓋住、點不到；
+    // Android 的內容本來就在 tab 列上方，底部算出來是 0
+    <Screen scroll={false} edges={['top', 'bottom']}>
       <View style={styles.header}>
         <Text variant="title1" accessibilityRole="header" style={styles.flex}>
           {t.radar.title}

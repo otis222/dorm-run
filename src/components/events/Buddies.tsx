@@ -1,6 +1,7 @@
 import { router, type Href } from 'expo-router';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { STATUS_TONE } from '@/components/radar';
 import { PersonRow } from '@/components/social/PersonRow';
@@ -125,14 +126,18 @@ export function Buddies({ header }: { header: ReactElement }) {
         <View style={styles.fabSpace} />
       </Screen>
 
-      <View style={styles.fab}>
-        <Button
-          icon="plus"
-          label={t.events.create}
-          accessibilityLabel={t.events.createA11y}
-          onPress={() => router.push('/event/new' as Href)}
-        />
-      </View>
+      {/* 「揪團」浮在右下（F01）：iOS 原生 tab 列浮在畫面上，用底部安全區把按鈕推到 tab 列上方；
+          背景照樣鋪到底。Android 的內容本來就在 tab 列上方，底部算出來是 0 */}
+      <SafeAreaView style={StyleSheet.absoluteFill} edges={['bottom']} pointerEvents="box-none">
+        <View style={styles.fab} pointerEvents="box-none">
+          <Button
+            icon="plus"
+            label={t.events.create}
+            accessibilityLabel={t.events.createA11y}
+            onPress={() => router.push('/event/new' as Href)}
+          />
+        </View>
+      </SafeAreaView>
     </View>
   );
 }
@@ -152,5 +157,5 @@ const styles = StyleSheet.create({
   section: { gap: space.sm },
   safety: { flexDirection: 'row', alignItems: 'center', padding: space.md },
   fabSpace: { height: minTouch * 2 },
-  fab: { position: 'absolute', right: space.xl, bottom: space.xl },
+  fab: { flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end', padding: space.xl },
 });

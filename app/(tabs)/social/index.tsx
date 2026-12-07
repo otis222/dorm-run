@@ -93,6 +93,8 @@ function Feed({ header }: { header: ReactElement }) {
   return (
     <Screen scroll={false} calm contentStyle={styles.listScreen}>
       <FlatList
+        // iOS：最後幾則不被浮在上面的 tab 列蓋住（切換分段後重新掛上的列表也要自己開，F01）
+        contentInsetAdjustmentBehavior="automatic"
         data={posts}
         keyExtractor={(p) => p.id}
         renderItem={({ item }) => (
