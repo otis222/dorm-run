@@ -25,19 +25,27 @@ function meOf(s: DemoState): string {
   return s.session.userId;
 }
 
+/** 我封鎖的人（Demo 只有我這一端；跟 is_blocked_between 一樣當作雙向） */
+function blockedIds(s: DemoState): Set<string> {
+  return new Set(settleDemoSocial(s.social).blocked.map((b) => b.userId));
+}
+
+/** 跟 0015 的 events_read 一樣：主辦人跟我有封鎖 → 看不到（就算我已經加入；成員資格保留，解除封鎖就恢復） */
 function visible(s: DemoState, e: DemoEvent, me: string): boolean {
-  if (e.hostId === me || e.memberIds.includes(me)) return true;
-  const social = settleDemoSocial(s.social);
-  if (social.blocked.some((b) => b.userId === e.hostId)) return false;
-  if (e.visibility === 'public') return true;
-  return social.friends.some((f) => f.userId === e.hostId);
+  if (e.hostId === me) return true;
+  if (blockedIds(s).has(e.hostId)) return false;
+  if (e.memberIds.includes(me) || e.visibility === 'public') return true;
+  return settleDemoSocial(s.social).friends.some((f) => f.userId === e.hostId);
 }
 
 function toEvent(s: DemoState, e: DemoEvent, me: string): GroupEvent | null {
   const person = (id: string): Profile | null => (id === me ? s.me : demoPerson(id));
   const host = person(e.hostId);
   if (!host) return null;
-  const members = [e.hostId, ...e.memberIds.filter((id) => id !== e.hostId)]
+  // 跟 0015 的 event_members_read 一樣：成員名單不列出跟我有封鎖的人（人數也跟著少，跟 Supabase 一致）
+  const blocked = blockedIds(s);
+  const memberIds = e.memberIds.filter((id) => !blocked.has(id));
+  const members = [e.hostId, ...memberIds.filter((id) => id !== e.hostId)]
     .map(person)
     .filter((p): p is Profile => p !== null)
     .map((p): PublicProfile => toPublic(p));
@@ -52,7 +60,7 @@ function toEvent(s: DemoState, e: DemoEvent, me: string): GroupEvent | null {
     visibility: e.visibility,
     note: e.note,
     status: e.status,
-    memberCount: e.memberIds.length + e.extraMembers,
+    memberCount: memberIds.length + e.extraMembers,
     members,
     joined: e.memberIds.includes(me),
     isHost: e.hostId === me,

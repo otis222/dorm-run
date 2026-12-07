@@ -479,7 +479,112 @@ await db.exec(`update public.task_watchers set last_seen = now() - interval '2 d
 r = await db.query(`select private.cleanup_task_watchers() as n`);
 check('cheer: cleanup removes watcher rows older than 1 day', r.rows[0].n === 1 && (await db.query(`select count(*)::int n from public.task_watchers where task_id = '${cTask}'`)).rows[0].n === 0, JSON.stringify(r.rows));
 
-// 15g F03 摯友與好友動態：三個新帳號 D、E、F（D＝發文者、E＝好友、F＝陌生人），不影響前面的情境。
+// 15g F09 揪團可見範圍與封鎖（12/04 回饋）：B 封鎖了 A（15 blocks）；到這裡沒有任何好友關係
+r = await as(B, `insert into public.events (host_id, sport, starts_at, place_name, capacity, visibility) values ('${B}','慢跑', now() + interval '1 day','大同大學操場', 6, 'public') returning id`);
+check('f09: blocker B hosts a public event', r.ok, r.err); const blockerEv = r.rows?.[0]?.id;
+r = await as(A, `insert into public.events (host_id, sport, starts_at, place_name, capacity, visibility) values ('${A}','散步', now() + interval '1 day','大同大學操場', 6, 'public') returning id`);
+check('f09: blocked A hosts a public event', r.ok, r.err); const blockedEv = r.rows?.[0]?.id;
+r = await as(A, `select id from public.events where id = '${blockerEv}'`);
+check('f09: blocked user cannot see the blocker’s public event', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select id from public.events where id = '${blockedEv}'`);
+check('f09: blocker cannot see the blocked user’s public event (both ways)', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select public.join_event('${blockerEv}')`);
+check('f09: blocked user cannot join the blocker’s event', !r.ok && /event not found/.test(r.err), JSON.stringify(r));
+r = await as(B, `select public.join_event('${blockedEv}')`);
+check('f09: blocker cannot join the blocked user’s event', !r.ok && /event not found/.test(r.err), JSON.stringify(r));
+r = await as(A, `select user_id from public.event_members where event_id = '${blockerEv}'`);
+check('f09: blocked user cannot read the blocker’s event members', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(C, `select id from public.events where id in ('${blockerEv}','${blockedEv}')`);
+check('f09: unblocked stranger C sees both public events', r.ok && r.rows.length === 2, JSON.stringify(r));
+r = await as(C, `insert into public.events (host_id, sport, starts_at, place_name, capacity, visibility) values ('${C}','瑜伽', now() + interval '1 day','中山運動中心', 6, 'friends') returning id`);
+check('f09: C hosts a friends-only event', r.ok, r.err); const cFriendsEv = r.rows?.[0]?.id;
+r = await as(A, `select id from public.events where id = '${cFriendsEv}'`);
+check('f09: stranger cannot see a friends-only event', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select public.join_event('${cFriendsEv}')`);
+check('f09: stranger cannot join a friends-only event', !r.ok && /event not found/.test(r.err), JSON.stringify(r));
+r = await as(A, `select user_id from public.event_members where event_id = '${cFriendsEv}'`);
+check('f09: stranger cannot read a friends-only event’s members', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select public.send_friend_request('carol_h') as s`);
+r = await as(C, `select public.accept_friend_request('${B}')`);
+check('f09: B and C are friends again', r.ok, r.err);
+r = await as(B, `select id from public.events where id = '${cFriendsEv}'`);
+check('f09: friend sees the friends-only event', r.ok && r.rows.length === 1, JSON.stringify(r));
+
+// 15h F10 雙人邀請（12/04 回饋）：B、C 是好友。接受、建立夥伴任務、發 EXP 都只能走 Edge Function
+const bDuoTask = '99999999-9999-9999-9999-999999999999';
+await db.exec(`insert into public.tasks (id, user_id, kind, title, target, repay_points, status, accepted_at, deadline_at) values ('${bDuoTask}','${B}','steps','走路','{"steps":3000}', 3, 'accepted', now(), now() + interval '6 hours')`);
+r = await as(B, `insert into public.invites (from_user, to_user, kind, task_id) values ('${B}','${C}','move_together','${bDuoTask}') returning id`);
+check('f10: B invites friend C with a task', r.ok, r.err); const duoInvite = r.rows?.[0]?.id;
+r = await as(C, `select task_kind, task_points, task_open from public.my_invites() where id = '${duoInvite}'`);
+check('f10: C sees the invite with the task summary', r.ok && r.rows[0]?.task_kind === 'steps' && r.rows[0]?.task_points === 3 && r.rows[0]?.task_open === true, JSON.stringify(r));
+r = await as(C, `update public.invites set status = 'accepted' where id = '${duoInvite}'`);
+check('f10: invitee cannot accept by writing invites.status', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+r = await as(C, `insert into public.tasks (user_id, partner_id, pair_task_id, kind, title, target, repay_points, status) values ('${C}','${B}','${bDuoTask}','steps','走路','{"steps":3000}', 3, 'accepted')`);
+check('f10: invitee cannot create the paired task directly', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+r = await as(C, `insert into public.exp_ledger (user_id, amount, reason, ref_id) values ('${C}', 30, 'duo_bonus', '${bDuoTask}')`);
+check('f10: client cannot award duo_bonus EXP', !r.ok, JSON.stringify(r));
+r = await as(B, `update public.tasks set status = 'completed' where id = '${bDuoTask}'`);
+check('f10: inviter cannot complete the task directly', !r.ok && /permission denied/.test(r.err), JSON.stringify(r));
+r = await as(C, `select id from public.tasks where id = '${bDuoTask}'`);
+check('f10: invitee still cannot read the inviter’s task', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `insert into public.invites (from_user, to_user, kind, task_id) values ('${B}','${C}','move_together','44444444-4444-4444-4444-444444444444') returning id`);
+check('f10: an invite pointing at someone else’s task can be inserted', r.ok, r.err); const spoofInvite = r.rows?.[0]?.id;
+r = await as(C, `select task_kind, task_points, task_open from public.my_invites() where id = '${spoofInvite}'`);
+check('f10: …but my_invites leaks nothing about that task', r.ok && r.rows.length === 1 && r.rows[0].task_kind === null && r.rows[0].task_points === null && r.rows[0].task_open === false, JSON.stringify(r));
+r = await as(B, `insert into public.invites (from_user, to_user, kind) values ('${B}','${A}','move_together')`);
+check('f10: cannot invite someone across a block', !r.ok, JSON.stringify(r));
+
+r = await as(C, `select public.remove_friend('${B}')`);
+check('f09: C unfriends B', r.ok, r.err);
+r = await as(B, `select id from public.events where id = '${cFriendsEv}'`);
+check('f09: after unfriending, the friends-only event disappears', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(C, `select id from public.my_invites() where id = '${duoInvite}'`);
+check('f10: after unfriending, the pending invite disappears', r.ok && r.rows.length === 0, JSON.stringify(r));
+
+// 15i F09 B1（0015）：已經加入的活動，封鎖後雙方都看不到對方主辦的活動與對方這個參加者；解除封鎖後恢復
+const nameOf = (rows) => rows.map((x) => (x.user_id === A ? 'A' : x.user_id === B ? 'B' : 'C')).sort().join();
+r = await as(B, `delete from public.blocks where blocker = '${B}' and blocked = '${A}'`);
+check('b1: B unblocks A', r.ok, r.err);
+r = await as(B, `insert into public.events (host_id, sport, starts_at, place_name, capacity, visibility) values ('${B}','慢跑', now() + interval '1 day','大同大學操場', 6, 'public') returning id`);
+const bHosted = r.rows?.[0]?.id;
+r = await as(C, `insert into public.events (host_id, sport, starts_at, place_name, capacity, visibility) values ('${C}','羽球', now() + interval '1 day','大同大學體育館', 6, 'public') returning id`);
+const cHosted = r.rows?.[0]?.id;
+for (const [u, ev] of [[A, bHosted], [C, bHosted], [A, cHosted], [B, cHosted]]) {
+  r = await as(u, `select public.join_event('${ev}')`);
+  if (!r.ok) check('b1: setup join', false, r.err);
+}
+r = await as(A, `select user_id from public.event_members where event_id = '${bHosted}'`);
+check('b1: before the block A sees B, C in B’s event', r.ok && nameOf(r.rows) === 'A,B,C', JSON.stringify(r));
+r = await as(B, `insert into public.blocks (blocker, blocked) values ('${B}','${A}')`);
+check('b1: B blocks A again', r.ok, r.err);
+r = await as(A, `select id from public.events where id = '${bHosted}'`);
+check('b1: blocked member no longer sees the blocker’s event', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select user_id from public.event_members where event_id = '${bHosted}'`);
+check('b1: blocked member cannot read that event’s members', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select user_id from public.event_members where event_id = '${bHosted}'`);
+check('b1: host no longer sees the blocked member', r.ok && nameOf(r.rows) === 'B,C', JSON.stringify(r));
+r = await as(A, `select public.join_event('${bHosted}')`);
+check('b1: blocked member cannot rejoin', !r.ok && /event not found/.test(r.err), JSON.stringify(r));
+r = await as(A, `select id from public.events where id = '${cHosted}'`);
+check('b1: third-party event stays visible', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(A, `select user_id from public.event_members where event_id = '${cHosted}'`);
+check('b1: third-party event hides the blocker from A', r.ok && nameOf(r.rows) === 'A,C', JSON.stringify(r));
+r = await as(B, `select user_id from public.event_members where event_id = '${cHosted}'`);
+check('b1: third-party event hides A from the blocker', r.ok && nameOf(r.rows) === 'B,C', JSON.stringify(r));
+r = await as(C, `select user_id from public.event_members where event_id = '${cHosted}'`);
+check('b1: uninvolved host still sees everyone', r.ok && nameOf(r.rows) === 'A,B,C', JSON.stringify(r));
+r = await db.query(`select count(*)::int n from public.event_members where event_id = '${bHosted}' and user_id = '${A}'`);
+check('b1: membership is kept (hidden, not deleted)', r.rows[0].n === 1, JSON.stringify(r.rows));
+r = await as(B, `delete from public.blocks where blocker = '${B}' and blocked = '${A}'`);
+check('b1: B unblocks A', r.ok, r.err);
+r = await as(A, `select id from public.events where id = '${bHosted}'`);
+check('b1: after unblocking A sees the event again', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(B, `select user_id from public.event_members where event_id = '${bHosted}'`);
+check('b1: after unblocking the host sees A again', r.ok && nameOf(r.rows) === 'A,B,C', JSON.stringify(r));
+r = await as(A, `select user_id from public.event_members where event_id = '${cHosted}'`);
+check('b1: after unblocking third-party members are back', r.ok && nameOf(r.rows) === 'A,B,C', JSON.stringify(r));
+
+// 15j F03 摯友與好友動態：三個新帳號 D、E、F（D＝發文者、E＝好友、F＝陌生人），不影響前面的情境。
 //   摯友範圍看的是「發文者把你設成摯友」；單方面把對方設成摯友拿不到對方的摯友內容；私人與封鎖一律看不到。
 const D = '44444444-4444-4444-4444-444444444444';
 const E = '55555555-5555-5555-5555-555555555555';
@@ -565,7 +670,7 @@ check('f03: D blocks F', r.ok, r.err);
 seen = await seesOfD(F);
 check('f03: blocked by author: F sees nothing', seen.ok && seen.ids === '', JSON.stringify(seen));
 
-// 15b G3／F06：改身高或出生年進入能量模式也清債（0014）
+// 15k G3／F06：改身高或出生年進入能量模式也清債（0014）
 const G = '77777777-7777-7777-7777-777777777777';
 await db.exec(`insert into auth.users values ('${G}','gina@x')`);
 r = await as(G, `insert into public.profiles (id, handle, display_name) values ('${G}','gina_h','Gina') returning id`);

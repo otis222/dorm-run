@@ -188,7 +188,7 @@ export const repos: Repos = DEMO_MODE ? createDemoRepos() : createSupabaseRepos(
 | activity_daily | 每日步數 | 本人 | 本人 |
 | friendships、blocks、reports | 好友、封鎖、檢舉 | 雙方／本人 | RPC／本人 |
 | posts、post_reactions、post_comments | 動態牆 | 依可見範圍 | 本人 |
-| events、event_members、invites | 動友、揪團、邀請 | 依可見範圍／當事人 | 本人／RPC／伺服器 |
+| events、event_members、invites | 動友、揪團、邀請 | 依可見範圍／當事人（封鎖雙向：看不到對方主辦的活動、成員名單不列對方，0015） | 本人／RPC／伺服器 |
 | presence | 雷達模糊位置 | 本人＋好友（未過期） | 本人（trigger 強制模糊） |
 | achievements | 成就 | 本人＋好友 | 伺服器 |
 
