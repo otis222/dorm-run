@@ -3,10 +3,12 @@ import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   interpolate,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -24,6 +26,10 @@ type SlideToConfirmProps = {
   accessibilityLabel: string;
   onConfirm: () => void;
   disabled?: boolean;
+  /** 把手位置（0–1）同步寫進這個 shared value，讓畫面其他東西跟著滑（S02 角色變化） */
+  progress?: SharedValue<number>;
+  /** 每滑過 1/hapticSteps 輕觸一次；不給就不震 */
+  hapticSteps?: number;
 };
 
 /** 稿② 底部「Are you ready?」滑動解鎖鈕（立體軌道＋蜜桃色把手） */
@@ -33,6 +39,8 @@ export function SlideToConfirm({
   accessibilityLabel,
   onConfirm,
   disabled = false,
+  progress,
+  hapticSteps,
 }: SlideToConfirmProps) {
   const width = useSharedValue(0);
   const x = useSharedValue(0);
@@ -50,6 +58,18 @@ export function SlideToConfirm({
     'worklet';
     x.set(Math.min(maxTravel(), Math.max(0, translationX)));
   };
+
+  const tick = () => {
+    void Haptics.selectionAsync();
+  };
+  useAnimatedReaction(
+    () => Math.min(1, x.get() / maxTravel()),
+    (now, prev) => {
+      if (progress) progress.set(now);
+      if (!hapticSteps || prev === null) return;
+      if (Math.floor(now * hapticSteps) !== Math.floor(prev * hapticSteps)) scheduleOnRN(tick);
+    },
+  );
 
   const pan = usePanGesture({
     enabled: !disabled,
@@ -88,7 +108,11 @@ export function SlideToConfirm({
       accessibilityHint={hint}
       accessibilityState={{ disabled }}
       accessibilityActions={[{ name: 'activate' }]}
-      onAccessibilityAction={() => !disabled && confirm()}
+      onAccessibilityAction={() => {
+        if (disabled) return;
+        x.set(withTiming(maxTravel(), { duration: motion.micro }));
+        confirm();
+      }}
     >
       <Animated.View style={[styles.labelWrap, labelStyle]} pointerEvents="none">
         <Text variant="title3" tight color={disabled ? 'textMuted' : 'text'}>

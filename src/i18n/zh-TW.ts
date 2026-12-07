@@ -84,12 +84,10 @@ export const zhTW = {
     title: '拖拖看，讓角色醒過來',
     left: '沒精神',
     right: '有活力',
-    sliderLabel: '拖曳看看角色的變化',
-    hint: '把滑桿拉到右邊 →',
     ready: 'Are you ready?',
-    readyHint: '往右滑開始',
-    unlockLabel: '往右滑開始設定',
-    avatarLabel: (p: number) => `角色從沒精神變成有活力，目前 ${Math.round(p * 100)}%`,
+    readyHint: '往右滑，讓角色醒過來',
+    unlockLabel: '往右滑：角色從沒精神變成有活力，滑到底開始設定',
+    avatarLabel: '預設角色，會跟著下方滑塊從沒精神變成有活力',
   },
 
   // S03 身高體重

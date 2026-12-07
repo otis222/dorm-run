@@ -36,7 +36,7 @@ type SpriteProps = {
   bounceKey?: string | number;
 };
 
-/** 還債小精靈（戴運動頭帶的貓）：idle 上下浮動 2 秒一循環；換表情／台詞時彈跳一次（docs/04 §5） */
+/** 還債小精靈（戴條紋頭帶的紫色貓咪，2026-12-04 F08 換圖）：idle 上下浮動 2 秒一循環；換表情／台詞時彈跳一次（docs/04 §5） */
 export function Sprite({
   mood = 'idle',
   size,
