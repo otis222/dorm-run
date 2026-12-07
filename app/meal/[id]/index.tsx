@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Sprite } from '@/components/avatar';
@@ -13,7 +13,6 @@ import {
   IconButton,
   Pill,
   Screen,
-  Segmented,
   Sheet,
   Text,
   TextField,
@@ -22,74 +21,81 @@ import { presetToItem, type FoodPreset } from '@/domain/foods';
 import { PORTION_SCALES, scaleMealItem, type MealItem, type MealSlot } from '@/domain/rules';
 import type { Meal, PhotoSource } from '@/domain/types';
 import {
+  dropQueuedPhoto,
   processMealQueue,
   useChangeMealSlot,
   useMeal,
   useMealPhoto,
   useQueuedMeal,
   useRecomputeMeal,
+  useRecordedIssue,
   useRetryAnalyze,
+  useSaveManualItems,
 } from '@/features/meals/hooks';
+import { mealIssueOf, retryKindOf, type MealIssue } from '@/features/meals/issue';
 import { useMealShare, useShareMeal } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { goBack } from '@/lib/nav';
 import { useShareSettings, type ShareChoice } from '@/stores/share';
+import type { QueuedMeal } from '@/stores/mealQueue';
 import { colors, minTouch, radius, space, stroke } from '@/theme/tokens';
 
 const SLOTS: readonly MealSlot[] = ['breakfast', 'lunch', 'snack', 'dinner', 'late_night'];
+/** 上傳失敗幾次後才提供「不附照片」（偶爾斷線不用急著放棄照片） */
+const DROP_PHOTO_AFTER = 2;
 
 /**
- * S09 分析結果：照片、店名、總熱量（估計）、三大營養素、品項（點一下改名／份量／刪除，3 次點擊內）、
- * 建議／影響卡 → 「看小精靈怎麼說」S10。也負責「分析中」「離線待上傳」「看不出來 → 手動輸入」。
+ * S09 分析結果：照片、店名、總熱量（估計）、品項（點一下改名／份量／刪除，3 次點擊內）、
+ * 營養素與建議／影響卡、分享 → 底部固定「看小精靈怎麼說」S10。
+ * 還沒有結果時（F04）：講清楚是照片沒傳上去、連不上、辨識服務出錯、還是看不出食物，
+ * 每一種都能重試（能重試的話）＋手動登記；離線選的品項先記在手機，連上再同步。
  */
 export default function MealResultScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const mealQuery = useMeal(id);
   const queued = useQueuedMeal(id);
+  const recorded = useRecordedIssue(id);
   const meal = mealQuery.data ?? null;
   const remotePhoto = useMealPhoto(meal);
   const photo = remotePhoto.data ?? localPhotoSource(queued?.photoUri);
 
-  let body;
-  if (!meal) {
-    if (queued)
-      body = (
-        <Waiting
-          photo={photo}
-          offline={queued.attempts > 0 || !!queued.lastError}
-          dailyLimit={queued.lastError === 'daily_limit'}
-        />
-      );
-    else if (mealQuery.isLoading) body = <ActivityIndicator color={colors.primaryText} />;
-    else body = <Text color="textMuted">{t.meal.notFound}</Text>;
-  } else if (meal.status === 'analyzing' && meal.photoPath) {
-    body = (
-      <Waiting
-        photo={photo}
-        offline={false}
-        dailyLimit={false}
-        mealId={queued ? undefined : meal.id}
-      />
-    );
-  } else if (meal.status === 'failed' || meal.items.length === 0) {
-    body = <ManualEntry meal={meal} photo={photo} />;
-  } else {
-    body = <Result meal={meal} photo={photo} />;
+  if (meal && meal.items.length > 0 && (meal.status === 'ready' || meal.status === 'manual')) {
+    return <Result meal={meal} photo={photo} />;
   }
 
+  let body;
+  if (meal || queued) {
+    body = (
+      <NoResult
+        mealId={id}
+        meal={meal}
+        queued={queued}
+        issue={mealIssueOf(meal, queued, recorded)}
+        photo={photo}
+      />
+    );
+  } else if (mealQuery.isLoading) {
+    body = <ActivityIndicator color={colors.primaryText} />;
+  } else {
+    body = <Text color="textMuted">{t.meal.notFound}</Text>;
+  }
+  return <Page>{body}</Page>;
+}
+
+function Page({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   return (
-    <Screen scroll edges={['top', 'bottom']}>
+    <Screen scroll edges={['top', 'bottom']} footer={footer}>
       <View style={styles.header}>
         <IconButton
           icon="arrow-left"
           accessibilityLabel={t.common.back}
           onPress={() => goBack('/' as Href)}
         />
-        <Text variant="title2" accessibilityRole="header">
+        <Text variant="title2" accessibilityRole="header" style={styles.flex}>
           {t.meal.title}
         </Text>
       </View>
-      {body}
+      {children}
     </Screen>
   );
 }
@@ -107,86 +113,156 @@ function Photo({ source }: { source: PhotoSource | null }) {
   );
 }
 
-/** 分析中／離線待上傳 */
-function Waiting({
-  photo,
-  offline,
-  dailyLimit,
+/** 還沒有結果：狀態卡（原因＋重試）＋手動登記 */
+function NoResult({
   mealId,
+  meal,
+  queued,
+  issue,
+  photo,
 }: {
+  mealId: string;
+  meal: Meal | null;
+  queued: QueuedMeal | undefined;
+  issue: MealIssue | null;
   photo: PhotoSource | null;
-  offline: boolean;
-  dailyLimit: boolean;
-  /** 有給＝佇列裡沒有它（例：別支手機拍的），提供手動重試 */
-  mealId?: string;
 }) {
   const retry = useRetryAnalyze();
-  const line = dailyLimit ? t.meal.dailyLimit : offline ? t.meal.queued : t.meal.analyzing;
+  const save = useSaveManualItems();
+  const [wantManual, setWantManual] = useState(false);
+  const draft = queued?.manualItems ?? [];
+  const noPhoto = !meal?.photoPath && !queued?.photoUri;
+  const inProgress = issue === null || issue === 'uploading';
+  const retryKind = retryKindOf(issue, { queued: !!queued, hasCloudPhoto: !!meal?.photoPath });
+  const busy = save.isPending || retry.isPending;
+  const showPicker = noPhoto || !inProgress || wantManual || draft.length > 0;
+
+  const saveItems = (items: MealItem[]) => save.mutate({ mealId, meal, items });
+  const pick = (food: FoodPreset) => saveItems([...draft, presetToItem(food)]);
+  const onRetry = () => {
+    if (retryKind === 'queue') void processMealQueue();
+    else if (retryKind === 'analyze') retry.mutate(mealId);
+  };
+  const retryButton = retryKind ? (
+    <Button
+      kind="secondary"
+      icon="refresh"
+      label={retryKind === 'queue' ? t.meal.queuedRetry : t.meal.retryAnalyze}
+      disabled={busy}
+      onPress={onRetry}
+    />
+  ) : null;
+
+  let status: ReactNode = null;
+  if (draft.length > 0) {
+    status = <ManualDraft items={draft} disabled={busy} onChange={saveItems} retry={retryButton} />;
+  } else if (noPhoto && inProgress) {
+    status = <Text variant="headline">{t.meal.manualTitle}</Text>;
+  } else if (inProgress) {
+    status = (
+      <Card>
+        <View style={styles.center}>
+          <Sprite
+            size={96}
+            mood="idle"
+            line={issue === 'uploading' ? t.meal.uploading : t.meal.analyzing}
+          />
+          <ActivityIndicator color={colors.primaryText} />
+          <Text variant="footnote" color="textMuted" align="center">
+            {t.meal.analyzingHint}
+          </Text>
+        </View>
+        {/* 不在佇列（例：別支手機拍的、伺服器一直沒回）→ 可以請伺服器再分析一次 */}
+        {!queued && meal?.photoPath ? (
+          <Button
+            kind="secondary"
+            icon="refresh"
+            label={t.meal.retryAnalyze}
+            disabled={busy}
+            onPress={() => retry.mutate(mealId)}
+          />
+        ) : null}
+        {!wantManual ? (
+          <Button
+            kind="ghost"
+            icon="pencil-outline"
+            label={t.meal.manualNow}
+            onPress={() => setWantManual(true)}
+          />
+        ) : null}
+      </Card>
+    );
+  } else if (issue) {
+    const copy = t.meal.issue[issue];
+    status = (
+      <Card tone="butter" accessibilityRole="alert">
+        <Text variant="headline">{copy.title}</Text>
+        <Text>{copy.body}</Text>
+        {retryButton}
+        {issue === 'upload' && (queued?.attempts ?? 0) >= DROP_PHOTO_AFTER ? (
+          <Button
+            kind="ghost"
+            icon="image-off-outline"
+            label={t.meal.dropPhoto}
+            disabled={busy}
+            onPress={() => void dropQueuedPhoto(mealId)}
+          />
+        ) : null}
+      </Card>
+    );
+  }
+
   return (
     <>
       <Photo source={photo} />
-      <View style={styles.center}>
-        <Sprite size={110} mood={offline ? 'sleepy' : 'idle'} line={line} />
-        {!offline && !dailyLimit ? (
-          <>
-            <ActivityIndicator color={colors.primaryText} />
-            <Text variant="footnote" color="textMuted">
-              {t.meal.analyzingHint}
-            </Text>
-          </>
-        ) : null}
-      </View>
-      {offline ? (
-        <Button
-          kind="secondary"
-          icon="refresh"
-          label={t.meal.queuedRetry}
-          onPress={() => void processMealQueue()}
-        />
-      ) : null}
-      {mealId ? (
-        <Button
-          kind="secondary"
-          icon="refresh"
-          label={t.meal.retryAnalyze}
-          disabled={retry.isPending}
-          onPress={() => retry.mutate(mealId)}
-        />
-      ) : null}
+      {status}
+      {save.isPending ? <Text color="textMuted">{t.meal.recomputing}</Text> : null}
+      {save.isError ? <Text color="primaryText">{t.common.genericError}</Text> : null}
+      {showPicker ? <FoodPicker onPick={pick} disabled={busy} /> : null}
     </>
   );
 }
 
-/** 看不出來（不是食物、AI 失敗）或沒照片 → 從常見食物選，點一下就好 */
-function ManualEntry({ meal, photo }: { meal: Meal; photo: PhotoSource | null }) {
-  const recompute = useRecomputeMeal();
-  const retry = useRetryAnalyze();
-  const pick = (food: FoodPreset) =>
-    recompute.mutate({ mealId: meal.id, items: [presetToItem(food)] });
+/** 離線手動選的品項（還在手機裡）：可以刪、可以再加，連上就同步 */
+function ManualDraft({
+  items,
+  disabled,
+  onChange,
+  retry,
+}: {
+  items: MealItem[];
+  disabled: boolean;
+  onChange: (items: MealItem[]) => void;
+  retry: ReactNode;
+}) {
+  const total = items.reduce((sum, i) => sum + i.kcal, 0);
   return (
-    <>
-      <Photo source={photo} />
-      {meal.status === 'failed' ? (
-        <Card tone="butter">
-          <Text variant="headline">{t.meal.failedTitle}</Text>
-          <Text>{t.meal.failedBody}</Text>
-          {meal.photoPath ? (
-            <Button
-              kind="secondary"
-              icon="refresh"
-              label={t.meal.retryAnalyze}
-              disabled={retry.isPending || recompute.isPending}
-              onPress={() => retry.mutate(meal.id)}
-            />
-          ) : null}
-        </Card>
-      ) : (
-        <Text variant="headline">{t.meal.manualTitle}</Text>
-      )}
-      {recompute.isPending ? <Text color="textMuted">{t.meal.recomputing}</Text> : null}
-      {recompute.isError ? <Text color="primaryText">{t.common.genericError}</Text> : null}
-      <FoodPicker onPick={pick} disabled={recompute.isPending} />
-    </>
+    <Card tone="sky">
+      <Text variant="headline">{t.meal.manualPendingTitle}</Text>
+      <Text variant="footnote">{t.meal.manualPendingBody}</Text>
+      {items.map((item, index) => (
+        <View key={`${item.name}-${index}`} style={styles.draftRow}>
+          <View style={styles.flex}>
+            <Text>{item.name}</Text>
+            <Text variant="footnote" color="textMuted">
+              {item.portion}・{t.meal.kcal(item.kcal)}
+            </Text>
+          </View>
+          <IconButton
+            icon="close"
+            accessibilityLabel={t.meal.removeItem(item.name)}
+            onPress={() => {
+              if (!disabled) onChange(items.filter((_, i) => i !== index));
+            }}
+          />
+        </View>
+      ))}
+      <View style={styles.total}>
+        <Text variant="title3">{t.meal.totalKcal(total)}</Text>
+        <Pill label={t.meal.estimate} tone="alt" size="sm" />
+      </View>
+      {retry}
+    </Card>
   );
 }
 
@@ -223,33 +299,37 @@ function Result({ meal, photo }: { meal: Meal; photo: PhotoSource | null }) {
   const save = (items: MealItem[]) => recompute.mutate({ mealId: meal.id, items });
   const editingItem = editing === null ? undefined : meal.items[editing];
 
-  return (
+  // 主操作固定在底部（F04：放大字級時內容捲動，按鈕一直找得到）
+  const footer = (
     <>
+      {share.isError ? <Text color="primaryText">{t.share.failed}</Text> : null}
+      <Button
+        size="lg"
+        icon="emoticon-happy-outline"
+        label={t.meal.toReaction}
+        disabled={busy || share.isPending}
+        onPress={() => void toReaction()}
+      />
+    </>
+  );
+
+  return (
+    <Page footer={footer}>
       <Photo source={photo} />
 
-      <View style={styles.badges}>
-        {meal.brand ? <Pill label={meal.brand} tone="butter" icon="storefront-outline" /> : null}
-        {meal.status === 'manual' ? <Pill label={t.meal.manualBadge} tone="sky" /> : null}
-        {meal.userEdited && meal.status !== 'manual' ? (
-          <Pill label={t.meal.edited} tone="mint" />
-        ) : null}
-      </View>
-
-      <View style={styles.total}>
-        <Text variant="largeTitle">{t.meal.totalKcal(meal.kcal ?? 0)}</Text>
-        <Pill label={t.meal.estimate} tone="alt" size="sm" />
-      </View>
-
-      <MacroRings protein={meal.proteinG ?? 0} fat={meal.fatG ?? 0} carbs={meal.carbsG ?? 0} />
-
+      {/* 第一層：這餐多少（估計）＋品項（要改的都在這裡） */}
       <View style={styles.section}>
-        <Text variant="headline">{t.meal.slotTitle}</Text>
-        <Segmented
-          options={SLOTS.map((s) => ({ value: s, label: t.slots[s] }))}
-          value={meal.slot}
-          onChange={(slot) => slot !== meal.slot && changeSlot.mutate({ meal, slot })}
-          accessibilityLabel={t.meal.slotTitle}
-        />
+        <View style={styles.badges}>
+          {meal.brand ? <Pill label={meal.brand} tone="butter" icon="storefront-outline" /> : null}
+          {meal.status === 'manual' ? <Pill label={t.meal.manualBadge} tone="sky" /> : null}
+          {meal.userEdited && meal.status !== 'manual' ? (
+            <Pill label={t.meal.edited} tone="mint" />
+          ) : null}
+        </View>
+        <View style={styles.total}>
+          <Text variant="largeTitle">{t.meal.totalKcal(meal.kcal ?? 0)}</Text>
+          <Pill label={t.meal.estimate} tone="alt" size="sm" />
+        </View>
       </View>
 
       <View style={styles.section}>
@@ -290,32 +370,47 @@ function Result({ meal, photo }: { meal: Meal; photo: PhotoSource | null }) {
         ) : null}
       </View>
 
-      {meal.suggestion ? (
-        <Card tone="butter">
-          <Text variant="headline">💡 {t.meal.suggestionTitle}</Text>
-          <Text>{meal.suggestion}</Text>
-        </Card>
-      ) : null}
-      {meal.impact ? (
-        <Card tone="sky">
-          <Text variant="headline">{t.meal.impactTitle}</Text>
-          <Text>{meal.impact}</Text>
-        </Card>
-      ) : null}
+      <View style={styles.section}>
+        <Text variant="headline">{t.meal.slotTitle}</Text>
+        <View style={styles.chips} accessibilityRole="radiogroup">
+          {SLOTS.map((s) => (
+            <Chip
+              key={s}
+              label={t.slots[s]}
+              selected={s === meal.slot}
+              disabled={busy}
+              onPress={() => s !== meal.slot && changeSlot.mutate({ meal, slot: s })}
+            />
+          ))}
+        </View>
+      </View>
+
+      {/* 第二層：營養素與建議（參考用） */}
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text variant="headline">{t.meal.moreTitle}</Text>
+          <Pill label={t.meal.estimate} tone="alt" size="sm" />
+        </View>
+        <MacroRings protein={meal.proteinG ?? 0} fat={meal.fatG ?? 0} carbs={meal.carbsG ?? 0} />
+        {meal.suggestion ? (
+          <Card tone="butter">
+            <Text variant="headline">💡 {t.meal.suggestionTitle}</Text>
+            <Text>{meal.suggestion}</Text>
+          </Card>
+        ) : null}
+        {meal.impact ? (
+          <Card tone="sky">
+            <Text variant="headline">{t.meal.impactTitle}</Text>
+            <Text>{meal.impact}</Text>
+          </Card>
+        ) : null}
+      </View>
 
       <ShareCard
         choice={choice}
         onChoice={setPicked}
         caption={caption}
         onCaption={setCaptionEdit}
-      />
-      {share.isError ? <Text color="primaryText">{t.share.failed}</Text> : null}
-      <Button
-        size="lg"
-        icon="emoticon-happy-outline"
-        label={t.meal.toReaction}
-        disabled={busy || share.isPending}
-        onPress={() => void toReaction()}
       />
 
       <ItemSheet
@@ -344,7 +439,7 @@ function Result({ meal, photo }: { meal: Meal; photo: PhotoSource | null }) {
           />
         </ScrollView>
       </Sheet>
-    </>
+    </Page>
   );
 }
 
@@ -466,7 +561,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   photo: {
     width: '100%',
-    aspectRatio: 4 / 3,
+    // 照片矮一點（F04）：主要資訊與操作不用滑很遠
+    aspectRatio: 16 / 9,
     borderRadius: radius.xl,
     borderWidth: stroke,
     borderColor: colors.line,
@@ -474,6 +570,8 @@ const styles = StyleSheet.create({
   },
   center: { alignItems: 'center', gap: space.md, paddingVertical: space.lg },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  draftRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   total: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
   section: { gap: space.sm },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

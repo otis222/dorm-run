@@ -33,7 +33,9 @@ import { queryClient } from '@/lib/queryClient';
 import { useMealQueue } from '@/stores/mealQueue';
 
 // eslint-disable-next-line import/first
-import { processMealQueue } from './hooks';
+import { dropQueuedPhoto, processMealQueue } from './hooks';
+// eslint-disable-next-line import/first
+import { mealIssueOf } from './issue';
 
 const meal = (id: string, over: Partial<Meal> = {}): Meal => ({
   id,
@@ -120,5 +122,97 @@ describe('meal queue keeps the log list in sync (F02)', () => {
 
     const item = useMealQueue.getState().items[0];
     expect(item).toMatchObject({ id: 'lunch-upload', stage: 'create', attempts: 1 });
+  });
+});
+
+const RICE = {
+  name: '白飯',
+  portion: '1 碗',
+  kcal: 280,
+  protein_g: 5,
+  fat_g: 1,
+  carbs_g: 62,
+  flags: [],
+  confidence: 1,
+  scale: 1,
+};
+
+const result = (m: Meal): MealResult => ({
+  meal: m,
+  debtDelta: 0,
+  gameState: {
+    debtPoints: 0,
+    puffLevel: 0,
+    healthScore: 70,
+    streakDays: 0,
+    updatedAt: m.createdAt,
+  } as unknown as MealResult['gameState'],
+  expGained: 0,
+  level: 1,
+  leveledUp: false,
+});
+
+describe('manual fallback through the queue (F04)', () => {
+  let spy: jest.SpyInstance;
+
+  beforeEach(() => {
+    useMealQueue.setState({ items: [] });
+    mockCreate.mockReset();
+    mockAnalyze.mockReset();
+    mockRecompute.mockReset();
+    spy = jest.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined);
+  });
+
+  afterEach(() => spy.mockRestore());
+
+  it('upload failure → says so; manual items picked offline are saved once online, no analysis', async () => {
+    mockCreate.mockRejectedValueOnce(new TypeError('Network request failed'));
+    queueLunch('lunch-manual');
+    await processMealQueue();
+    expect(mealIssueOf(null, useMealQueue.getState().items[0])).toBe('upload');
+
+    // 離線時手動選了白飯：記在佇列
+    useMealQueue.getState().update('lunch-manual', { manualItems: [RICE] });
+
+    // 連上了：建立（照片照樣上傳）→ 用手動品項重算，不呼叫分析
+    mockCreate.mockImplementation(async ({ id }) => meal(id));
+    mockRecompute.mockImplementation(async (id) =>
+      result(meal(id, { status: 'manual', items: [RICE], kcal: 280 })),
+    );
+    await processMealQueue();
+
+    expect(mockAnalyze).not.toHaveBeenCalled();
+    expect(mockRecompute).toHaveBeenCalledWith('lunch-manual', [RICE]);
+    expect(useMealQueue.getState().items).toHaveLength(0);
+  });
+
+  it('created but analysis offline → connection issue, and the next run only analyzes', async () => {
+    mockCreate.mockImplementation(async ({ id }) => meal(id));
+    mockAnalyze.mockRejectedValueOnce(new TypeError('Network request failed'));
+    queueLunch('lunch-conn');
+    await processMealQueue();
+    expect(mealIssueOf(meal('lunch-conn'), useMealQueue.getState().items[0])).toBe('connection');
+
+    mockAnalyze.mockImplementation(async (id) => result(meal(id, { status: 'failed' })));
+    await processMealQueue();
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(useMealQueue.getState().items).toHaveLength(0);
+  });
+
+  it('a photo that never uploads can be dropped and logged by hand', async () => {
+    mockCreate.mockRejectedValue(new Error('storage: row-level security'));
+    queueLunch('lunch-drop');
+    await processMealQueue();
+
+    mockCreate.mockReset();
+    mockCreate.mockImplementation(async ({ id }) => meal(id, { photoPath: null }));
+    await dropQueuedPhoto('lunch-drop');
+    await processMealQueue();
+
+    expect(mockCreate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'lunch-drop', photoUri: null }),
+    );
+    expect(mockAnalyze).not.toHaveBeenCalled();
+    expect(useMealQueue.getState().items).toHaveLength(0);
   });
 });

@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { Sprite } from '@/components/avatar';
@@ -21,6 +21,12 @@ import { colors, minTouch, radius, space, stroke } from '@/theme/tokens';
 const SLOTS: readonly MealSlot[] = ['breakfast', 'lunch', 'snack', 'dinner', 'late_night'];
 
 type Shot = { uri: string; fromAlbum: boolean; takenAt: string | null };
+
+/**
+ * 「補拍」一進來就開相簿：iOS 這頁是 fullScreenModal，還在滑上來時就叫出相簿，系統會拒絕顯示
+ * （相簿沒出現、看起來像補拍失敗）。等轉場結束再開；Android 沒有這個問題。
+ */
+const ALBUM_DELAY_MS = Platform.OS === 'ios' ? 450 : 0;
 
 /** 從相簿選一張（不需要權限；docs：圖片庫不用先要權限）；取消 → null */
 async function pickPhoto(): Promise<Shot | null> {
@@ -66,23 +72,34 @@ function CameraContent() {
   const [day, setDay] = useState<'today' | 'yesterday'>('today');
   const log = useLogMeal();
   const albumOpened = useRef(false);
+  const [albumFailed, setAlbumFailed] = useState(false);
 
-  // 主頁的「補拍」：一進來就開相簿；取消就回去
+  function applyPicked(s: Shot) {
+    setAlbumFailed(false);
+    setShot(s);
+    if (s.takenAt) setSlot(slotAt(s.takenAt));
+  }
+
+  // 主頁的「補拍」：一進來就開相簿；取消就回去；打不開就留在這頁，可以再按「從相簿選」
   useEffect(() => {
     if (mode !== 'album' || albumOpened.current) return;
-    albumOpened.current = true;
-    void pickPhoto().then((s) => {
-      if (!s) return goBack();
-      setShot(s);
-      if (s.takenAt) setSlot(slotAt(s.takenAt));
-    });
+    const timer = setTimeout(() => {
+      // 在計時器裡才標記（開發模式的 StrictMode 會先清掉第一次的計時器）
+      albumOpened.current = true;
+      pickPhoto()
+        .then((s) => (s ? applyPicked(s) : goBack()))
+        .catch(() => setAlbumFailed(true));
+    }, ALBUM_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [mode]);
 
   async function openAlbum() {
-    const s = await pickPhoto();
-    if (!s) return;
-    setShot(s);
-    if (s.takenAt) setSlot(slotAt(s.takenAt));
+    try {
+      const s = await pickPhoto();
+      if (s) applyPicked(s);
+    } catch {
+      setAlbumFailed(true);
+    }
   }
 
   async function takePhoto() {
@@ -97,8 +114,12 @@ function CameraContent() {
     const eatenAt =
       shot?.takenAt ??
       (shot?.fromAlbum ? slotTimeOn(pickedDay, slot, now) : new Date(now).toISOString());
-    const id = await log.mutateAsync({ photoUri, slot, eatenAt });
-    router.replace(`/meal/${id}` as Href);
+    try {
+      const id = await log.mutateAsync({ photoUri, slot, eatenAt });
+      router.replace(`/meal/${id}` as Href);
+    } catch {
+      // 照片處理失敗：畫面顯示錯誤，照片還在，可以再按一次
+    }
   }
 
   const cycleSlot = () => setSlot((s) => SLOTS[(SLOTS.indexOf(s) + 1) % SLOTS.length] ?? s);
@@ -194,6 +215,8 @@ function CameraContent() {
           label={t.camera.album}
           onPress={() => void openAlbum()}
         />
+        {albumFailed ? <Text color="primaryText">{t.camera.albumFailed}</Text> : null}
+        {log.isError ? <Text color="primaryText">{t.common.genericError}</Text> : null}
         <Button
           kind="secondary"
           icon="pencil-outline"
@@ -244,7 +267,13 @@ function CameraContent() {
         <View style={styles.frameWrap}>
           <View style={styles.frame} />
           <Text color="onCamera" variant="subhead" align="center">
-            {ready ? t.camera.frameHint : t.camera.notReady}
+            {albumFailed
+              ? t.camera.albumFailed
+              : log.isError
+                ? t.common.genericError
+                : ready
+                  ? t.camera.frameHint
+                  : t.camera.notReady}
           </Text>
         </View>
         {demo ? <View style={styles.demoBar}>{demo}</View> : null}

@@ -26,6 +26,8 @@ type ScreenProps = {
   calm?: boolean;
   /** 下拉重新整理（只有 scroll 時有用） */
   refreshControl?: ReactElement<RefreshControlProps>;
+  /** 固定在底部、不跟著捲動的主操作（例：S09「看小精靈怎麼說」；放大字級時內容捲動、按鈕一直看得到） */
+  footer?: ReactNode;
 };
 
 export function Screen({
@@ -36,6 +38,7 @@ export function Screen({
   backdrop = true,
   calm = false,
   refreshControl,
+  footer,
 }: ScreenProps) {
   const palette = usePalette();
   return (
@@ -56,6 +59,7 @@ export function Screen({
       ) : (
         <View style={[styles.content, styles.fill, contentStyle]}>{children}</View>
       )}
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
     </SafeAreaView>
   );
 }
@@ -64,4 +68,5 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: layout.pagePadding, paddingVertical: space.lg, gap: space.lg },
   fill: { flex: 1 },
+  footer: { paddingHorizontal: layout.pagePadding, paddingVertical: space.sm, gap: space.sm },
 });

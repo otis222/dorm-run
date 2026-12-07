@@ -55,10 +55,13 @@ export function FoodPicker({ onPick, disabled }: FoodPickerProps) {
             accessibilityLabel={`${food.name}，${food.portion}，${t.meal.totalKcal(food.kcal)}（${t.meal.estimate}）`}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           >
-            <Text style={styles.name}>{food.name}</Text>
-            <Text variant="footnote" color="textMuted">
-              {food.portion}
-            </Text>
+            {/* 名稱與份量疊兩行（F04：放大字級時換行，不擠在同一列） */}
+            <View style={styles.name}>
+              <Text>{food.name}</Text>
+              <Text variant="footnote" color="textMuted">
+                {food.portion}
+              </Text>
+            </View>
             <Text variant="subhead">{t.meal.kcal(food.kcal)}</Text>
           </Pressable>
         ))
@@ -76,6 +79,7 @@ const styles = StyleSheet.create({
     gap: space.md,
     minHeight: minTouch,
     paddingHorizontal: space.md,
+    paddingVertical: space.xs,
     borderRadius: radius.md,
     borderWidth: stroke,
     borderColor: colors.line,

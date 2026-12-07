@@ -37,6 +37,8 @@ const MEAL_STATUS: Record<number, MealErrorCode> = {
   403: 'not_found',
   404: 'not_found',
   429: 'daily_limit',
+  // F04：伺服器內部錯誤也當作「辨識服務出錯」，畫面給重試＋手動登記（不再每 30 秒自動重送）
+  500: 'provider',
   502: 'provider',
 };
 

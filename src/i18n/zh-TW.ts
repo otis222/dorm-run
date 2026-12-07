@@ -394,6 +394,7 @@ export const zhTW = {
     flash: (on: boolean) => (on ? '閃光燈：開' : '閃光燈：關'),
     shutter: '拍照',
     album: '從相簿選',
+    albumFailed: '相簿沒有打開，再按一次「從相簿選」試試',
     frameHint: '把整份餐點放進框框裡',
     retake: '重拍',
     use: '用這張',
@@ -448,11 +449,7 @@ export const zhTW = {
     toReaction: '看小精靈怎麼說',
     analyzing: '小精靈正在看你吃了什麼…',
     analyzingHint: '一般 10 秒內就好',
-    queued: '還沒上傳：連上網路會自動分析',
     queuedRetry: '現在重試',
-    dailyLimit: '今天分析太多張了，明天再來；可以先手動輸入',
-    failedTitle: '這張我看不太出來 🤔',
-    failedBody: '可能不是食物、或光線太暗。手動選一下吃了什麼就好～',
     manualTitle: '手動輸入',
     retryAnalyze: '再分析一次',
     notFound: '找不到這一餐',
@@ -473,6 +470,36 @@ export const zhTW = {
     recomputing: '重新計算中…',
     lastItem: '至少要留一項；認錯的話可以按上方「換成其他食物」',
     a11yItem: (name: string, kcal: number) => `${name}，約 ${kcal} 大卡（估計），點兩下修改`,
+    // F04：還沒有結果時，講清楚原因＋重試＋手動登記
+    uploading: '照片上傳中…',
+    issue: {
+      upload: {
+        title: '照片還沒傳上去',
+        body: '可能是網路不穩。照片先留在手機裡，連上網路會自動再傳；不想等的話，可以先手動選吃了什麼。',
+      },
+      connection: {
+        title: '暫時連不上伺服器',
+        body: '已經先記在手機裡，連上網路會自動再試；不想等的話，可以先手動選吃了什麼。',
+      },
+      daily_limit: {
+        title: '今天分析太多張了',
+        body: '明天再請小精靈看；這餐先手動選吃了什麼就好～',
+      },
+      ai_failed: {
+        title: '辨識服務暫時出了點問題',
+        body: '不是照片的問題。可以再試一次，或手動選吃了什麼。',
+      },
+      no_result: {
+        title: '這張我看不太出來 🤔',
+        body: '可能不是食物、或光線太暗。可以再試一次，或手動選一下吃了什麼～',
+      },
+    },
+    dropPhoto: '不附照片，直接手動登記',
+    manualNow: '不想等，先手動選',
+    manualPendingTitle: '已經記在手機裡',
+    manualPendingBody: '連上網路後會自動同步；還可以加品項或刪掉選錯的。',
+    removeItem: (name: string) => `刪除 ${name}`,
+    moreTitle: '營養素與小建議',
   },
   foodCategories: {
     staple: '主食',
