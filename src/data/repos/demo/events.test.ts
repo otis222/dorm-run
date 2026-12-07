@@ -121,9 +121,39 @@ describe('demo events（S18／S19 動友與揪團）', () => {
     await expect(repos.events.join('demo-event-2')).rejects.toEqual(new EventError('not_found'));
   });
 
-  // F09 已知缺口（要改 SQL，待人類決定，見 docs/reports/F09_F10_驗證報告.md）：
-  // 已經加入的活動，封鎖主辦人（或被主辦人封鎖）後仍看得到、仍是成員，Supabase 的 events_read 也一樣。
-  it.todo('F09 pending decision: what happens to an event I already joined after a block');
+  // F09 B1（0015）：已經加入的活動，封鎖主辦人後也看不到；成員資格保留，解除封鎖就恢復
+  it('F09 B1: a joined event disappears after blocking its host and comes back after unblocking', async () => {
+    const club = DEMO_STRANGERS[0]?.id ?? '';
+    await repos.events.join('demo-event-2');
+    await repos.social.block(club);
+    expect((await repos.events.list()).some((e) => e.id === 'demo-event-2')).toBe(false);
+    expect(await repos.events.get('demo-event-2')).toBeNull();
+    await repos.social.unblock(club);
+    expect(await repos.events.get('demo-event-2')).toMatchObject({ joined: true });
+  });
+
+  it('F09 B1: a joined friends-only event of a blocked friend is hidden too', async () => {
+    const star = DEMO_FRIENDS[0]?.id ?? '';
+    expect(await repos.events.get('demo-event-5')).toMatchObject({ joined: true });
+    await repos.social.block(star);
+    expect((await repos.events.list()).some((e) => e.id === 'demo-event-5')).toBe(false);
+    await repos.social.unblock(star);
+    // 解除封鎖不會變回好友，但我仍是成員 → 照原本規則看得到
+    expect(await repos.events.get('demo-event-5')).toMatchObject({ joined: true });
+  });
+
+  it('F09 B1: third-party events hide the blocked person from the member list', async () => {
+    const star = DEMO_FRIENDS[0]?.id ?? '';
+    const before = await repos.events.get('demo-event-4');
+    expect(before?.members.some((m) => m.id === star)).toBe(true);
+    await repos.social.block(star);
+    const after = await repos.events.get('demo-event-4');
+    expect(after).not.toBeNull();
+    expect(after?.members.some((m) => m.id === star)).toBe(false);
+    expect(after?.memberCount).toBe((before?.memberCount ?? 0) - 1);
+    await repos.social.unblock(star);
+    expect((await repos.events.get('demo-event-4'))?.members.some((m) => m.id === star)).toBe(true);
+  });
 
   it('a group photo after the start gives +25 EXP once and shows in the feed', async () => {
     const before = (await repos.profile.getMe())?.exp ?? 0;

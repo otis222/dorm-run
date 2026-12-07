@@ -541,6 +541,49 @@ check('f09: after unfriending, the friends-only event disappears', r.ok && r.row
 r = await as(C, `select id from public.my_invites() where id = '${duoInvite}'`);
 check('f10: after unfriending, the pending invite disappears', r.ok && r.rows.length === 0, JSON.stringify(r));
 
+// 15i F09 B1（0015）：已經加入的活動，封鎖後雙方都看不到對方主辦的活動與對方這個參加者；解除封鎖後恢復
+const nameOf = (rows) => rows.map((x) => (x.user_id === A ? 'A' : x.user_id === B ? 'B' : 'C')).sort().join();
+r = await as(B, `delete from public.blocks where blocker = '${B}' and blocked = '${A}'`);
+check('b1: B unblocks A', r.ok, r.err);
+r = await as(B, `insert into public.events (host_id, sport, starts_at, place_name, capacity, visibility) values ('${B}','慢跑', now() + interval '1 day','大同大學操場', 6, 'public') returning id`);
+const bHosted = r.rows?.[0]?.id;
+r = await as(C, `insert into public.events (host_id, sport, starts_at, place_name, capacity, visibility) values ('${C}','羽球', now() + interval '1 day','大同大學體育館', 6, 'public') returning id`);
+const cHosted = r.rows?.[0]?.id;
+for (const [u, ev] of [[A, bHosted], [C, bHosted], [A, cHosted], [B, cHosted]]) {
+  r = await as(u, `select public.join_event('${ev}')`);
+  if (!r.ok) check('b1: setup join', false, r.err);
+}
+r = await as(A, `select user_id from public.event_members where event_id = '${bHosted}'`);
+check('b1: before the block A sees B, C in B’s event', r.ok && nameOf(r.rows) === 'A,B,C', JSON.stringify(r));
+r = await as(B, `insert into public.blocks (blocker, blocked) values ('${B}','${A}')`);
+check('b1: B blocks A again', r.ok, r.err);
+r = await as(A, `select id from public.events where id = '${bHosted}'`);
+check('b1: blocked member no longer sees the blocker’s event', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(A, `select user_id from public.event_members where event_id = '${bHosted}'`);
+check('b1: blocked member cannot read that event’s members', r.ok && r.rows.length === 0, JSON.stringify(r));
+r = await as(B, `select user_id from public.event_members where event_id = '${bHosted}'`);
+check('b1: host no longer sees the blocked member', r.ok && nameOf(r.rows) === 'B,C', JSON.stringify(r));
+r = await as(A, `select public.join_event('${bHosted}')`);
+check('b1: blocked member cannot rejoin', !r.ok && /event not found/.test(r.err), JSON.stringify(r));
+r = await as(A, `select id from public.events where id = '${cHosted}'`);
+check('b1: third-party event stays visible', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(A, `select user_id from public.event_members where event_id = '${cHosted}'`);
+check('b1: third-party event hides the blocker from A', r.ok && nameOf(r.rows) === 'A,C', JSON.stringify(r));
+r = await as(B, `select user_id from public.event_members where event_id = '${cHosted}'`);
+check('b1: third-party event hides A from the blocker', r.ok && nameOf(r.rows) === 'B,C', JSON.stringify(r));
+r = await as(C, `select user_id from public.event_members where event_id = '${cHosted}'`);
+check('b1: uninvolved host still sees everyone', r.ok && nameOf(r.rows) === 'A,B,C', JSON.stringify(r));
+r = await db.query(`select count(*)::int n from public.event_members where event_id = '${bHosted}' and user_id = '${A}'`);
+check('b1: membership is kept (hidden, not deleted)', r.rows[0].n === 1, JSON.stringify(r.rows));
+r = await as(B, `delete from public.blocks where blocker = '${B}' and blocked = '${A}'`);
+check('b1: B unblocks A', r.ok, r.err);
+r = await as(A, `select id from public.events where id = '${bHosted}'`);
+check('b1: after unblocking A sees the event again', r.ok && r.rows.length === 1, JSON.stringify(r));
+r = await as(B, `select user_id from public.event_members where event_id = '${bHosted}'`);
+check('b1: after unblocking the host sees A again', r.ok && nameOf(r.rows) === 'A,B,C', JSON.stringify(r));
+r = await as(A, `select user_id from public.event_members where event_id = '${cHosted}'`);
+check('b1: after unblocking third-party members are back', r.ok && nameOf(r.rows) === 'A,B,C', JSON.stringify(r));
+
 // 16 anon has nothing
 await db.exec('begin');
 let anonErr = null;
