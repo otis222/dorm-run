@@ -141,30 +141,55 @@ export const emptyDemoState = (): DemoState => ({
 });
 
 let state: DemoState | null = null;
+/** 正在從 AsyncStorage 載入：同時好幾個人要讀就共用這一次（F02：各自載入的話，後載完的會蓋掉先寫進去的） */
+let loading: Promise<DemoState> | null = null;
+/** 存檔排隊：一次存一個，每次都存「當下最新」的資料（順序亂掉也不會存回舊的） */
+let saving: Promise<void> = Promise.resolve();
 
-export async function loadDemoState(): Promise<DemoState> {
-  if (state) return state;
+async function readStored(): Promise<DemoState> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    state = raw
+    return raw
       ? { ...emptyDemoState(), ...(JSON.parse(raw) as Partial<DemoState>) }
       : emptyDemoState();
   } catch {
-    state = emptyDemoState();
+    return emptyDemoState();
   }
-  return state;
 }
 
+export function loadDemoState(): Promise<DemoState> {
+  if (state) return Promise.resolve(state);
+  loading ??= readStored().then((stored) => {
+    loading = null;
+    // 載入期間被 reset 或寫過 → 保留記憶體裡比較新的
+    const current = state ?? stored;
+    state = current;
+    return current;
+  });
+  return loading;
+}
+
+function save(write: () => Promise<void>): Promise<void> {
+  saving = saving.catch(() => undefined).then(write);
+  return saving;
+}
+
+/**
+ * 改本機資料。F02：一定要拿「改的這一刻」最新的資料來改——以前是拿呼叫當下的那一份，
+ * 兩個寫入同時開始（例：剛建立午餐＋讀遊戲狀態時順便結算雙人任務）後寫的會把先寫的蓋掉，
+ * 午餐就不見了。載入完之後到寫回之間是同步的，中間不會有別的寫入插進來。
+ */
 export async function updateDemoState(mutate: (draft: DemoState) => DemoState): Promise<DemoState> {
-  const next = mutate(await loadDemoState());
+  const loaded = await loadDemoState();
+  const next = mutate(state ?? loaded);
   state = next;
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  await save(() => AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state ?? next)));
   return next;
 }
 
 export async function resetDemoState(): Promise<void> {
   state = emptyDemoState();
-  await AsyncStorage.removeItem(STORAGE_KEY);
+  await save(() => AsyncStorage.removeItem(STORAGE_KEY));
 }
 
 /** 改本機資料並帶回一個結果（同一個「交易」裡算完） */

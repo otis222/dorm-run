@@ -26,8 +26,15 @@ function applyResult(r: MealResult) {
   queryClient.setQueryData(qk.meal(r.meal.id), r.meal);
   queryClient.setQueryData(qk.gameState, r.gameState);
   void queryClient.invalidateQueries({ queryKey: qk.profile });
-  void queryClient.invalidateQueries({ queryKey: ['meals', 'range'] });
+  refreshMealLists();
 }
+
+/** 紀錄頁、S10 今日攝取等「一段時間內的餐」都重抓 */
+export function refreshMealLists(): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: MEALS_RANGE });
+}
+
+const MEALS_RANGE = ['meals', 'range'] as const;
 
 // ---------------------------------------------------------------------------
 // 離線佇列：建立（上傳照片＋建 meal）→ AI 分析。一次只跑一個；失敗就留著，下次再試。
@@ -62,6 +69,9 @@ async function processOne(item: QueuedMeal): Promise<boolean> {
       });
       queryClient.setQueryData(qk.meal(meal.id), meal);
       queue.update(item.id, { stage: 'analyze', lastError: null });
+      // F02：建好就讓紀錄頁重抓。以前要等 AI 分析成功才重抓，分析失敗或還在排隊時，
+      // 紀錄頁會停在舊的清單（同一天只看到第一餐）。
+      refreshMealLists();
     }
     if (!item.photoUri) {
       queue.remove(item.id);
@@ -83,6 +93,7 @@ async function processOne(item: QueuedMeal): Promise<boolean> {
       // not_found／bad_request／provider：餐已經是 failed 或不存在 → 不再自動重試，畫面提供手動輸入
       current.remove(item.id);
       void queryClient.invalidateQueries({ queryKey: qk.meal(item.id) });
+      refreshMealLists();
       return true;
     }
     current.update(item.id, {

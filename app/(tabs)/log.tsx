@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
-import { router, type Href } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { router, useFocusEffect, type Href } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -20,9 +20,10 @@ import { addDays, taipeiDate } from '@/domain/rules';
 import type { Meal } from '@/domain/types';
 import { useStepsRange } from '@/features/activity/hooks';
 import { useNow } from '@/features/game/hooks';
-import { useMealPhoto, useMealsRange } from '@/features/meals/hooks';
+import { refreshMealLists, useMealPhoto, useMealsRange } from '@/features/meals/hooks';
 import { t } from '@/i18n/zh-TW';
 import { useMealQueue, type QueuedMeal } from '@/stores/mealQueue';
+import { usePalette } from '@/theme/scheme';
 import { colors, minTouch, radius, space, stroke } from '@/theme/tokens';
 
 const SWIPE = 50;
@@ -30,6 +31,7 @@ const SWIPE = 50;
 /**
  * S15 紀錄：週列（日～六，左右滑或按箭頭換週、點日期切換）→ 當天的餐（時間、縮圖、約略熱量、小精靈表情）
  * → 點進 S09。日期用台北日曆日（00:00 換日）。週摘要不放體重。
+ * F02：切回這個分頁就重抓、也可以下拉重新整理；還在佇列裡（待上傳／等分析）的餐也列出來。
  */
 export default function LogScreen() {
   // 每分鐘更新一次「今天」（跨午夜時週曆會自己換日）
@@ -39,16 +41,32 @@ export default function LogScreen() {
   const first = week[0] ?? selected;
   const last = week[6] ?? selected;
   const range = daysRange(week);
-  const meals = useMealsRange(range.from, range.to).data ?? [];
+  const mealsQuery = useMealsRange(range.from, range.to);
+  const meals = mealsQuery.data ?? [];
   const steps = useStepsRange(first, last).data ?? [];
   const queue = useMealQueue((s) => s.items);
+  const palette = usePalette();
+  const [refreshing, setRefreshing] = useState(false);
 
-  // 還沒上傳（離線拍的）也要看得到
+  // 分頁不會卸載：每次切回來都重抓（別的畫面記了餐，這裡要看得到）
+  useFocusEffect(
+    useCallback(() => {
+      void refreshMealLists();
+    }, []),
+  );
+
+  async function onRefresh() {
+    setRefreshing(true);
+    try {
+      await refreshMealLists();
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  // 還沒上傳（離線拍的）、或已建立但清單還沒抓到的，也要看得到
   const pending = queue.filter(
-    (q) =>
-      q.stage === 'create' &&
-      !meals.some((m) => m.id === q.id) &&
-      taipeiDate(q.eatenAt) === selected,
+    (q) => !meals.some((m) => m.id === q.id) && taipeiDate(q.eatenAt) === selected,
   );
   const dayMeals = mealsOnDay(meals, selected);
   const summary = weekSummary(week, meals, steps, today);
@@ -68,7 +86,17 @@ export default function LogScreen() {
   const empty = dayMeals.length === 0 && pending.length === 0;
 
   return (
-    <Screen scroll edges={['top']}>
+    <Screen
+      scroll
+      edges={['top']}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void onRefresh()}
+          tintColor={palette.textMuted}
+        />
+      }
+    >
       <View style={styles.header}>
         <Text variant="title1" accessibilityRole="header">
           {t.log.monthLabel(year, month)}
@@ -208,15 +236,14 @@ function MealRow({ meal }: { meal: Meal }) {
 }
 
 function PendingRow({ item }: { item: QueuedMeal }) {
+  // create＝照片還沒傳上去；analyze＝已建立，等分析（清單下次重抓就會換成正式的那一列）
+  const uploading = item.stage === 'create';
+  const status = uploading ? t.log.status.queued : t.log.status.analyzing;
   return (
     <Pressable
       onPress={() => router.push(`/meal/${item.id}` as Href)}
       accessibilityRole="button"
-      accessibilityLabel={t.log.a11yMeal(
-        t.slots[item.slot],
-        taipeiClock(item.eatenAt),
-        t.log.status.queued,
-      )}
+      accessibilityLabel={t.log.a11yMeal(t.slots[item.slot], taipeiClock(item.eatenAt), status)}
       style={({ pressed }) => [styles.meal, pressed && styles.pressed]}
     >
       <Thumb source={localPhotoSource(item.photoUri)} />
@@ -226,7 +253,12 @@ function PendingRow({ item }: { item: QueuedMeal }) {
           {taipeiClock(item.eatenAt)}
         </Text>
       </View>
-      <Pill label={t.log.status.queued} tone="sky" size="sm" icon="cloud-upload-outline" />
+      <Pill
+        label={status}
+        tone={uploading ? 'sky' : 'butter'}
+        size="sm"
+        icon={uploading ? 'cloud-upload-outline' : undefined}
+      />
     </Pressable>
   );
 }

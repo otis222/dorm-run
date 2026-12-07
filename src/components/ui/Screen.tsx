@@ -1,5 +1,11 @@
-import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import type { ReactElement, ReactNode } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  View,
+  type RefreshControlProps,
+  type ViewStyle,
+} from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
 import { usePalette } from '@/theme/scheme';
@@ -18,6 +24,8 @@ type ScreenProps = {
   backdrop?: boolean;
   /** 夜間背景用安靜版（捲動清單頁；見 Backdrop） */
   calm?: boolean;
+  /** 下拉重新整理（只有 scroll 時有用） */
+  refreshControl?: ReactElement<RefreshControlProps>;
 };
 
 export function Screen({
@@ -27,6 +35,7 @@ export function Screen({
   contentStyle,
   backdrop = true,
   calm = false,
+  refreshControl,
 }: ScreenProps) {
   const palette = usePalette();
   return (
@@ -40,6 +49,7 @@ export function Screen({
           contentContainerStyle={[styles.content, contentStyle]}
           contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
+          refreshControl={refreshControl}
         >
           {children}
         </ScrollView>
