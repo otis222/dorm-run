@@ -21,7 +21,12 @@ import {
 import type { Post } from '@/domain/types';
 import { useWatching } from '@/features/cheers/hooks';
 import { useMyProfile, useNow } from '@/features/game/hooks';
-import { useFeed, useFriendRequests, useFriends } from '@/features/social/hooks';
+import {
+  useFeed,
+  useFriendRequests,
+  useFriends,
+  useRefreshFeedOnFocus,
+} from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { SchemeProvider, useAutoScheme, usePalette } from '@/theme/scheme';
 import { layout, space } from '@/theme/tokens';
@@ -89,6 +94,8 @@ function Feed({ header }: { header: ReactElement }) {
   const now = useNow(60_000);
   const [commentsFor, setCommentsFor] = useState<Post | null>(null);
   const palette = usePalette();
+  // F03：切回這個分頁／App 回到前景時重抓，好友剛發的動態不用手動下拉
+  useRefreshFeedOnFocus();
 
   return (
     <Screen scroll={false} calm contentStyle={styles.listScreen}>
@@ -111,6 +118,20 @@ function Feed({ header }: { header: ReactElement }) {
         ListEmptyComponent={
           feed.isPending ? (
             <ActivityIndicator color={palette.text} />
+          ) : feed.isError ? (
+            // F03：抓不到動態時說清楚，不要顯示成「好友們還沒發動態」
+            <Card style={styles.empty} accessibilityLiveRegion="polite">
+              <Sprite size={110} mood="ok" />
+              <Text color="textMuted" align="center">
+                {t.feed.loadFailed}
+              </Text>
+              <Button
+                kind="secondary"
+                icon="refresh"
+                label={t.common.retry}
+                onPress={() => void feed.refetch()}
+              />
+            </Card>
           ) : (
             <Card style={styles.empty}>
               <Sprite size={110} mood="cheer" />

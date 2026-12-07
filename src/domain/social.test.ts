@@ -8,6 +8,7 @@ import {
   summarizeAudience,
   stepPercent,
   taskPercent,
+  withCloseFlag,
 } from './social';
 import { DEFAULT_AVATAR, type Post } from './types';
 
@@ -130,5 +131,31 @@ describe('F3 cheers', () => {
     // b 只送過加油、現在沒在看 → 不算在「N 位好友在圍觀」
     expect(out.watchers.map((p) => p.id)).toEqual(['a']);
     expect(out.cheers.map((c) => c.cheer)).toEqual(['fire', 'clap']);
+  });
+});
+
+describe('withCloseFlag (☆ optimistic update)', () => {
+  const friend = (id: string, isClose: boolean) => ({
+    id,
+    handle: id,
+    displayName: id,
+    avatar: DEFAULT_AVATAR,
+    level: 1,
+    roastLevel: 1 as const,
+    isClose,
+    since: '2026-12-01T00:00:00.000Z',
+  });
+
+  it('flips only the chosen friend', () => {
+    const list = [friend('a', false), friend('b', true)];
+    expect(withCloseFlag(list, 'a', true)?.map((f) => f.isClose)).toEqual([true, true]);
+    expect(withCloseFlag(list, 'b', false)?.map((f) => f.isClose)).toEqual([false, false]);
+    expect(list.map((f) => f.isClose)).toEqual([false, true]);
+  });
+
+  it('leaves the list alone when the friend is missing or nothing is cached', () => {
+    const list = [friend('a', false)];
+    expect(withCloseFlag(list, 'zzz', true)).toBe(list);
+    expect(withCloseFlag(undefined, 'a', true)).toBeUndefined();
   });
 });

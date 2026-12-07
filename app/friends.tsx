@@ -57,6 +57,8 @@ export default function FriendsScreen() {
   const [selfError, setSelfError] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [menuFor, setMenuFor] = useState<Friend | null>(null);
+  // F03：☆ 的結果顯示在好友列表裡（列表在頁面下方，上面的提示框捲動後看不到）
+  const [closeNote, setCloseNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   const found = find.data ?? null;
   const relation = found
@@ -112,6 +114,26 @@ export default function FriendsScreen() {
     accept.mutate(person.id, {
       onSuccess: () => setNotice(t.friends.becameFriends(person.displayName)),
     });
+  }
+
+  function toggleClose(friend: Friend) {
+    // 同一個人的上一次還沒回來就先不送（避免連點時兩次請求順序顛倒）
+    if (setClose.isPending && setClose.variables?.userId === friend.id) return;
+    const close = !friend.isClose;
+    setCloseNote(null);
+    setClose.mutate(
+      { userId: friend.id, close },
+      {
+        onSuccess: () =>
+          setCloseNote({
+            ok: true,
+            text: close
+              ? t.friends.closeSet(friend.displayName)
+              : t.friends.closeUnset(friend.displayName),
+          }),
+        onError: () => setCloseNote({ ok: false, text: t.friends.closeFailed(friend.displayName) }),
+      },
+    );
   }
 
   const error = send.error ?? accept.error ?? find.error;
@@ -280,7 +302,7 @@ export default function FriendsScreen() {
                   accessibilityLabel={
                     f.isClose ? t.friends.closeOff(f.displayName) : t.friends.closeOn(f.displayName)
                   }
-                  onPress={() => setClose.mutate({ userId: f.id, close: !f.isClose })}
+                  onPress={() => toggleClose(f)}
                 />
                 <IconButton
                   icon="dots-horizontal"
@@ -291,6 +313,15 @@ export default function FriendsScreen() {
             </View>
           ))
         )}
+        {closeNote ? (
+          <View
+            style={[styles.note, closeNote.ok ? styles.noteOk : null]}
+            accessibilityLiveRegion="polite"
+          >
+            <Icon name={closeNote.ok ? 'star' : 'emoticon-confused-outline'} size={22} />
+            <Text style={styles.flex}>{closeNote.text}</Text>
+          </View>
+        ) : null}
         <Text variant="footnote" color="textMuted">
           {t.friends.closeHint}
         </Text>

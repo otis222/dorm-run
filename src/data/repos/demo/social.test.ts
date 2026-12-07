@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import { defaultStickers, makeOverlay } from '@/domain/proof';
 import { DEFAULT_AVATAR } from '@/domain/types';
 
@@ -11,7 +13,7 @@ import {
   initialDemoSocial,
 } from './seed';
 import { settleDemoResponses, settleDemoSocial } from './social';
-import { emptyDemoState } from './store';
+import { emptyDemoState, updateDemoState, type DemoPost } from './store';
 
 // AsyncStorage 的 mock 在 jest.setup.js
 
@@ -127,15 +129,72 @@ describe('demo feed and sharing', () => {
     expect(await authors()).toContain(pudding?.id);
   });
 
-  it('close-friends posts follow the star; blocking hides everything', async () => {
+  /** 塞一則某人的貼文進本機資料（模擬對方手機發的） */
+  const addPost = (authorId: string, id: string, visibility: DemoPost['visibility']) =>
+    updateDemoState((s) => ({
+      ...s,
+      posts: [
+        {
+          id,
+          authorId,
+          kind: 'meal',
+          visibility,
+          caption: id,
+          media: null,
+          mealId: null,
+          badge: null,
+          createdAt: new Date().toISOString(),
+        },
+        ...s.posts,
+      ],
+    }));
+  const feedIds = async () => (await repos.social.feed(null)).posts.map((p) => p.id);
+
+  // F03：摯友動態看的是「發文的人有沒有把我設成摯友」，不是我的 ☆
+  it('close-friends posts follow the author’s star on me, not mine', async () => {
     const closePost = (await repos.social.feed(null)).posts.find(
       (p) => p.visibility === 'close_friends',
     );
+    // 小星星把我設成摯友（DEMO_CLOSE_TO_ME）→ 看得到
     expect(closePost?.author.id).toBe(star?.id);
+    // 我取消她的 ☆ 只影響她看不看得到「我的」摯友動態，她的照樣看得到
     await repos.social.setCloseFriend(star?.id ?? '', false);
-    expect((await repos.social.feed(null)).posts.some((p) => p.id === closePost?.id)).toBe(false);
+    expect(await feedIds()).toContain(closePost?.id);
+  });
+
+  it('starring someone on my side alone does not reveal their close-friends posts', async () => {
+    const cheng = DEMO_FRIENDS[1];
+    await addPost(cheng?.id ?? '', 'cheng-close', 'close_friends');
+    await addPost(cheng?.id ?? '', 'cheng-friends', 'friends');
+    expect(await feedIds()).not.toContain('cheng-close');
+    await repos.social.setCloseFriend(cheng?.id ?? '', true);
+    const ids = await feedIds();
+    expect(ids).toContain('cheng-friends');
+    expect(ids).not.toContain('cheng-close');
+  });
+
+  it('private posts and blocked people never show', async () => {
+    await addPost(star?.id ?? '', 'star-private', 'private');
+    await addPost(star?.id ?? '', 'star-friends', 'friends');
+    let ids = await feedIds();
+    expect(ids).not.toContain('star-private');
+    expect(ids).toContain('star-friends');
     await repos.social.block(star?.id ?? '');
+    ids = await feedIds();
+    expect(ids).not.toContain('star-friends');
     expect(await authors()).not.toContain(star?.id);
+  });
+
+  it('the star is saved on the phone, so it survives an app restart', async () => {
+    const mimiId = mimi?.id ?? '';
+    await repos.social.setCloseFriend(mimiId, true);
+    const raw = await AsyncStorage.getItem('dorm-run/demo/v1');
+    const saved = JSON.parse(raw ?? '{}') as { social?: ReturnType<typeof initialDemoSocial> };
+    expect(saved.social?.friends.find((f) => f.userId === mimiId)?.isClose).toBe(true);
+    await repos.social.setCloseFriend(mimiId, false);
+    const raw2 = await AsyncStorage.getItem('dorm-run/demo/v1');
+    const saved2 = JSON.parse(raw2 ?? '{}') as { social?: ReturnType<typeof initialDemoSocial> };
+    expect(saved2.social?.friends.find((f) => f.userId === mimiId)?.isClose).toBe(false);
   });
 
   it('hides badges of people who do not share their puff state', async () => {
@@ -272,6 +331,28 @@ describe('simulated friend responses on my posts', () => {
     expect(kinds(later)).toEqual(['fire', 'watching']);
     expect(later.comments.filter((c) => c.postId === 'mine')).toHaveLength(1);
     expect(settleDemoResponses(later, t0 + 60_000)).toBe(later);
+  });
+
+  // F03：我的摯友動態只有「我設成 ☆ 的人」看得到；取消 ☆ 就看不到
+  it('my close-friends post reaches only the friends I starred', () => {
+    const withStars = (closeIdx: number[]) => {
+      const s = myPost('close_friends');
+      return {
+        ...s,
+        social: {
+          ...s.social,
+          friends: s.social.friends.map((f, i) => ({ ...f, isClose: closeIdx.includes(i) })),
+        },
+      };
+    };
+    // 小星星（☆）會圍觀，阿誠（沒 ☆）不會加油也不會留言
+    expect(kinds(settleDemoResponses(withStars([0]), t0 + 16_000))).toEqual(['watching']);
+    // 把阿誠設成 ☆ → 他也看得到了
+    const both = settleDemoResponses(withStars([0, 1]), t0 + 16_000);
+    expect(kinds(both)).toEqual(['fire', 'watching']);
+    expect(both.comments.some((c) => c.postId === 'mine')).toBe(true);
+    // 全部取消 ☆ → 沒人看得到
+    expect(kinds(settleDemoResponses(withStars([]), t0 + 16_000))).toEqual([]);
   });
 
   it('only friends who can see the post respond, and deleted comments stay deleted', () => {

@@ -109,6 +109,16 @@ export const DEMO_STRANGERS: Profile[] = [
   },
 ];
 
+/**
+ * F03：哪些示範好友「在他們自己的手機上」把你設成 ☆ 摯友（模擬對方那一邊的設定，固定不變）。
+ * 跟正式版 RLS 一樣：看得到某人的「摯友」動態，要看「他有沒有把你設成摯友」，
+ * 不是看你有沒有把他設成 ☆（你的 ☆ 只決定誰看得到「你的」摯友動態）。
+ * 小星星把你設成摯友 → 看得到她的摯友動態；阿誠、咪咪沒有 → 你把他們設成 ☆ 也看不到。
+ */
+export const DEMO_CLOSE_TO_ME: ReadonlySet<string> = new Set(
+  [DEMO_FRIENDS[0]?.id].filter((id): id is string => !!id),
+);
+
 /** Demo 裡所有「別人」（好友＋還不是好友的＋陌生人） */
 export const DEMO_PEOPLE: Profile[] = [...DEMO_FRIENDS, ...DEMO_OTHERS, ...DEMO_STRANGERS];
 

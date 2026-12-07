@@ -753,6 +753,9 @@ export const zhTW = {
       close_friends: '只有你設成 ☆ 摯友的人看得到',
       friends: '所有好友都看得到',
     },
+    // F03：選「摯友」但還沒把任何人設成 ☆
+    noCloseFriends:
+      '你還沒把任何好友設成 ☆ 摯友，這則目前只有你看得到。到「好友 → 加好友」按 ☆，或改選「好友」。',
     captionLabel: '說點什麼（選填）',
     captionHint: '只分享照片和這段話；熱量、還債點不會出現在動態',
     failed: '分享沒成功，可以再試一次，或先選「不分享」繼續',
@@ -762,6 +765,8 @@ export const zhTW = {
   feed: {
     empty: '還沒有動態。加幾個朋友，互相圍觀吧！',
     emptyHasFriends: '好友們還沒發動態，拍一餐分享看看？',
+    // F03：抓動態失敗時不要顯示成「還沒有動態」
+    loadFailed: '動態沒載入成功，可能是網路不穩',
     addFriends: '加好友',
     loadingMore: '載入更多…',
     end: '都看完了',
@@ -946,7 +951,11 @@ export const zhTW = {
     closeBadge: '摯友',
     closeOn: (name: string) => `把${name}設為摯友`,
     closeOff: (name: string) => `取消${name}的摯友`,
-    closeHint: '☆ 摯友看得到你設成「摯友」的動態；一般好友只看得到「好友」範圍的動態。',
+    closeHint:
+      '☆ 摯友看得到你設成「摯友」的動態；一般好友只看得到「好友」範圍的動態。你看不看得到對方的摯友動態，要看對方有沒有把你設成 ☆。',
+    closeSet: (name: string) => `${name}是你的摯友了，看得到你設成「摯友」的動態`,
+    closeUnset: (name: string) => `已取消${name}的摯友，之後只看得到你「好友」範圍的動態`,
+    closeFailed: (name: string) => `${name}的摯友設定沒有更新成功，☆ 已還原，等一下再試一次`,
     more: (name: string) => `${name}的更多選項`,
     remove: '移除好友',
     block: '封鎖',
