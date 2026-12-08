@@ -1,10 +1,11 @@
 import { goBack } from '@/lib/nav';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Sprite } from '@/components/avatar';
 import { WobblingHourglass } from '@/components/CountdownRing';
+import { FriendSheet } from '@/components/social/FriendSheet';
 import { PersonRow } from '@/components/social/PersonRow';
 import { TASK_KIND_ICON, TASK_KIND_TONE } from '@/components/taskKind';
 import {
@@ -17,7 +18,6 @@ import {
   IconTile,
   Pill,
   Screen,
-  Sheet,
   Text,
 } from '@/components/ui';
 import { GameRuleError } from '@/data/repos/errors';
@@ -286,51 +286,6 @@ function FriendPick({
   );
 }
 
-/** 選一位好友（只能 1 位） */
-function FriendSheet({
-  visible,
-  onClose,
-  onPick,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  onPick: (friend: Friend) => void;
-}) {
-  const friends = useFriends();
-  const list = friends.data ?? [];
-  return (
-    <Sheet visible={visible} title={t.repay.friendSheet} onClose={onClose}>
-      {list.length === 0 && !friends.isPending ? (
-        <>
-          <Text color="textMuted">{t.repay.friendNone}</Text>
-          <Button
-            kind="secondary"
-            icon="account-plus-outline"
-            label={t.repay.friendAdd}
-            onPress={() => {
-              onClose();
-              router.push('/friends' as Href);
-            }}
-          />
-        </>
-      ) : (
-        <ScrollView style={styles.sheetList} contentContainerStyle={styles.sheetListContent}>
-          {list.map((f) => (
-            <PersonRow key={f.id} person={f} close={f.isClose}>
-              <Chip
-                label={t.repay.friendPick(f.displayName)}
-                icon="account-multiple"
-                tone="rose"
-                onPress={() => onPick(f)}
-              />
-            </PersonRow>
-          ))}
-        </ScrollView>
-      )}
-    </Sheet>
-  );
-}
-
 function OptionCard({
   option,
   selected,
@@ -405,8 +360,6 @@ const styles = StyleSheet.create({
   },
   optionRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  sheetList: { maxHeight: 360 },
-  sheetListContent: { gap: space.md, paddingVertical: space.xs },
   note: { flexDirection: 'row', alignItems: 'center', padding: space.md },
   laterRow: {
     flexDirection: 'row',

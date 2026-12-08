@@ -1,7 +1,14 @@
 /**
  * 雙人（揪朋友一起還債）：先完成的人在夥伴完成時補發，總數要跟「一次用 duo 結算」一樣。
  */
-import { duoTaskKind, duoTopUp, isFullCompletion, settleTask } from './rules';
+import {
+  duoTaskKind,
+  duoTopUp,
+  invitableTask,
+  invitePartnerCheck,
+  isFullCompletion,
+  settleTask,
+} from './rules';
 
 describe('duoTaskKind', () => {
   it('binds walking first, then workout, then stairs; meal swap cannot be duo', () => {
@@ -54,5 +61,60 @@ describe('duoTopUp', () => {
       overRepay: 1,
     });
     expect(duoTopUp({ debt: 5, earned: 0 }).exp).toBe(0);
+  });
+});
+
+describe('invitePartnerCheck／invitableTask（已接的任務再邀朋友）', () => {
+  const now = Date.parse('2026-12-09T12:00:00+08:00');
+  const later = new Date(now + 3_600_000).toISOString();
+  const earlier = new Date(now - 60_000).toISOString();
+  const task = (
+    kind: 'steps' | 'home_workout' | 'stairs' | 'meal_swap',
+    extra: { status?: string; deadlineAt?: string; partnerId?: string | null } = {},
+  ) => ({
+    kind,
+    status: extra.status ?? 'accepted',
+    deadlineAt: extra.deadlineAt ?? later,
+    postponed: false,
+    partnerId: extra.partnerId ?? null,
+  });
+
+  it('進行中、沒人一起的走路／跟練／樓梯可以邀', () => {
+    expect(invitePartnerCheck(task('steps'), now)).toEqual({ ok: true });
+    expect(invitePartnerCheck(task('home_workout'), now)).toEqual({ ok: true });
+    expect(invitePartnerCheck(task('stairs'), now)).toEqual({ ok: true });
+  });
+
+  it('飲食替代不能雙人', () => {
+    expect(invitePartnerCheck(task('meal_swap'), now)).toEqual({ ok: false, error: 'bad_partner' });
+  });
+
+  it('已經有人一起 → already_paired', () => {
+    expect(invitePartnerCheck(task('steps', { partnerId: 'f1' }), now)).toEqual({
+      ok: false,
+      error: 'already_paired',
+    });
+  });
+
+  it('過期或已完成 → not_active', () => {
+    expect(invitePartnerCheck(task('steps', { deadlineAt: earlier }), now)).toEqual({
+      ok: false,
+      error: 'not_active',
+    });
+    expect(invitePartnerCheck(task('steps', { status: 'completed' }), now)).toEqual({
+      ok: false,
+      error: 'not_active',
+    });
+  });
+
+  it('挑第一個能邀的：走路 > 跟練 > 樓梯，跳過已經有人一起的', () => {
+    const list = [
+      task('meal_swap'),
+      task('stairs'),
+      task('home_workout'),
+      task('steps', { partnerId: 'f1' }),
+    ];
+    expect(invitableTask(list, now)?.kind).toBe('home_workout');
+    expect(invitableTask([task('meal_swap'), task('steps', { partnerId: 'f1' })], now)).toBeNull();
   });
 });

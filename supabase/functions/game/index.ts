@@ -5,6 +5,7 @@
 // 部署：npx supabase functions deploy game
 // 注意：supabase-js 沒有多表交易；依序寫入，失敗時回 500 讓 App 重試（之後可改成 SQL function）。
 // M4：acceptTasks 可帶 partnerId（揪 1 位好友）、respondInvite、completeTask 的雙人加成與補發。
+// 2026-12-09：invitePartner＝已經接下的任務再邀 1 位好友（自己「還債中」的貼文 →「邀請」）。
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 import * as R from '../_shared/rules.ts';
@@ -393,6 +394,45 @@ async function respondInvite(db: SupabaseClient, uid: string, body: Record<strin
   return { task: mine };
 }
 
+/**
+ * 已經接下的任務再邀 1 位好友一起：任務要是自己的、還在進行、還沒有人一起、走路／跟練／樓梯；
+ * 對象要是好友（沒有封鎖）。建立的邀請跟 acceptTasks 帶 partnerId 時一模一樣，之後一樣走 respondInvite。
+ * 同一個任務已經邀過同一個人、還沒回覆 → 不重複建立（重按、網路重送都安全）。
+ * 可以同時邀好幾位，先接受的人一起，其他邀請在 respondInvite 一起失效（只配 1 位）。
+ */
+async function invitePartner(db: SupabaseClient, uid: string, body: Record<string, unknown>) {
+  const task = await getOwnTask(db, uid, body.taskId);
+  const partnerId = typeof body.partnerId === 'string' ? body.partnerId : null;
+  if (!partnerId) throw new BadRequest('partnerId');
+  const check = R.invitePartnerCheck(
+    { ...taskLike(task), kind: task.kind as R.TaskKind, partnerId: task.partner_id },
+    new Date(),
+  );
+  if (!check.ok) throw new RuleError(check.error);
+  if (partnerId === uid || !(await isFriend(db, uid, partnerId))) {
+    throw new RuleError('bad_partner');
+  }
+  const { data: existing, error: findError } = await db
+    .from('invites')
+    .select('id')
+    .eq('task_id', task.id)
+    .eq('to_user', partnerId)
+    .eq('status', 'pending')
+    .limit(1);
+  if (findError) throw findError;
+  if (!existing || existing.length === 0) {
+    const { error } = await db.from('invites').insert({
+      from_user: uid,
+      to_user: partnerId,
+      kind: 'move_together',
+      task_id: task.id,
+      status: 'pending',
+    });
+    if (error) throw error;
+  }
+  return { ok: true };
+}
+
 async function postponeTask(db: SupabaseClient, uid: string, body: Record<string, unknown>) {
   const task = await getOwnTask(db, uid, body.taskId);
   const plan = R.postponePlan(taskLike(task), new Date());
@@ -635,6 +675,8 @@ Deno.serve(async (req) => {
         return json(await claimDailySteps(db, user.id, body));
       case 'respondInvite':
         return json(await respondInvite(db, user.id, body));
+      case 'invitePartner':
+        return json(await invitePartner(db, user.id, body));
       case 'eventPhoto':
         return json(await eventPhoto(db, user.id, body));
       default:

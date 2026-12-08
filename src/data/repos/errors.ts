@@ -10,6 +10,7 @@ const GAME_ERRORS: readonly GameError[] = [
   'not_done',
   'bad_partner',
   'invite_gone',
+  'already_paired',
   'event_not_found',
   'event_closed',
   'event_not_started',

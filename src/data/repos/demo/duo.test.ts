@@ -1,5 +1,6 @@
 import { DEMO_AUTO_ACCEPT_MS, DEMO_FRIENDS, DEMO_OTHERS, DEMO_PARTNER_FINISH_MS } from './seed';
 import { createDemoRepos } from './index';
+import { loadDemoState } from './store';
 
 // AsyncStorage 的 mock 在 jest.setup.js。用假時鐘跳過「好友 4 秒後接受、30 秒後完成」。
 describe('demo duo (揪朋友一起還債)', () => {
@@ -44,6 +45,49 @@ describe('demo duo (揪朋友一起還債)', () => {
     await expect(
       repos.game.acceptTasks({ kinds: ['meal_swap'], deadlineHours: 12, partnerId: star?.id }),
     ).rejects.toMatchObject({ code: 'bad_partner' });
+  });
+
+  describe('invitePartner（已接的任務再邀朋友）', () => {
+    const walkAlone = async () => {
+      const [task] = await repos.game.acceptTasks({ kinds: ['steps'], deadlineHours: 12 });
+      if (!task) throw new Error('no task');
+      return task;
+    };
+
+    it('invites a friend to a task I already took; they accept like a normal duo', async () => {
+      const task = await walkAlone();
+      await repos.game.invitePartner(task.id, star?.id ?? '');
+      expect((await repos.game.getTask(task.id))?.partnerId).toBeNull();
+      jest.setSystemTime(t0 + DEMO_AUTO_ACCEPT_MS + 1_000);
+      expect((await repos.game.getTask(task.id))?.partnerId).toBe(star?.id);
+      jest.setSystemTime(t0 + DEMO_AUTO_ACCEPT_MS + DEMO_PARTNER_FINISH_MS + 1_000);
+      const r = await walkAll(task.id);
+      expect(r.settlement.breakdown.duo).toBe(30);
+    });
+
+    it('pressing twice does not send two invites', async () => {
+      const task = await walkAlone();
+      await repos.game.invitePartner(task.id, star?.id ?? '');
+      await repos.game.invitePartner(task.id, star?.id ?? '');
+      const s = await loadDemoState();
+      expect(s.invites.filter((i) => i.taskId === task.id)).toHaveLength(1);
+    });
+
+    it('rejects strangers, meal swaps and tasks that already have a partner', async () => {
+      const task = await walkAlone();
+      await expect(
+        repos.game.invitePartner(task.id, DEMO_OTHERS[1]?.id ?? ''),
+      ).rejects.toMatchObject({ code: 'bad_partner' });
+      const [swap] = await repos.game.acceptTasks({ kinds: ['meal_swap'], deadlineHours: 12 });
+      await expect(repos.game.invitePartner(swap?.id ?? '', star?.id ?? '')).rejects.toMatchObject({
+        code: 'bad_partner',
+      });
+      const paired = await walkWithStar();
+      jest.setSystemTime(t0 + DEMO_AUTO_ACCEPT_MS + 1_000);
+      await expect(repos.game.invitePartner(paired.id, star?.id ?? '')).rejects.toMatchObject({
+        code: 'already_paired',
+      });
+    });
   });
 
   it('the friend accepts after a few seconds and the task shows the partner', async () => {

@@ -107,6 +107,12 @@ export interface GameRepo {
   claimDailySteps(day: string): Promise<{ exp: number }>;
   /** 回覆「一起動」邀請：接受 → 回傳我的那一份任務；拒絕 → null；失效 → GameRuleError('invite_gone') */
   respondInvite(inviteId: string, accept: boolean): Promise<Task | null>;
+  /**
+   * 已經接下的任務再邀 1 位好友一起（自己「還債中」的貼文 →「邀請」）。
+   * 對方接受後跟接任務時就揪的一樣：兩份任務互指、兩人都完整完成各自 ×1.5。
+   * 不行 → GameRuleError：not_active／already_paired（已經有人一起）／bad_partner（不是好友、飲食替代）
+   */
+  invitePartner(taskId: string, partnerId: string): Promise<void>;
 }
 
 export interface ActivityRepo {

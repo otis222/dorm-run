@@ -208,6 +208,10 @@ export function createSupabaseGame(
       const r = await callGame<{ task: TaskRow | null }>('respondInvite', { inviteId, accept });
       return r.task ? toTask(r.task) : null;
     },
+
+    async invitePartner(taskId, partnerId) {
+      await callGame<{ ok: true }>('invitePartner', { taskId, partnerId });
+    },
   };
 
   const activity: ActivityRepo = {

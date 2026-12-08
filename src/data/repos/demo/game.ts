@@ -12,6 +12,7 @@ import {
   duoTaskKind,
   earnedPoints,
   gameDay,
+  invitePartnerCheck,
   isExpired,
   isTaskActive,
   levelFromExp,
@@ -280,6 +281,40 @@ export function createDemoGame(): {
           },
           value: task,
         };
+      });
+    },
+
+    invitePartner(taskId, partnerId) {
+      return mutate((s0) => {
+        const s = settleDuos(s0);
+        const me = s.session?.userId;
+        const task = findTask(s, taskId);
+        const now = Date.now();
+        const check = invitePartnerCheck(task, now);
+        if (!check.ok) throw new GameRuleError(check.error);
+        if (!me || partnerId === me || !isDemoFriend(s, partnerId)) {
+          throw new GameRuleError('bad_partner');
+        }
+        // 已經邀過同一個人、還沒回覆 → 不重複建立（跟 Edge Function 一樣）
+        const dup = s.invites.some(
+          (i) =>
+            i.taskId === task.id &&
+            i.toId === partnerId &&
+            i.fromId === me &&
+            i.status === 'pending',
+        );
+        if (dup) return { state: s, value: undefined };
+        const invite: DemoInvite = {
+          id: `demo-invite-${now}`,
+          fromId: me,
+          toId: partnerId,
+          taskId: task.id,
+          task: null,
+          status: 'pending',
+          createdAt: new Date(now).toISOString(),
+        };
+        // 好友 4 秒後自動接受（settleDuos），跟接任務時就揪的一樣
+        return { state: { ...s, invites: [...s.invites, invite] }, value: undefined };
       });
     },
 

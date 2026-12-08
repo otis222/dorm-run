@@ -987,6 +987,8 @@ export type GameError =
   | 'bad_partner'
   /** 邀請已經失效（任務結束、已經有人一起、不是好友了） */
   | 'invite_gone'
+  /** 已接的任務再邀朋友：這個任務已經有人一起了（只配 1 位） */
+  | 'already_paired'
   /** 揪團團體照：活動不存在／取消了、還沒開始或已超過 24 小時、不是參加的人、已經有人上傳過 */
   | 'event_not_found'
   | 'event_closed'
@@ -1125,6 +1127,33 @@ export const DUO_KIND_ORDER: readonly TaskKind[] = ['steps', 'home_workout', 'st
 
 export function duoTaskKind(kinds: readonly TaskKind[]): TaskKind | null {
   return DUO_KIND_ORDER.find((k) => kinds.includes(k)) ?? null;
+}
+
+/**
+ * 已經接下的任務，還能不能再邀一位朋友一起（自己「還債中」的貼文 →「邀請」）：
+ * 還在進行、還沒有人一起、而且是走路／跟練／樓梯（飲食替代不能雙人）。
+ * 不行的原因用 GameError 回傳（Edge Function 與 Demo 共用同一套判斷）。
+ */
+export function invitePartnerCheck(
+  task: TaskLike & { kind: TaskKind; partnerId: string | null },
+  now: Instant,
+): { ok: true } | { ok: false; error: GameError } {
+  if (!isTaskActive(task, now)) return { ok: false, error: 'not_active' };
+  if (task.partnerId !== null) return { ok: false, error: 'already_paired' };
+  if (!DUO_KIND_ORDER.includes(task.kind)) return { ok: false, error: 'bad_partner' };
+  return { ok: true };
+}
+
+/** 進行中的任務裡，第一個還能邀朋友的（照走路 > 跟練 > 樓梯）；沒有 → null */
+export function invitableTask<T extends TaskLike & { kind: TaskKind; partnerId: string | null }>(
+  tasks: readonly T[],
+  now: Instant,
+): T | null {
+  for (const kind of DUO_KIND_ORDER) {
+    const hit = tasks.find((t) => t.kind === kind && invitePartnerCheck(t, now).ok);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /** 完整完成（達標，不是「先還這些」）：雙人加成只算兩人都完整完成 */

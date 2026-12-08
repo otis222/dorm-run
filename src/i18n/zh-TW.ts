@@ -327,6 +327,9 @@ export const zhTW = {
     partialNone: '還沒有進度，要結束這個任務嗎？（不會扣任何東西）',
     partner: (name: string) => `和${name}一起・兩人都完成各自 ×1.5`,
     partnerHint: '想揪朋友？下次在「要怎麼還」選「找朋友一起」',
+    /** 已接的任務還能邀朋友（走路／跟練／樓梯、還沒有人一起） */
+    partnerInviteHint: '揪一位朋友一起做，兩人都完成各自 ×1.5',
+    inviteFriend: '邀請朋友',
     proof: '上傳證明（選填）',
     proofShort: '上傳證明',
     proofHint: '選填，拍一張走路或運動的照片',
@@ -353,6 +356,7 @@ export const zhTW = {
       not_done: '還沒達標喔，可以先按「先還這些」',
       bad_partner: '這位朋友現在不能一起，換一位試試',
       invite_gone: '這個邀請已經失效了（任務結束或已經有人一起）',
+      already_paired: '這個任務已經有人一起了',
       event_not_found: '找不到這個活動，可能被取消了',
       event_closed: '這個活動已經結束或取消了',
       event_not_started: '活動開始後 24 小時內才能上傳團體照',
@@ -779,6 +783,8 @@ export const zhTW = {
     /** 好友「還債中」貼文上的邀請：有債 → S11 先選好他；沒債 → S19 開一團（同 S18 動友） */
     invite: '邀請',
     inviteA11y: (name: string, debt: boolean) => (debt ? `揪${name}一起還債` : `開一團找${name}`),
+    /** 自己「還債中」貼文上的邀請：找朋友加進我正在做的任務 */
+    inviteMineA11y: '邀請朋友一起做我的還債任務',
     visibility: { private: '私人', close_friends: '摯友', friends: '好友' },
     a11yPost: (name: string, when: string) => `${name}，${when}`,
   },

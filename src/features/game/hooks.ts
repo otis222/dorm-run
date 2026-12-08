@@ -107,6 +107,16 @@ export function useRespondInvite() {
   });
 }
 
+/** 已經接下的任務再邀 1 位好友一起（自己「還債中」的貼文 →「邀請」→ 任務頁選朋友） */
+export function useInvitePartner() {
+  const refresh = useRefreshGame();
+  return useMutation({
+    mutationFn: ({ taskId, partnerId }: { taskId: string; partnerId: string }) =>
+      repos.game.invitePartner(taskId, partnerId),
+    onSuccess: () => refresh(),
+  });
+}
+
 /** Demo：「模擬好友揪我一起」 */
 export function useDevSimulateInvite() {
   const client = useQueryClient();

@@ -18,9 +18,10 @@ import {
   Text,
   type SegmentOption,
 } from '@/components/ui';
+import { invitableTask } from '@/domain/rules';
 import type { Post } from '@/domain/types';
 import { useWatching } from '@/features/cheers/hooks';
-import { useGameState, useMyProfile, useNow } from '@/features/game/hooks';
+import { useActiveTasks, useGameState, useMyProfile, useNow } from '@/features/game/hooks';
 import {
   useFeed,
   useFriendRequests,
@@ -90,6 +91,7 @@ function Feed({ header }: { header: ReactElement }) {
   const friends = useFriends();
   const me = useMyProfile().data;
   const debt = useGameState().data?.debtPoints ?? 0;
+  const activeTasks = useActiveTasks().data ?? [];
   const friendIds = new Set((friends.data ?? []).map((f) => f.id));
   const posts: Post[] = feed.data?.pages.flatMap((p) => p.posts) ?? [];
   // 「N 分鐘前」每分鐘更新一次
@@ -99,10 +101,28 @@ function Feed({ header }: { header: ReactElement }) {
   // F03：切回這個分頁／App 回到前景時重抓，好友剛發的動態不用手動下拉
   useRefreshFeedOnFocus();
 
-  // 好友「還債中」→「邀請」：跟 S18 動友一樣，有債 → S11 先選好他（雙人 ×1.5）；沒債 → S19 開一團。
-  // 只給好友（S11 只能選好友），自己的貼文不出現
+  // 「還債中」貼文的「邀請」
+  // - 自己的：找朋友加進我正在做的任務（任務頁直接打開選朋友）；沒有能邀的任務（只有飲食替代、
+  //   都已經有人一起）但還有債 → S11 換一種還法再揪
+  // - 好友的：跟 S18 動友一樣，有債 → S11 先選好他（雙人 ×1.5）；沒債 → S19 開一團（只給好友）
   function inviteFor(post: Post) {
-    if (post.badge !== 'repaying' || post.author.id === me?.id) return undefined;
+    if (post.badge !== 'repaying') return undefined;
+    if (post.author.id === me?.id) {
+      // 先找「這一餐」接的任務（徽章就是照它算的），沒有再找其他進行中的任務
+      const forMeal = activeTasks.filter((tk) => post.mealId && tk.sourceMealId === post.mealId);
+      const myInvitable = invitableTask(forMeal, now) ?? invitableTask(activeTasks, now);
+      if (myInvitable) {
+        return {
+          accessibilityLabel: t.feed.inviteMineA11y,
+          onPress: () => router.push(`/task/${myInvitable.id}?invite=1` as Href),
+        };
+      }
+      if (debt <= 0) return undefined;
+      return {
+        accessibilityLabel: t.feed.inviteMineA11y,
+        onPress: () => router.push('/repay' as Href),
+      };
+    }
     if (!friendIds.has(post.author.id)) return undefined;
     return {
       accessibilityLabel: t.feed.inviteA11y(post.author.displayName, debt > 0),

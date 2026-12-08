@@ -16,10 +16,12 @@ import { Avatar, Sprite } from '@/components/avatar';
 import { WobblingHourglass } from '@/components/CountdownRing';
 import { ProgressRing } from '@/components/ProgressRing';
 import { AudienceBar } from '@/components/social/AudienceBar';
+import { FriendSheet } from '@/components/social/FriendSheet';
 import { TASK_KIND_TONE } from '@/components/taskKind';
 import {
   Button,
   Card,
+  Chip,
   Glass,
   Icon,
   IconButton,
@@ -32,6 +34,7 @@ import { GameRuleError } from '@/data/repos/errors';
 import {
   earnedPoints,
   estimateDistanceM,
+  invitePartnerCheck,
   progressAmount,
   targetAmount,
   taskProgressRatio,
@@ -42,6 +45,7 @@ import { useMyBody, useMyBodyBase } from '@/features/body/hooks';
 import {
   useCompleteTask,
   useGameState,
+  useInvitePartner,
   useMyProfile,
   useNow,
   usePostponeTask,
@@ -76,7 +80,12 @@ export default function TaskScreen() {
 }
 
 function TaskView() {
-  const { id, invited } = useLocalSearchParams<{ id: string; invited?: string }>();
+  // invited：接任務時就揪了誰（S11 帶過來）；invite=1：從自己「還債中」的貼文按「邀請」進來，直接打開選朋友
+  const {
+    id,
+    invited,
+    invite: inviteParam,
+  } = useLocalSearchParams<{ id: string; invited?: string; invite?: string }>();
   const palette = usePalette();
   const task = useTask(id);
   const game = useGameState();
@@ -87,6 +96,9 @@ function TaskView() {
   const [result, setResult] = useState<{ r: TaskResult; puffBefore: number } | null>(null);
   const friends = useFriends();
   const partnerName = (id: string) => friends.data?.find((f) => f.id === id)?.displayName ?? '';
+  const invitePartner = useInvitePartner();
+  const [picking, setPicking] = useState(inviteParam === '1');
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   if (result) {
     const partner = result.r.task.partnerId;
@@ -121,7 +133,12 @@ function TaskView() {
       ? complete.error.code
       : postpone.error instanceof GameRuleError
         ? postpone.error.code
-        : null;
+        : invitePartner.error instanceof GameRuleError
+          ? invitePartner.error.code
+          : null;
+  // 已接的任務還能邀朋友（走路／跟練／樓梯、還沒有人一起）
+  const invitedName = sentTo ?? invited ?? null;
+  const canInvite = !invitedName && invitePartnerCheck(tk, now).ok;
 
   function finish(partial: boolean) {
     const puffBefore = game.data?.puffLevel ?? 0;
@@ -141,11 +158,21 @@ function TaskView() {
       <Text variant="footnote" color={tk.partnerId ? 'text' : 'textMuted'} style={styles.flex}>
         {tk.partnerId
           ? t.task.partner(partnerName(tk.partnerId))
-          : invited
-            ? t.task.invited(invited)
-            : t.task.partnerHint}
+          : invitedName
+            ? t.task.invited(invitedName)
+            : canInvite
+              ? t.task.partnerInviteHint
+              : t.task.partnerHint}
       </Text>
-      {tk.partnerId || invited ? (
+      {canInvite ? (
+        <Chip
+          label={t.task.inviteFriend}
+          icon="account-multiple-plus-outline"
+          tone="rose"
+          onPress={() => setPicking(true)}
+        />
+      ) : null}
+      {tk.partnerId || invitedName ? (
         <Text variant="title3" num="black" color="primaryText">
           ×1.5
         </Text>
@@ -176,6 +203,21 @@ function TaskView() {
       </View>
 
       <AudienceBar taskId={tk.id} kind={tk.kind} />
+      <FriendSheet
+        visible={picking && canInvite}
+        disabled={invitePartner.isPending}
+        onClose={() => setPicking(false)}
+        onPick={(f) =>
+          invitePartner.mutate(
+            { taskId: tk.id, partnerId: f.id },
+            {
+              onSuccess: () => setSentTo(f.displayName),
+              // 失敗時收起選單，下方會出現原因
+              onSettled: () => setPicking(false),
+            },
+          )
+        }
+      />
 
       {tk.kind === 'steps' ? <StepsPanel {...panel} /> : null}
       {tk.kind === 'home_workout' ? <WorkoutPanel {...panel} /> : null}
