@@ -357,6 +357,8 @@ export const zhTW = {
       bad_partner: '這位朋友現在不能一起，換一位試試',
       invite_gone: '這個邀請已經失效了（任務結束或已經有人一起）',
       already_paired: '這個任務已經有人一起了',
+      invite_limit: '這個任務的邀請先等等回覆（同時最多 3 位；婉拒過的朋友就不再邀這個任務）',
+      exercise_full: '你今天的跟練／爬樓梯已經做滿了，這次先不一起，明天再約',
       event_not_found: '找不到這個活動，可能被取消了',
       event_closed: '這個活動已經結束或取消了',
       event_not_started: '活動開始後 24 小時內才能上傳團體照',
@@ -559,6 +561,8 @@ export const zhTW = {
     /** F02：這天已經有餐點時，清單下方的「再記一餐」 */
     addMeal: '再記一餐',
     addMealPast: '補拍這天的一餐',
+    /** 前天以前：沒有拍攝時間的照片只能記在今天或昨天，按鈕不寫「這天」 */
+    addMealOlder: '補拍一餐',
     summaryTitle: '這週',
     summary: { days: '記錄天數', debt: '還債點', steps: '平均步數' },
     daysValue: (n: number) => `${n} 天`,

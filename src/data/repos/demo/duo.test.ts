@@ -1,6 +1,6 @@
 import { DEMO_AUTO_ACCEPT_MS, DEMO_FRIENDS, DEMO_OTHERS, DEMO_PARTNER_FINISH_MS } from './seed';
 import { createDemoRepos } from './index';
-import { loadDemoState } from './store';
+import { loadDemoState, updateDemoState } from './store';
 
 // AsyncStorage 的 mock 在 jest.setup.js。用假時鐘跳過「好友 4 秒後接受、30 秒後完成」。
 describe('demo duo (揪朋友一起還債)', () => {
@@ -71,6 +71,35 @@ describe('demo duo (揪朋友一起還債)', () => {
       await repos.game.invitePartner(task.id, star?.id ?? '');
       const s = await loadDemoState();
       expect(s.invites.filter((i) => i.taskId === task.id)).toHaveLength(1);
+    });
+
+    it('accepting a workout invite only takes what is left of my daily 3 sets', async () => {
+      // 我今天先接了 2 組跟練（債 4 → 2 組），朋友邀我一起做 3 組 → 我那份只剩 1 組
+      await repos.game.acceptTasks({ kinds: ['home_workout'], deadlineHours: 12 });
+      await updateDemoState((s) => ({
+        ...s,
+        invites: [
+          ...s.invites,
+          {
+            id: 'in-workout',
+            fromId: star?.id ?? '',
+            toId: s.session?.userId ?? '',
+            taskId: null,
+            task: {
+              kind: 'home_workout',
+              title: '居家跟練 3 組',
+              target: { sets: 3 },
+              repayPoints: 6,
+              deadlineAt: new Date(t0 + 3_600_000).toISOString(),
+            },
+            status: 'pending',
+            createdAt: new Date(t0).toISOString(),
+          },
+        ],
+      }));
+      const mine = await repos.game.respondInvite('in-workout', true);
+      expect(mine?.target).toEqual({ sets: 1 });
+      expect(mine?.repayPoints).toBe(2);
     });
 
     it('rejects strangers, meal swaps and tasks that already have a partner', async () => {

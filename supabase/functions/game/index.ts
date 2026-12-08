@@ -352,15 +352,26 @@ async function respondInvite(db: SupabaseClient, uid: string, body: Record<strin
   if ((await countActive(db, uid, now)) >= R.MAX_ACTIVE_TASKS) {
     throw new RuleError('too_many_tasks');
   }
+  // 受邀者那一份照自己今天剩下的跟練／樓梯額度（docs/03 §9-11 每日上限），不能疊超過
+  const plan = R.duoAcceptPlan(
+    {
+      kind: original.kind as R.TaskKind,
+      target: original.target,
+      repayPoints: original.repay_points,
+      title: original.title,
+    },
+    await todayExerciseUsed(db, uid, now),
+  );
+  if (!plan.ok) throw new RuleError(plan.error);
   const { data: mine, error: insertError } = await db
     .from('tasks')
     .insert({
       user_id: uid,
       kind: original.kind,
-      title: original.title,
-      target: original.target,
+      title: plan.title,
+      target: plan.target,
       progress: {},
-      repay_points: original.repay_points,
+      repay_points: plan.repayPoints,
       status: 'accepted',
       partner_id: invite.from_user,
       pair_task_id: original.id,
@@ -397,8 +408,8 @@ async function respondInvite(db: SupabaseClient, uid: string, body: Record<strin
 /**
  * 已經接下的任務再邀 1 位好友一起：任務要是自己的、還在進行、還沒有人一起、走路／跟練／樓梯；
  * 對象要是好友（沒有封鎖）。建立的邀請跟 acceptTasks 帶 partnerId 時一模一樣，之後一樣走 respondInvite。
- * 同一個任務已經邀過同一個人、還沒回覆 → 不重複建立（重按、網路重送都安全）。
- * 可以同時邀好幾位，先接受的人一起，其他邀請在 respondInvite 一起失效（只配 1 位）。
+ * 同一個任務已經邀過同一個人、還沒回覆 → 不重複建立（重按、網路重送都安全）；婉拒過的人不再邀；
+ * 同時待回覆最多 3 位（R.invitePartnerLimit）。先接受的人一起，其他邀請在 respondInvite 一起失效。
  */
 async function invitePartner(db: SupabaseClient, uid: string, body: Record<string, unknown>) {
   const task = await getOwnTask(db, uid, body.taskId);
@@ -412,15 +423,21 @@ async function invitePartner(db: SupabaseClient, uid: string, body: Record<strin
   if (partnerId === uid || !(await isFriend(db, uid, partnerId))) {
     throw new RuleError('bad_partner');
   }
-  const { data: existing, error: findError } = await db
+  // 這個任務我送過的邀請：同一人待回覆不重送、婉拒過不再邀、同時待回覆最多 3 個
+  const { data: sent, error: findError } = await db
     .from('invites')
-    .select('id')
+    .select('to_user, status')
     .eq('task_id', task.id)
-    .eq('to_user', partnerId)
-    .eq('status', 'pending')
-    .limit(1);
+    .eq('from_user', uid)
+    .eq('kind', 'move_together')
+    .returns<{ to_user: string; status: string }[]>();
   if (findError) throw findError;
-  if (!existing || existing.length === 0) {
+  const limit = R.invitePartnerLimit(
+    (sent ?? []).map((i) => ({ toId: i.to_user, status: i.status })),
+    partnerId,
+  );
+  if (limit === 'invite_limit') throw new RuleError('invite_limit');
+  if (limit === 'ok') {
     const { error } = await db.from('invites').insert({
       from_user: uid,
       to_user: partnerId,

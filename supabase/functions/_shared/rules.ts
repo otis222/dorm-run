@@ -991,6 +991,10 @@ export type GameError =
   | 'invite_gone'
   /** 已接的任務再邀朋友：這個任務已經有人一起了（只配 1 位） */
   | 'already_paired'
+  /** 已接的任務再邀朋友：同時等回覆的邀請太多，或這個人已經婉拒過這個任務 */
+  | 'invite_limit'
+  /** 接受「一起動」：今天的居家跟練／爬樓梯已經到每日上限（docs/03 §9-11） */
+  | 'exercise_full'
   /** 揪團團體照：活動不存在／取消了、還沒開始或已超過 24 小時、不是參加的人、已經有人上傳過 */
   | 'event_not_found'
   | 'event_closed'
@@ -1144,6 +1148,61 @@ export function invitePartnerCheck(
   if (task.partnerId !== null) return { ok: false, error: 'already_paired' };
   if (!DUO_KIND_ORDER.includes(task.kind)) return { ok: false, error: 'bad_partner' };
   return { ok: true };
+}
+
+/** 一個任務同時等回覆的邀請最多幾個（不讓邀請變成洗版、造成壓力） */
+export const MAX_PENDING_INVITES_PER_TASK = 3;
+
+/**
+ * 已接的任務再邀朋友：看「這個任務我送過的邀請」決定能不能再送。
+ * - 同一個人還沒回覆 → 'duplicate'（不再建一筆，當作成功）
+ * - 同一個人婉拒過 → 不能再邀這個任務（invite_limit）
+ * - 等回覆的已經 MAX_PENDING_INVITES_PER_TASK 個 → invite_limit
+ */
+export function invitePartnerLimit(
+  sent: readonly { toId: string; status: string }[],
+  partnerId: string,
+): 'ok' | 'duplicate' | 'invite_limit' {
+  const mine = sent.filter((i) => i.toId === partnerId);
+  if (mine.some((i) => i.status === 'pending')) return 'duplicate';
+  if (mine.some((i) => i.status === 'declined')) return 'invite_limit';
+  const pending = sent.filter((i) => i.status === 'pending').length;
+  return pending >= MAX_PENDING_INVITES_PER_TASK ? 'invite_limit' : 'ok';
+}
+
+/**
+ * 接受「一起動」邀請：受邀者那一份照「自己今天剩下的運動額度」（docs/03 §9-11 每日上限：
+ * 跟練 3 組、樓梯 4 點）。走路照原任務；跟練／樓梯超過剩餘額度就縮小到剩下的量，
+ * 一點都不剩 → exercise_full（不能一起，明天再約）。
+ */
+export function duoAcceptPlan(
+  original: { kind: TaskKind; target: TaskTarget; repayPoints: number; title: string },
+  used: DailyExerciseUsed,
+):
+  | { ok: true; target: TaskTarget; repayPoints: number; title: string }
+  | { ok: false; error: GameError } {
+  if (original.kind === 'home_workout') {
+    const remain = MAX_SETS_PER_DAY - Math.max(0, Math.floor(used.sets ?? 0));
+    const sets = Math.min(targetAmount(original.target), remain);
+    if (sets <= 0) return { ok: false, error: 'exercise_full' };
+    if (sets === targetAmount(original.target)) return { ok: true, ...original };
+    const target = { sets };
+    return {
+      ok: true,
+      target,
+      repayPoints: sets * POINTS_PER_SET,
+      title: taskTitle('home_workout', target),
+    };
+  }
+  if (original.kind === 'stairs') {
+    const remain = MAX_STAIRS_POINTS_PER_DAY - Math.max(0, Math.floor(used.stairsPoints ?? 0));
+    const points = Math.min(original.repayPoints, remain);
+    if (points <= 0) return { ok: false, error: 'exercise_full' };
+    if (points === original.repayPoints) return { ok: true, ...original };
+    const target = { floors: points * FLOORS_PER_POINT };
+    return { ok: true, target, repayPoints: points, title: taskTitle('stairs', target) };
+  }
+  return { ok: true, ...original };
 }
 
 /** 進行中的任務裡，第一個還能邀朋友的（照走路 > 跟練 > 樓梯）；沒有 → null */

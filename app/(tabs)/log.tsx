@@ -188,7 +188,13 @@ export default function LogScreen() {
             <Button
               kind="secondary"
               icon={selected === today ? 'camera' : 'image-plus'}
-              label={selected === today ? t.log.addMeal : t.log.addMealPast}
+              label={
+                selected === today
+                  ? t.log.addMeal
+                  : selected === addDays(today, -1)
+                    ? t.log.addMealPast
+                    : t.log.addMealOlder
+              }
               onPress={() => open(addHref)}
             />
           ) : null}

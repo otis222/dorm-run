@@ -9,10 +9,12 @@ import {
   dailyExerciseUsed,
   dailyStepsExp,
   decaysBetween,
+  duoAcceptPlan,
   duoTaskKind,
   earnedPoints,
   gameDay,
   invitePartnerCheck,
+  invitePartnerLimit,
   isExpired,
   isTaskActive,
   levelFromExp,
@@ -249,13 +251,16 @@ export function createDemoGame(): {
         if (s.tasks.filter((t) => isTaskActive(t, now)).length >= MAX_ACTIVE_TASKS) {
           throw new GameRuleError('too_many_tasks');
         }
+        // 受邀者那一份照自己今天剩下的跟練／樓梯額度（跟 Edge Function 一樣）
+        const plan = duoAcceptPlan(snap, dailyExerciseUsed(s.tasks, gameDay(now), now));
+        if (!plan.ok) throw new GameRuleError(plan.error);
         const task: Task = {
           id: uuid(),
           kind: snap.kind,
-          title: snap.title,
-          target: snap.target,
+          title: plan.title,
+          target: plan.target,
           progress: {},
-          repayPoints: snap.repayPoints,
+          repayPoints: plan.repayPoints,
           status: 'accepted',
           sourceMealId: null,
           partnerId: inv.fromId,
@@ -295,15 +300,13 @@ export function createDemoGame(): {
         if (!me || partnerId === me || !isDemoFriend(s, partnerId)) {
           throw new GameRuleError('bad_partner');
         }
-        // 已經邀過同一個人、還沒回覆 → 不重複建立（跟 Edge Function 一樣）
-        const dup = s.invites.some(
-          (i) =>
-            i.taskId === task.id &&
-            i.toId === partnerId &&
-            i.fromId === me &&
-            i.status === 'pending',
+        // 同一人待回覆不重送、婉拒過不再邀、同時待回覆最多 3 個（跟 Edge Function 一樣）
+        const limit = invitePartnerLimit(
+          s.invites.filter((i) => i.taskId === task.id && i.fromId === me),
+          partnerId,
         );
-        if (dup) return { state: s, value: undefined };
+        if (limit === 'invite_limit') throw new GameRuleError('invite_limit');
+        if (limit === 'duplicate') return { state: s, value: undefined };
         const invite: DemoInvite = {
           id: `demo-invite-${now}`,
           fromId: me,

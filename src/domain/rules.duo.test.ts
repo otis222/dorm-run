@@ -2,10 +2,12 @@
  * 雙人（揪朋友一起還債）：先完成的人在夥伴完成時補發，總數要跟「一次用 duo 結算」一樣。
  */
 import {
+  duoAcceptPlan,
   duoTaskKind,
   duoTopUp,
   invitableTask,
   invitePartnerCheck,
+  invitePartnerLimit,
   isFullCompletion,
   settleTask,
 } from './rules';
@@ -116,5 +118,75 @@ describe('invitePartnerCheck／invitableTask（已接的任務再邀朋友）', 
     ];
     expect(invitableTask(list, now)?.kind).toBe('home_workout');
     expect(invitableTask([task('meal_swap'), task('steps', { partnerId: 'f1' })], now)).toBeNull();
+  });
+});
+
+describe('invitePartnerLimit（邀請不洗版）', () => {
+  it('同一人待回覆 → duplicate（不再建一筆）', () => {
+    expect(invitePartnerLimit([{ toId: 'a', status: 'pending' }], 'a')).toBe('duplicate');
+  });
+  it('婉拒過這個任務 → 不能再邀', () => {
+    expect(invitePartnerLimit([{ toId: 'a', status: 'declined' }], 'a')).toBe('invite_limit');
+  });
+  it('同時待回覆已經 3 位 → 第 4 位不行；有人回覆後名額回來', () => {
+    const three = ['a', 'b', 'c'].map((toId) => ({ toId, status: 'pending' }));
+    expect(invitePartnerLimit(three, 'd')).toBe('invite_limit');
+    expect(invitePartnerLimit([...three.slice(0, 2), { toId: 'c', status: 'expired' }], 'd')).toBe(
+      'ok',
+    );
+  });
+  it('過期的邀請可以重邀', () => {
+    expect(invitePartnerLimit([{ toId: 'a', status: 'expired' }], 'a')).toBe('ok');
+  });
+});
+
+describe('duoAcceptPlan（接受邀請也守每日運動上限，docs/03 §9-11）', () => {
+  const workout = {
+    kind: 'home_workout' as const,
+    target: { sets: 3 },
+    repayPoints: 6,
+    title: '居家跟練 3 組',
+  };
+  const stairs = {
+    kind: 'stairs' as const,
+    target: { floors: 20 },
+    repayPoints: 4,
+    title: '爬樓梯 20 層',
+  };
+  const walk = {
+    kind: 'steps' as const,
+    target: { steps: 6000 },
+    repayPoints: 6,
+    title: '走路 6,000 步',
+  };
+
+  it('今天還沒做 → 照原任務', () => {
+    expect(duoAcceptPlan(workout, {})).toEqual({ ok: true, ...workout });
+  });
+  it('跟練只剩 1 組 → 縮成 1 組、2 點、標題跟著改', () => {
+    expect(duoAcceptPlan(workout, { sets: 2 })).toEqual({
+      ok: true,
+      target: { sets: 1 },
+      repayPoints: 2,
+      title: '居家跟練 1 組',
+    });
+  });
+  it('跟練做滿 3 組 → exercise_full，不能疊到 6 組', () => {
+    expect(duoAcceptPlan(workout, { sets: 3 })).toEqual({ ok: false, error: 'exercise_full' });
+  });
+  it('樓梯只剩 1 點 → 5 層', () => {
+    expect(duoAcceptPlan(stairs, { stairsPoints: 3 })).toEqual({
+      ok: true,
+      target: { floors: 5 },
+      repayPoints: 1,
+      title: '爬樓梯 5 層',
+    });
+    expect(duoAcceptPlan(stairs, { stairsPoints: 4 })).toEqual({
+      ok: false,
+      error: 'exercise_full',
+    });
+  });
+  it('走路沒有每日上限 → 照原任務', () => {
+    expect(duoAcceptPlan(walk, { sets: 3, stairsPoints: 4 })).toEqual({ ok: true, ...walk });
   });
 });
