@@ -773,6 +773,9 @@ export const zhTW = {
     photo: (name: string) => `${name}的照片`,
     proofVideo: (name: string) => `${name}的 5 秒證明影片，點一下播放`,
     badge: { repaying: '還債中', repaid: '還清了', level_up: '升級了' },
+    /** 好友「還債中」貼文上的邀請：有債 → S11 先選好他；沒債 → S19 開一團（同 S18 動友） */
+    invite: '邀請',
+    inviteA11y: (name: string, debt: boolean) => (debt ? `揪${name}一起還債` : `開一團找${name}`),
     visibility: { private: '私人', close_friends: '摯友', friends: '好友' },
     a11yPost: (name: string, when: string) => `${name}，${when}`,
   },

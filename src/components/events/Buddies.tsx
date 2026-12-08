@@ -103,6 +103,7 @@ export function Buddies({ header }: { header: ReactElement }) {
                           label={t.events.invite}
                           icon="run"
                           tone="primary"
+                          accessibilityLabel={t.events.inviteA11y(f.displayName, debt > 0)}
                           onPress={() => invite(f)}
                         />
                       </PersonRow>

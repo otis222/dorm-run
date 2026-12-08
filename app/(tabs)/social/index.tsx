@@ -20,7 +20,7 @@ import {
 } from '@/components/ui';
 import type { Post } from '@/domain/types';
 import { useWatching } from '@/features/cheers/hooks';
-import { useMyProfile, useNow } from '@/features/game/hooks';
+import { useGameState, useMyProfile, useNow } from '@/features/game/hooks';
 import {
   useFeed,
   useFriendRequests,
@@ -89,6 +89,8 @@ function Feed({ header }: { header: ReactElement }) {
   const watching = useWatching();
   const friends = useFriends();
   const me = useMyProfile().data;
+  const debt = useGameState().data?.debtPoints ?? 0;
+  const friendIds = new Set((friends.data ?? []).map((f) => f.id));
   const posts: Post[] = feed.data?.pages.flatMap((p) => p.posts) ?? [];
   // 「N 分鐘前」每分鐘更新一次
   const now = useNow(60_000);
@@ -96,6 +98,20 @@ function Feed({ header }: { header: ReactElement }) {
   const palette = usePalette();
   // F03：切回這個分頁／App 回到前景時重抓，好友剛發的動態不用手動下拉
   useRefreshFeedOnFocus();
+
+  // 好友「還債中」→「邀請」：跟 S18 動友一樣，有債 → S11 先選好他（雙人 ×1.5）；沒債 → S19 開一團。
+  // 只給好友（S11 只能選好友），自己的貼文不出現
+  function inviteFor(post: Post) {
+    if (post.badge !== 'repaying' || post.author.id === me?.id) return undefined;
+    if (!friendIds.has(post.author.id)) return undefined;
+    return {
+      accessibilityLabel: t.feed.inviteA11y(post.author.displayName, debt > 0),
+      onPress: () => {
+        if (debt > 0) router.push({ pathname: '/repay', params: { partnerId: post.author.id } });
+        else router.push('/event/new' as Href);
+      },
+    };
+  }
 
   return (
     <Screen scroll={false} calm contentStyle={styles.listScreen}>
@@ -105,7 +121,7 @@ function Feed({ header }: { header: ReactElement }) {
         data={posts}
         keyExtractor={(p) => p.id}
         renderItem={({ item }) => (
-          <PostCard post={item} mine={item.author.id === me?.id} now={now}>
+          <PostCard post={item} mine={item.author.id === me?.id} now={now} invite={inviteFor(item)}>
             <ReactionBar post={item} myId={me?.id} onComments={() => setCommentsFor(item)} />
           </PostCard>
         )}

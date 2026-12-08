@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AvatarHead } from '@/components/avatar';
-import { Card, Icon, Pill, Text, type IconName } from '@/components/ui';
+import { Card, Chip, Icon, Pill, Text, type IconName } from '@/components/ui';
 import type { Post, PostBadge } from '@/domain/types';
 import { usePostPhoto } from '@/features/social/hooks';
 import { ProofMedia } from '@/components/proof';
@@ -26,37 +26,56 @@ type PostCardProps = {
   now: number;
   /** 下方的反應列（T4.3） */
   children?: ReactNode;
+  /**
+   * 好友「還債中」的貼文：徽章下方的「邀請」（PRD S16「揪他一起動」）。
+   * 要不要出現、按了去哪由動態牆決定（只給好友、不給自己）。
+   */
+  invite?: { onPress: () => void; accessibilityLabel: string };
 };
 
 /** S16 貼文卡：大頭（一律一般體型）、暱稱、時間、照片、說明、徽章；不顯示熱量與債的數字 */
-export function PostCard({ post, mine, now, children }: PostCardProps) {
+export function PostCard({ post, mine, now, children, invite }: PostCardProps) {
   const when = t.time.ago(timeAgo(post.createdAt, now));
   const badge = post.badge ? BADGE[post.badge] : null;
   const palette = usePalette();
   return (
     <Card>
-      <View
-        style={styles.header}
-        accessible
-        accessibilityLabel={t.feed.a11yPost(post.author.displayName, when)}
-      >
-        {post.author.avatar ? (
-          <AvatarHead config={post.author.avatar} size={44} />
-        ) : (
-          <View style={[styles.noAvatar, { backgroundColor: palette.surfaceAlt }]}>
-            <Icon name="account" size={24} color={palette.textMuted} />
+      <View style={styles.header}>
+        {/* 大頭＋暱稱＋時間讀成一句；徽章和「邀請」分開，讀屏才點得到按鈕 */}
+        <View
+          style={styles.who}
+          accessible
+          accessibilityLabel={t.feed.a11yPost(post.author.displayName, when)}
+        >
+          {post.author.avatar ? (
+            <AvatarHead config={post.author.avatar} size={44} />
+          ) : (
+            <View style={[styles.noAvatar, { backgroundColor: palette.surfaceAlt }]}>
+              <Icon name="account" size={24} color={palette.textMuted} />
+            </View>
+          )}
+          <View style={styles.flex}>
+            <Text variant="headline" numberOfLines={1}>
+              {post.author.displayName}
+            </Text>
+            <Text variant="footnote" color="textMuted" numberOfLines={1}>
+              {mine ? `${when}・${t.feed.visibility[post.visibility]}` : when}
+            </Text>
           </View>
-        )}
-        <View style={styles.flex}>
-          <Text variant="headline" numberOfLines={1}>
-            {post.author.displayName}
-          </Text>
-          <Text variant="footnote" color="textMuted" numberOfLines={1}>
-            {mine ? `${when}・${t.feed.visibility[post.visibility]}` : when}
-          </Text>
         </View>
         {badge && post.badge ? (
-          <Pill label={t.feed.badge[post.badge]} tone={badge.tone} icon={badge.icon} />
+          <View style={styles.side}>
+            <Pill label={t.feed.badge[post.badge]} tone={badge.tone} icon={badge.icon} />
+            {invite ? (
+              <Chip
+                label={t.feed.invite}
+                icon="account-multiple-plus-outline"
+                tone="primary"
+                accessibilityLabel={invite.accessibilityLabel}
+                onPress={invite.onPress}
+              />
+            ) : null}
+          </View>
         ) : null}
       </View>
       {post.media && (post.kind === 'repay_proof' || post.kind === 'duo_photo') ? (
@@ -94,6 +113,9 @@ function PostPhoto({ post }: { post: Post }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md },
+  /** 徽章與「邀請」靠右上下疊；字級放大時跟著變高，不擠暱稱 */
+  side: { alignItems: 'flex-end', gap: space.sm },
   noAvatar: {
     width: 44,
     height: 44,

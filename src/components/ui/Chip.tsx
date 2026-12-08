@@ -16,6 +16,8 @@ type ChipProps = {
   tone?: Exclude<Tone, 'surface' | 'alt'>;
   icon?: IconName;
   disabled?: boolean;
+  /** 讀屏要比畫面上的字多說一點時用（例：「邀請」→「揪小星一起還債」）；預設＝label */
+  accessibilityLabel?: string;
 };
 
 /**
@@ -29,6 +31,7 @@ export function Chip({
   tone = 'sky',
   icon,
   disabled,
+  accessibilityLabel,
 }: ChipProps) {
   const t = toneColors[tone];
   const inner = (
@@ -46,7 +49,7 @@ export function Chip({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected, disabled: !!disabled }}
       disabled={disabled}
       hitSlop={4}
