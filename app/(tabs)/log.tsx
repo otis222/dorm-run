@@ -21,6 +21,7 @@ import type { Meal } from '@/domain/types';
 import { useStepsRange } from '@/features/activity/hooks';
 import { useNow } from '@/features/game/hooks';
 import { refreshMealLists, useMealPhoto, useMealsRange } from '@/features/meals/hooks';
+import { addMealHref } from '@/features/meals/logEntry';
 import { t } from '@/i18n/zh-TW';
 import { useMealQueue, type QueuedMeal } from '@/stores/mealQueue';
 import { usePalette } from '@/theme/scheme';
@@ -84,6 +85,10 @@ export default function LogScreen() {
   });
 
   const empty = dayMeals.length === 0 && pending.length === 0;
+  // F02：不管這天已經記了幾餐，都可以再記（今天開相機；過去的日子開相簿補拍）
+  const reshootHref = addMealHref(selected, today);
+  const addHref = addMealHref(selected, today, 'camera');
+  const open = (href: string) => router.push(href as Href);
 
   return (
     <Screen
@@ -161,12 +166,12 @@ export default function LogScreen() {
                     : t.log.emptyPast
               }
             />
-            {selected <= today ? (
+            {reshootHref ? (
               <Button
                 kind="secondary"
                 icon="image-plus"
                 label={t.log.reshoot}
-                onPress={() => router.push('/meal/camera?mode=album' as Href)}
+                onPress={() => open(reshootHref)}
               />
             ) : null}
           </View>
@@ -179,6 +184,14 @@ export default function LogScreen() {
           {pending.map((q) => (
             <PendingRow key={q.id} item={q} />
           ))}
+          {addHref ? (
+            <Button
+              kind="secondary"
+              icon={selected === today ? 'camera' : 'image-plus'}
+              label={selected === today ? t.log.addMeal : t.log.addMealPast}
+              onPress={() => open(addHref)}
+            />
+          ) : null}
         </View>
       )}
 

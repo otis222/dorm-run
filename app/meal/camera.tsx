@@ -62,14 +62,17 @@ export default function CameraScreen() {
 }
 
 function CameraContent() {
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
+  // day=yesterday：從紀錄頁「昨天」補拍進來，沒有拍攝時間的照片預設記在昨天（F02）
+  const { mode, day: dayParam } = useLocalSearchParams<{ mode?: string; day?: string }>();
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [flash, setFlash] = useState(false);
   const [shot, setShot] = useState<Shot | null>(null);
   const [slot, setSlot] = useState<MealSlot>(() => slotAt(Date.now()));
-  const [day, setDay] = useState<'today' | 'yesterday'>('today');
+  const [day, setDay] = useState<'today' | 'yesterday'>(
+    dayParam === 'yesterday' ? 'yesterday' : 'today',
+  );
   const log = useLogMeal();
   const albumOpened = useRef(false);
   const [albumFailed, setAlbumFailed] = useState(false);

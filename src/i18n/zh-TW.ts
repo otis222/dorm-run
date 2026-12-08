@@ -552,6 +552,9 @@ export const zhTW = {
     emptyPast: '這天沒有記錄',
     emptyFuture: '這天還沒到喔',
     reshoot: '補拍',
+    /** F02：這天已經有餐點時，清單下方的「再記一餐」 */
+    addMeal: '再記一餐',
+    addMealPast: '補拍這天的一餐',
     summaryTitle: '這週',
     summary: { days: '記錄天數', debt: '還債點', steps: '平均步數' },
     daysValue: (n: number) => `${n} 天`,
