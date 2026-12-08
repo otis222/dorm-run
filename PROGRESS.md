@@ -43,7 +43,7 @@
 - [ ] G2 留言貼圖（migration 用 0007）
 - [x] G3 我的：改身高／模式／目標、體型進化、每週量體重提醒（2026-12-07 與 F06 合併完成，見「F06／G3 手機測試步驟」）
 - [ ] G4 檢舉貼文
-- [ ] A1 小精靈、蘋果、台座、跟練卡改 3D 畫風（Codex 畫、人類 apply）
+- [ ] A1 小精靈、蘋果、台座、跟練卡改 3D 畫風（Codex 畫、人類 apply）→ 跟練卡 8 張已換成蘋果公仔（2026-12-08，見下方紀錄）；台座、蘋果圖示還是占位圖
 
 ## 待人類決定
 - [ ] F09「陌生人一般動態」開工前要定：公開同意方式、陌生人的範圍、可公開的內容、能不能反應或留言、檢舉流程（G4 是前置）、未滿 18 歲與能量模式要不要排除（細節見報告）
@@ -67,7 +67,7 @@
 - [ ] 有 Supabase 後：`npx supabase db push`（0003 brand 欄位、0004 動態牆、0005 雙人＋收件匣、0006 安全修正：會用 drop＋create 換掉 5 條權限規則，只是加上封鎖條件，不動資料；0008 雷達步數欄位；0009 證明檔案 5 MB 上限；0010 揪團團體照；0011 圍觀＋加油：只新增兩張表、6 個函式，並把 `task_cheers` 加進 Realtime；0012 是圍觀紀錄每日清理排程，跟 0002 一樣要先啟用 Cron；0013 好友看不到精確債點：會用 drop＋create 換掉 `game_state_read`（改成只有本人），新增 `friends_puff()`、圍觀百分比改 10% 一階，不動資料。0015 揪團封鎖可見範圍：用 drop＋create 換掉 `events_read`、`event_members_read`，並替換 `can_view_event`，不動資料。**0007 留給 G2**：G2 還沒做就先推的話，之後補 0007 要加 `--include-all`）、`npx supabase secrets set GEMINI_API_KEY=… VISION_PROVIDER=gemini`、`npx supabase functions deploy analyze-meal`
 - [ ] M0＋M1＋M2 手機驗收：照下方「M1 手機測試步驟」「M2 手機測試步驟」在 Android（Expo Go）跑一次；有 iPhone 的組員也跑一次（iPhone 要實走 200 步看進度），結果寫進「手機測試結果」
 - [ ] 有 Supabase 專案後：`npx supabase functions deploy game`（M2 的伺服器端還沒部署、沒實測；M4 又加了揪朋友一起、回覆邀請、雙人加成；R1 加了每日運動上限；M5 加了揪團團體照 `eventPhoto`）
-- [ ] 美術（M2）：台座 4 款、跟練動作卡 8 張（`assets/moves/move_*.png`，768×768）；一樣同名覆蓋占位圖
+- [ ] 美術（M2）：台座 4 款（還是占位圖）；~~跟練動作卡 8 張~~ 2026-12-08 已換成 3D 蘋果公仔
 - [ ] 美術：角色圖層 v1、小精靈、蘋果 3 態（檔名照 docs/04 §7；直接同名覆蓋 `assets/avatar|sprite|apple/` 裡的占位圖即可，不用改程式）
 - [ ] 建 GitHub repo、Expo 帳號、Supabase 專案（東京或新加坡）
 - [ ] 建 `.env`：先複製 `.env.example`（裡面已是 `EXPO_PUBLIC_DEMO_MODE=1`）；之後有 Supabase 再填 URL／anon key、改成 0。沒有 `.env` 時 App 會顯示「還沒設定 Supabase」
@@ -89,6 +89,7 @@
 | M7 延伸 | ⬜ | | 期末後 |
 
 ## 完成紀錄（新的在上）
+- 2026-12-08 **跟練動作卡換成 3D 蘋果公仔**（人類 2026-12-08 定案：固定用蘋果公仔、每個動作 1 張定格；8 個動作全部換）：工作包 `art-work/handoff/moves_apple/`（只有文字提示詞＋`01_apple_normal.png`），Codex 用 image_gen 畫 8 張洋紅底（REPORT.md 在同資料夾）；新腳本 `node scripts/art/moves.mjs build [工作包]`：洋紅去背 → 去雜點 → 等比放進 768×768 透明畫布（左右置中、底部對齊 y=700）＋腳下淡柔影，同名覆蓋 `assets/moves/move_*.png`，預覽表在 `art-work/review/moves_apple/sheet.png`。不用改程式。8 張都沒有殘留洋紅像素；Web Demo 看過 S12 原地踏步、休息（下一個開合跳 60% 透明）、深蹲。真機（iOS／Android 邊緣、夜間）未驗。
 - 2026-12-07 **F06＋G3 我的身體資料完整版**（分支 claude/f06-g3-body-goal-6a1b6c）：身體資料卡顯示小目標（減重：第一階段目標＋健康範圍＋理想體重；維持：健康範圍＋習慣提示；能量：不出現減重數字）與每日建議熱量；「編輯身體資料」可改身高、模式、目標（±0.5 kg，夾在 BMI 18.5 下限與目前體重之間，改身高自動夾回）；體型往健康方向變時播交叉淡化（減少動態只淡入）；每週日 09:00 量體重提醒（`src/stores/reminders.ts`，預設開，tab layout 同步排程）；HelpCard 求助內文改 callout。新 migration `0014_body_energy_clear_debt.sql`：改身高／出生年進入能量模式也清債（只新增 function＋trigger，**人類需 `npx supabase db push`**）；Demo saveBody 同步清債。純邏輯在 `src/domain/bodyGoal.ts`（有測試）。Web 預覽已確認：小目標顯示、目標被擋、220 cm 只剩能量模式；儲存後清債、體型進化動畫、通知、放大字級未在手機驗。
 
 - 2026-12-07 F04 食物辨識與手動備援（12/04 回饋任務單；分支 `claude/f02-f04-meals-970195`，還沒合進 main）：
