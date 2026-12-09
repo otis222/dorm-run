@@ -325,6 +325,7 @@ interface ActivityProvider {
 ## 14. 位置與地圖
 
 - expo-location 前景權限、Balanced 精度；只在雷達頁開著時追蹤位置，分享中移動 > 200 m 才重新上傳 presence。
+- 第二個用定位的地方：走路畫面 `app/walk.tsx`（2026-12-09）。`src/features/walk/useWalkTrack.ts` 用 BestForNavigation、每 5 m／2 秒一點，只在畫面開著且沒暫停時追蹤；路線只放記憶體，不存不上傳。開始時查天氣（`src/features/walk/weather.ts`，Open-Meteo）只送小數一位經緯度（約 10 公里）。路線圖：`src/lib/maps.ts` 的 `MAP_AVAILABLE` 為真用地圖，否則 SVG 縮圖。
 - 分享一次 60 分鐘：打開開關時 `expires_at`＝現在 + 60 分鐘，之後更新位置／狀態都帶同一個 `expires_at`（`sessionExpiresAt`），不會延長。
 - 精確位置不離開手機：上傳前先在 App 模糊到 0.003°（`src/domain/presence.ts` 的 `fuzz`）；DB trigger 再四捨五入一次並把期限壓到 ≤ 60 分鐘（0006）；關閉分享＝刪除 presence。
 - 小卡只放步數（`today_steps`，0008）；`today_active_kcal` 停用：App 只拿得到 presence 的部分欄位寫入權限（0008 用 column grant 限縮）。

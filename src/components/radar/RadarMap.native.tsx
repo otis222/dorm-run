@@ -1,10 +1,10 @@
-import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 
 import type { FriendPresence } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
+import { MAP_AVAILABLE } from '@/lib/maps';
 
 import { FriendPin } from './FriendPin';
 import { RadarScope } from './RadarScope';
@@ -14,27 +14,6 @@ import type { RadarMapProps } from './types';
 /** 約 3 公里見方 */
 const DELTA = 0.03;
 const PIN = 36;
-
-/** app.json 有沒有設定 Android 的 Google 地圖金鑰（react-native-maps plugin） */
-function androidMapsKeyConfigured(): boolean {
-  const plugins = (Constants.expoConfig?.plugins ?? []) as unknown[];
-  return plugins.some((p) => {
-    if (!Array.isArray(p) || p[0] !== 'react-native-maps') return false;
-    const options = p[1] as { androidGoogleMapsApiKey?: unknown } | undefined;
-    return (
-      typeof options?.androidGoogleMapsApiKey === 'string' && options.androidGoogleMapsApiKey !== ''
-    );
-  });
-}
-
-/**
- * 免費能用地圖的地方才用地圖：iPhone（Apple 地圖）、Expo Go 裡的 Android。
- * 自己打包的 Android 沒有 Google 地圖金鑰（要綁信用卡，先不做）→ 改用自己畫的雷達。
- */
-const MAP_AVAILABLE =
-  Platform.OS === 'ios' ||
-  Constants.executionEnvironment === ExecutionEnvironment.StoreClient ||
-  androidMapsKeyConfigured();
 
 export function RadarMap(props: RadarMapProps) {
   return MAP_AVAILABLE ? <NativeRadarMap {...props} /> : <RadarScope {...props} />;

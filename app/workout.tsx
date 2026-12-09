@@ -2,7 +2,7 @@ import { goBack } from '@/lib/nav';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -11,36 +11,22 @@ import { Sprite } from '@/components/avatar';
 import { CountdownRing } from '@/components/CountdownRing';
 import { Button, Card, IconButton, Pill, Screen, Text } from '@/components/ui';
 import { progressAmount } from '@/domain/rules';
+import {
+  READY_S,
+  WORKOUT_SET,
+  WORKOUT_START,
+  workoutCounts,
+  workoutReducer,
+} from '@/domain/workout';
 import { useReportProgress, useTask } from '@/features/game/hooks';
 import { t } from '@/i18n/zh-TW';
+import { say } from '@/lib/speech';
 import { useDevSettings } from '@/stores/dev';
 import { colors, radius, space, stroke } from '@/theme/tokens';
 
 type Move = keyof typeof t.workout.moves;
 
-/** 一組 5 分鐘：5 個動作 × 40 秒＋休息 20 秒；低衝擊版本（原地踏步取代開合跳，docs/03 §9-11） */
-const SET: readonly Move[] = ['march', 'jack_low', 'squat', 'lunge', 'stretch'];
-const WORK_S = 40;
-const REST_S = 20;
 const LOW_IMPACT: readonly Move[] = ['jack_low', 'climber'];
-
-type Phase = 'work' | 'rest' | 'done';
-type PlayerState = { index: number; phase: Phase; left: number };
-
-const INITIAL: PlayerState = { index: 0, phase: 'work', left: WORK_S };
-
-/** 倒數一秒；歸零就換下一段（動作 → 休息 → 下一個動作 … → 完成） */
-function step(s: PlayerState): PlayerState {
-  if (s.phase === 'done') return s;
-  if (s.left > 1) return { ...s, left: s.left - 1 };
-  if (s.phase === 'work' && s.index < SET.length - 1) return { ...s, phase: 'rest', left: REST_S };
-  if (s.phase === 'rest') return { index: s.index + 1, phase: 'work', left: WORK_S };
-  return { ...s, phase: 'done', left: 0 };
-}
-
-function reducer(s: PlayerState, action: 'tick' | 'skip'): PlayerState {
-  return step(action === 'skip' ? { ...s, left: 1 } : s);
-}
 
 /** 居家跟練播放器（S12 的跟練任務、主頁「動一動」都用這個） */
 export default function WorkoutScreen() {
@@ -58,64 +44,72 @@ function Workout() {
   const task = useTask(taskId);
   const report = useReportProgress();
   const { width } = useWindowDimensions();
-  // Demo 加速：倒數加速開著時 10 倍速（40 秒 → 4 秒）
+  // Demo 加速：倒數加速開著時 10 倍速
   const speed = useDevSettings((s) => (s.timeScale === 60 ? 10 : 1));
 
-  const [{ index, phase, left }, dispatch] = useReducer(reducer, INITIAL);
-  const [paused, setPaused] = useState(false);
+  const [state, dispatch] = useReducer(workoutReducer, WORKOUT_START);
+  const { index, phase, left } = state;
+  const counts = workoutCounts(state);
   const reportedRef = useRef(false);
 
-  const move = SET[index] ?? 'march';
-  const phaseTotal = phase === 'rest' ? REST_S : WORK_S;
+  const move: Move = WORKOUT_SET[index] ?? 'march';
+  const last = index === WORKOUT_SET.length - 1;
 
-  // 依實際經過的時間倒數（計時器被節流、App 短暫切到背景都不會走慢）
+  // 只有「預備 3 秒」在倒數；依實際經過的時間走（計時器被節流也不會走慢）
   useEffect(() => {
-    if (paused || phase === 'done') return;
-    let last = Date.now();
+    if (phase !== 'ready') return;
+    let at = Date.now();
     let acc = 0;
     const id = setInterval(() => {
       const now = Date.now();
-      acc += ((now - last) / 1000) * speed;
-      last = now;
+      acc += ((now - at) / 1000) * speed;
+      at = now;
       while (acc >= 1) {
         acc -= 1;
         dispatch('tick');
       }
     }, 250);
     return () => clearInterval(id);
-  }, [paused, phase, speed]);
+  }, [phase, index, speed]);
 
-  // 換動作／休息時輕觸覺
+  // 每個動作開始預備時唸出動作名稱（不用一直看螢幕）
   useEffect(() => {
-    if (phase !== 'done') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  }, [phase, index]);
+    if (phase === 'ready') say(t.workout.next(t.workout.moves[move]));
+  }, [phase, move]);
+
+  // 倒數每一秒輕觸覺；開始做動作時中觸覺
+  useEffect(() => {
+    if (phase === 'ready') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (phase === 'work') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  }, [phase, left]);
 
   // 完成一組 → 回報任務進度（組數 +1）
   useEffect(() => {
     if (phase !== 'done' || reportedRef.current) return;
     reportedRef.current = true;
+    if (!counts) return; // 幾乎都跳過：不算一組、也不說「好棒」
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (taskId && task.data) {
       const sets = progressAmount('home_workout', task.data.progress) + 1;
       report.mutate({ taskId, progress: { sets } });
     }
-  }, [phase, taskId, task.data, report]);
-
-  function skip() {
-    dispatch('skip');
-  }
+  }, [phase, counts, taskId, task.data, report]);
 
   if (phase === 'done') {
     return (
       <Screen edges={['top', 'bottom']} contentStyle={styles.centerContent}>
-        <Sprite size={140} mood="cheer" line={t.workout.finished} />
+        <Sprite
+          size={140}
+          mood={counts ? 'cheer' : 'ok'}
+          line={counts ? t.workout.finished : t.workout.notCounted}
+        />
         <Button label={t.common.done} size="lg" icon="check-bold" onPress={() => goBack()} />
       </Screen>
     );
   }
 
-  const nextMove = SET[index + 1];
   const imageSize = Math.min(width - 80, 280);
+  const ready = phase === 'ready';
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -130,9 +124,9 @@ function Workout() {
       <View
         style={styles.dots}
         accessible
-        accessibilityLabel={t.workout.setOf(index + 1, SET.length)}
+        accessibilityLabel={t.workout.setOf(index + 1, WORKOUT_SET.length)}
       >
-        {SET.map((m, i) => (
+        {WORKOUT_SET.map((m, i) => (
           <View
             key={m}
             style={[styles.dot, i < index && styles.dotDone, i === index && styles.dotNow]}
@@ -140,57 +134,57 @@ function Workout() {
         ))}
       </View>
 
-      <Card tone={phase === 'rest' ? 'alt' : 'surface'} style={styles.moveCard}>
-        <Text variant="title1" align="center">
-          {phase === 'rest' ? t.workout.rest : t.workout.moves[move]}
-        </Text>
-        {phase === 'rest' && nextMove ? (
+      <Card tone={ready ? 'alt' : 'surface'} style={styles.moveCard}>
+        {ready ? (
           <Text color="textMuted" align="center">
-            {t.workout.next(t.workout.moves[nextMove])}
+            {t.workout.getReady}
           </Text>
-        ) : LOW_IMPACT.includes(move) ? (
+        ) : null}
+        <Text variant="title1" align="center">
+          {t.workout.moves[move]}
+        </Text>
+        {LOW_IMPACT.includes(move) ? (
           <View style={styles.center}>
             <Pill label={t.workout.lowImpact} tone="mint" icon="feather" />
           </View>
         ) : null}
         <Image
-          source={
-            movesAssets[`move_${phase === 'rest' && nextMove ? nextMove : move}` as MoveAssetName]
-          }
+          source={movesAssets[`move_${move}` as MoveAssetName]}
           style={{
             width: imageSize,
             height: imageSize,
             alignSelf: 'center',
-            opacity: phase === 'rest' ? 0.6 : 1,
+            opacity: ready ? 0.6 : 1,
           }}
           contentFit="contain"
-          accessibilityLabel={t.workout.moves[phase === 'rest' && nextMove ? nextMove : move]}
+          accessibilityLabel={t.workout.moves[move]}
         />
       </Card>
 
-      <View style={styles.center}>
-        <CountdownRing
-          size={150}
-          remaining={left / phaseTotal}
-          label={`${Math.max(0, left)}`}
-          caption={phase === 'rest' ? t.workout.rest : t.workout.work}
-          accessibilityLabel={`${Math.max(0, left)}`}
-        />
-      </View>
-
-      <View style={styles.row}>
-        <View style={styles.flex}>
-          <Button
-            kind="secondary"
-            icon={paused ? 'play' : 'pause'}
-            label={paused ? t.workout.resume : t.workout.pause}
-            onPress={() => setPaused((p) => !p)}
+      {ready ? (
+        <View style={styles.center}>
+          <CountdownRing
+            size={150}
+            remaining={left / READY_S}
+            label={`${Math.max(1, left)}`}
+            caption={t.workout.getReadyShort}
+            accessibilityLabel={t.workout.readyA11y(Math.max(1, left))}
           />
         </View>
-        <View style={styles.flex}>
-          <Button kind="secondary" icon="skip-next" label={t.workout.skip} onPress={skip} />
-        </View>
-      </View>
+      ) : (
+        <Text variant="title3" align="center" accessibilityLiveRegion="polite">
+          {t.workout.work}
+        </Text>
+      )}
+
+      <Button
+        kind={ready ? 'secondary' : 'primary'}
+        size="lg"
+        icon={ready ? 'skip-next' : last ? 'check-bold' : 'arrow-right'}
+        label={ready ? t.workout.skip : last ? t.workout.finishSet : t.workout.doneNext}
+        onPress={() => dispatch('next')}
+      />
+      <Button kind="ghost" icon="close" label={t.workout.quit} onPress={() => goBack()} />
     </Screen>
   );
 }

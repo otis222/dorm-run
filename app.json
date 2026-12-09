@@ -65,7 +65,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "雷達要用你的大概位置（模糊到約 300 公尺），只有好友看得到，不會在背景定位"
+          "locationWhenInUsePermission": "雷達要用你的大概位置（模糊到約 300 公尺），只有好友看得到；走路時用來算公里、畫路線，路線只在手機上、不上傳；查天氣只送約 10 公里的大概位置。不會在背景定位"
         }
       ],
       "expo-notifications",

@@ -7,10 +7,32 @@ import type { BmiCategory, GoalMode } from '@/domain/rules';
 import type { EventInputError } from '@/domain/events';
 import type { EventSport, PresenceStatus } from '@/domain/types';
 import type { EventErrorCode } from '@/data/repos/errors';
+import type { WeatherKind } from '@/domain/walk';
 import type { Ago } from '@/lib/time';
 
 const fmt1 = (n: number) => n.toFixed(1);
 const thousands = (n: number) => n.toLocaleString('en-US');
+
+const WEATHER_KIND: Record<WeatherKind, string> = {
+  clear: '晴天',
+  cloudy: '多雲',
+  fog: '有霧',
+  drizzle: '毛毛雨',
+  rain: '在下雨',
+  snow: '在下雪',
+  storm: '雷雨',
+};
+
+/** 走路開始時的一句天氣提醒（不說教、不提熱量） */
+function weatherTip(temp: number, kind: WeatherKind): string {
+  if (kind === 'rain' || kind === 'storm' || kind === 'snow') {
+    return '外面天氣不太好，也可以改走室內走廊或做跟練';
+  }
+  if (temp >= 33) return '太熱了，小心中暑：可以改走室內走廊或做跟練，出門記得帶水';
+  if (temp >= 30) return '有點熱，記得帶水、走陰涼的地方';
+  if (temp <= 12) return '有點冷，穿件外套再出門';
+  return '天氣不錯，慢慢走就好';
+}
 
 export const zhTW = {
   appName: '圍觀跑操場',
@@ -223,7 +245,7 @@ export const zhTW = {
     stepsAndroid: '按「開始走路」時計步',
     tipTitle: '健康小建議',
     moveTitle: '動一動',
-    moveDesc: '5 分鐘跟練',
+    moveDesc: '5 個動作的居家跟練',
     taskLeft: (left: string) => `剩 ${left}`,
     camera: '拍照記錄',
     album: '補拍',
@@ -263,7 +285,7 @@ export const zhTW = {
     },
     optionDesc: {
       steps: '從現在開始累積，手機計步',
-      home_workout: '一組 5 分鐘，有低衝擊版',
+      home_workout: '一組 5 個動作，照自己的速度做，有低衝擊版',
       meal_swap: '加一份青菜或改無糖飲，最多還 2 點',
       stairs: '每 5 層還 1 點，宿舍樓梯就可以',
     },
@@ -310,9 +332,7 @@ export const zhTW = {
     distanceLabel: '距離（估計）',
     distanceValue: (km: string) => `${km} 公里`,
     startWalk: '開始走路',
-    stopWalk: '先停一下',
-    walking: '走路中…手機放口袋就好',
-    walkAuto: '手機會自動記錄從接任務開始的步數',
+    walkAuto: '手機會自動記錄從接任務開始的步數；按「開始走路」可以看時間、公里和路線',
     walkUnavailable: '這支手機讀不到計步器，可以改用其他方式還',
     stepsEstimate: (km: string) => `約走了 ${km} 公里（估計）`,
     startWorkout: '開始跟練',
@@ -369,16 +389,19 @@ export const zhTW = {
 
   // 居家跟練播放器
   workout: {
-    title: '5 分鐘跟練',
-    rest: '休息一下',
+    title: '居家跟練',
     next: (name: string) => `下一個：${name}`,
-    work: '動起來！',
+    getReady: '準備好，馬上開始',
+    getReadyShort: '預備',
+    readyA11y: (n: number) => `${n} 秒後開始`,
+    work: '動起來！做完按「下一個」',
+    doneNext: '做完了，下一個',
+    finishSet: '做完這組',
     lowImpact: '低衝擊版',
-    pause: '暫停',
-    resume: '繼續',
     skip: '跳過這個動作',
     quit: '先離開',
     finished: '完成一組！好棒',
+    notCounted: '這次大多跳過了，先不算一組；想動的時候再來',
     setOf: (n: number, total: number) => `第 ${n} 個動作，共 ${total} 個`,
     moves: {
       march: '原地踏步',
@@ -390,6 +413,39 @@ export const zhTW = {
       leg_raise: '仰臥抬腿',
       stretch: '伸展',
     },
+  },
+
+  // S12 走路任務的「開始走路」：3-2-1 → 計時＋公里 → 路線
+  walk: {
+    title: '走路中',
+    pausedTitle: '暫停中',
+    getReady: '準備出發',
+    countdownCaption: '預備',
+    countdownA11y: (n: number) => `${n} 秒後開始`,
+    go: '出發！',
+    quit: '先離開',
+    time: '時間',
+    distance: '距離',
+    steps: '步數',
+    kmValue: (km: string) => `${km} 公里`,
+    pause: '暫停',
+    resume: '繼續',
+    finish: '結束',
+    gpsWaiting: '正在找 GPS…到戶外會比較快',
+    gpsDenied: '沒開定位：只記時間和步數，不畫路線',
+    gpsUnavailable: '這支手機拿不到定位：只記時間和步數',
+    weatherKind: WEATHER_KIND,
+    weatherLine: (temp: number, kind: WeatherKind) => `${temp}°C・${WEATHER_KIND[kind]}`,
+    weatherTip: weatherTip,
+    weatherSpeech: (temp: number, kind: WeatherKind) =>
+      `現在 ${temp} 度，${WEATHER_KIND[kind]}。${weatherTip(temp, kind)}`,
+    kmSpeech: (km: number, minutes: number) => `已經走了 ${km} 公里，用了 ${minutes} 分鐘`,
+    summaryTitle: '走完了！',
+    summaryLine: '走得很棒！步數會算進任務',
+    routeA11y: (km: string) => `這次走的路線圖，共 ${km} 公里`,
+    noRoute: '這次沒有記到路線（沒開定位，或一直在室內）',
+    routePrivacy:
+      '路線只顯示在這個畫面，不會存起來、也不會上傳。查天氣只用約 10 公里的大概位置，不帶帳號',
   },
 
   // S08 拍照（M3 製作）

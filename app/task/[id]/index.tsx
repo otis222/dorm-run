@@ -40,7 +40,6 @@ import {
   taskProgressRatio,
 } from '@/domain/rules';
 import type { Task, TaskResult } from '@/domain/types';
-import { addTodaySteps } from '@/features/activity/hooks';
 import { useMyBody, useMyBodyBase } from '@/features/body/hooks';
 import {
   useCompleteTask,
@@ -112,8 +111,17 @@ function TaskView() {
   }
   if (task.isPending) {
     return (
-      <Screen scroll={false} contentStyle={styles.center}>
-        <ActivityIndicator color={palette.text} accessibilityLabel={t.common.loading} />
+      <Screen edges={['top', 'bottom']} scroll={false}>
+        <View style={styles.header}>
+          <IconButton
+            icon="arrow-left"
+            accessibilityLabel={t.common.back}
+            onPress={() => goBack()}
+          />
+        </View>
+        <View style={[styles.flex, styles.center]}>
+          <ActivityIndicator color={palette.text} accessibilityLabel={t.common.loading} />
+        </View>
       </Screen>
     );
   }
@@ -358,7 +366,6 @@ function StepsPanel({ task, earned, done, between }: PanelProps) {
   const report = useReportProgress();
   const body = useMyBody();
   const [live, setLive] = useState(progressAmount('steps', task.progress));
-  const [walking, setWalking] = useState(false);
   const [available, setAvailable] = useState(true);
   const reported = useRef(progressAmount('steps', task.progress));
   const goal = targetAmount(task.target);
@@ -391,31 +398,9 @@ function StepsPanel({ task, earned, done, between }: PanelProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider, task.id, task.acceptedAt]);
 
-  // 前景走路（Android；Demo 用來模擬走路）
-  useEffect(() => {
-    if (!walking) return;
-    const base = progressAmount('steps', task.progress);
-    let session = 0;
-    const stop = provider.watchSteps((since) => {
-      session = since;
-      if (!provider.capabilities.rangeQuery) push(base + since);
-    });
-    return () => {
-      stop();
-      if (!provider.capabilities.rangeQuery) void addTodaySteps(session);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [walking]);
-
   const steps = Math.max(live, progressAmount('steps', task.progress));
   const autoCount = provider.capabilities.rangeQuery && provider.id !== 'demo';
-  const status = !available
-    ? t.task.walkUnavailable
-    : autoCount
-      ? t.task.walkAuto
-      : walking
-        ? t.task.walking
-        : null;
+  const status = !available ? t.task.walkUnavailable : autoCount ? t.task.walkAuto : null;
   // 只顯示距離：還債任務旁邊不放熱量，避免變成「吃了 X 要走 Y」的抵銷（docs/03 §7）
   const km = body.data ? (estimateDistanceM(steps, body.data.heightCm) / 1000).toFixed(1) : null;
 
@@ -451,17 +436,15 @@ function StepsPanel({ task, earned, done, between }: PanelProps) {
           ) : null}
         </Card>
       ) : null}
-      {!available || autoCount ? null : (
-        <>
-          <Button
-            kind={walking || done ? 'secondary' : 'primary'}
-            size="lg"
-            icon={walking ? 'pause' : 'shoe-sneaker'}
-            label={walking ? t.task.stopWalk : t.task.startWalk}
-            onPress={() => setWalking((v) => !v)}
-          />
-        </>
-      )}
+      {available ? (
+        <Button
+          kind={done ? 'secondary' : 'primary'}
+          size="lg"
+          icon="shoe-sneaker"
+          label={t.task.startWalk}
+          onPress={() => router.push(`/walk?taskId=${task.id}` as Href)}
+        />
+      ) : null}
       {env.demoMode && provider.id === 'demo' ? (
         <Button kind="ghost" icon="plus" label={t.me.devSteps} onPress={() => addDemoSteps(1000)} />
       ) : null}
