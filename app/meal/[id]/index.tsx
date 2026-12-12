@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Sprite } from '@/components/avatar';
-import { FoodPicker, MacroRings, localPhotoSource } from '@/components/meal';
+import { FoodPicker, MacroRings, MealPyramid, localPhotoSource } from '@/components/meal';
 import { ShareCard } from '@/components/social/ShareCard';
 import {
   Button,
@@ -18,8 +18,17 @@ import {
   TextField,
 } from '@/components/ui';
 import { presetToItem, type FoodPreset } from '@/domain/foods';
-import { PORTION_SCALES, scaleMealItem, type MealItem, type MealSlot } from '@/domain/rules';
+import { mealPyramid } from '@/domain/pyramid';
+import {
+  PORTION_SCALES,
+  gameDay,
+  scaleMealItem,
+  type MealItem,
+  type MealSlot,
+} from '@/domain/rules';
 import type { Meal, PhotoSource } from '@/domain/types';
+import { useDailyBudget } from '@/features/body/hooks';
+import { useGameState, useNow, useTodayTasks } from '@/features/game/hooks';
 import {
   dropQueuedPhoto,
   processMealQueue,
@@ -273,6 +282,22 @@ function Result({ meal, photo }: { meal: Meal; photo: PhotoSource | null }) {
   const [adding, setAdding] = useState(false);
   const busy = recompute.isPending || changeSlot.isPending;
 
+  // 食物金字塔：能量模式不標偏油偏甜，也不出現還債。身高體重還沒載入時一律當能量模式（跟伺服器一樣保守）
+  const budget = useDailyBudget();
+  const energy = !budget || budget.goalMode === 'energy' || meal.spriteReaction === 'energy';
+  const pyramid = mealPyramid(meal.items, { energyMode: energy, slot: meal.slot });
+  // 還債按鈕只給今天的餐，而且這餐還沒接過任務（做完了也不再叫人為同一餐再動一次）
+  const debt = useGameState().data?.debtPoints ?? 0;
+  const today = gameDay(useNow(60_000));
+  const todayTasks = useTodayTasks().data;
+  const taken = todayTasks?.some((tk) => tk.sourceMealId === meal.id) ?? true;
+  const canRepay =
+    pyramid.tone === 'rich' &&
+    meal.debtPoints > 0 &&
+    debt > 0 &&
+    !taken &&
+    gameDay(meal.eatenAt) === today;
+
   // 分享：已分享過就顯示當時的範圍；沒有就用上次的選擇（第一次預設摯友）
   const existing = useMealShare(meal.id).data ?? null;
   const share = useShareMeal();
@@ -391,6 +416,10 @@ function Result({ meal, photo }: { meal: Meal; photo: PhotoSource | null }) {
           <Text variant="headline">{t.meal.moreTitle}</Text>
           <Pill label={t.meal.estimate} tone="alt" size="sm" />
         </View>
+        <MealPyramid
+          pyramid={pyramid}
+          onRepay={canRepay ? () => router.push(`/repay?mealId=${meal.id}` as Href) : undefined}
+        />
         <MacroRings protein={meal.proteinG ?? 0} fat={meal.fatG ?? 0} carbs={meal.carbsG ?? 0} />
         {meal.suggestion ? (
           <Card tone="butter">

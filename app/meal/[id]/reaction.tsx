@@ -13,8 +13,10 @@ import Animated, {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar, Sprite } from '@/components/avatar';
+import { Celebrate } from '@/components/Celebrate';
 import { Card, Pill, ProgressBar, Text } from '@/components/ui';
 import { dayRange } from '@/domain/calendar';
+import { mealPyramid } from '@/domain/pyramid';
 import { complexion as complexionOf, puffLevel, taipeiDate } from '@/domain/rules';
 import { useDailyBudget, useMyBodyBase } from '@/features/body/hooks';
 import { useGameState, useMyProfile, useNow } from '@/features/game/hooks';
@@ -54,6 +56,9 @@ function MealReaction() {
   // 這一餐算進總債的點數（分析後改過品項也以最新為準）
   const added = energy || !result ? 0 : Math.max(0, meal?.debtPoints ?? 0);
   const debtNow = game?.debtPoints ?? 0;
+  // 三層都有吃到：剛分析完時撒一次亮片。只看有沒有吃到、不看有沒有債，免得變成獎勵吃得少
+  const balanced =
+    !!meal && mealPyramid(meal.items, { energyMode: energy || !budget, slot: meal.slot }).celebrate;
   const [puff, setPuff] = useState(() =>
     added > 0 ? puffLevel(Math.max(0, debtNow - added)) : (game?.puffLevel ?? 0),
   );
@@ -117,6 +122,7 @@ function MealReaction() {
           />
 
           <View style={styles.stage}>
+            {balanced && result ? <Celebrate radius={width * 0.42} delay={300} /> : null}
             {me?.avatar ? (
               <Avatar
                 config={me.avatar}
@@ -154,6 +160,9 @@ function MealReaction() {
               </Card>
             ) : null}
             <View style={styles.pills}>
+              {balanced ? (
+                <Pill label={t.reaction.balanced} tone="mint" icon="check-bold" strong />
+              ) : null}
               {!energy && meal && meal.debtPoints === 0 ? (
                 <Pill label={t.reaction.noDebt} tone="mint" />
               ) : null}

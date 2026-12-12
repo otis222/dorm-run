@@ -1,15 +1,15 @@
 import { goBack } from '@/lib/nav';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useReducer, useRef } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { movesAssets, type MoveAssetName } from '@/components/avatar/assetMap';
 import { Sprite } from '@/components/avatar';
+import { Celebrate } from '@/components/Celebrate';
 import { CountdownRing } from '@/components/CountdownRing';
 import { Button, Card, IconButton, Pill, Screen, Text } from '@/components/ui';
+import { MoveFigure } from '@/components/workout/MoveFigure';
 import { progressAmount } from '@/domain/rules';
 import {
   READY_S,
@@ -98,11 +98,14 @@ function Workout() {
   if (phase === 'done') {
     return (
       <Screen edges={['top', 'bottom']} contentStyle={styles.centerContent}>
-        <Sprite
-          size={140}
-          mood={counts ? 'cheer' : 'ok'}
-          line={counts ? t.workout.finished : t.workout.notCounted}
-        />
+        <View>
+          {counts ? <Celebrate radius={150} /> : null}
+          <Sprite
+            size={140}
+            mood={counts ? 'cheer' : 'ok'}
+            line={counts ? t.workout.finished : t.workout.notCounted}
+          />
+        </View>
         <Button label={t.common.done} size="lg" icon="check-bold" onPress={() => goBack()} />
       </Screen>
     );
@@ -144,19 +147,15 @@ function Workout() {
           {t.workout.moves[move]}
         </Text>
         {LOW_IMPACT.includes(move) ? (
-          <View style={styles.center}>
+          <View style={styles.pillRow}>
             <Pill label={t.workout.lowImpact} tone="mint" icon="feather" />
           </View>
         ) : null}
-        <Image
-          source={movesAssets[`move_${move}` as MoveAssetName]}
-          style={{
-            width: imageSize,
-            height: imageSize,
-            alignSelf: 'center',
-            opacity: ready ? 0.6 : 1,
-          }}
-          contentFit="contain"
+        <MoveFigure
+          key={move}
+          move={move}
+          size={imageSize}
+          dimmed={ready}
           accessibilityLabel={t.workout.moves[move]}
         />
       </Card>
@@ -212,5 +211,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   moveCard: { gap: space.sm },
-  row: { flexDirection: 'row', gap: space.md },
+  pillRow: { flexDirection: 'row', justifyContent: 'center' },
 });

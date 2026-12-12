@@ -13,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Avatar, Sprite } from '@/components/avatar';
+import { Celebrate } from '@/components/Celebrate';
 import { WobblingHourglass } from '@/components/CountdownRing';
 import { ProgressRing } from '@/components/ProgressRing';
 import { AudienceBar } from '@/components/social/AudienceBar';
@@ -584,6 +585,7 @@ function DoneView({
   }, [result.gameState.puffLevel, reduceMotion, squash]);
 
   const avatar = profile.data?.avatar;
+  const cleared = result.gameState.debtPoints === 0 && result.settlement.applied > 0;
   return (
     <Screen edges={['top', 'bottom']} contentStyle={styles.doneContent}>
       <Sprite
@@ -593,6 +595,10 @@ function DoneView({
         bubbleSide="right"
       />
       <View style={styles.doneStage}>
+        {/* 跟消風同時：全部還清撒滿，先還一部分少一點 */}
+        {result.settlement.applied > 0 ? (
+          <Celebrate radius={170} small={!cleared} delay={400} />
+        ) : null}
         {avatar ? (
           <Animated.View style={squashStyle}>
             <Avatar
@@ -615,6 +621,9 @@ function DoneView({
         </Animated.View>
       </View>
       <View style={styles.doneRow}>
+        {cleared ? (
+          <Pill label={t.task.doneCleared} tone="butter" icon="party-popper" size="md" strong />
+        ) : null}
         <Pill
           label={t.task.doneRepaid(result.settlement.applied)}
           tone="mint"

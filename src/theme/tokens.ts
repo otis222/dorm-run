@@ -265,6 +265,20 @@ export const shadow = {
   float: '0 -8px 30px rgba(43,34,51,0.16)',
 } as const;
 
+/**
+ * S09 食物金字塔每一層的漸層與框線（上面放墨色圖示）。
+ * rich＝偏油偏甜：亮橘＋柔光，不用紅色、不閃爍（docs/03 §9-6）。
+ */
+export const pyramidArt = {
+  oil: { from: '#FFF0C4', to: '#F7D584', line: '#DDAE45' },
+  rich: { from: '#FFC56B', to: '#FF9245', line: '#E8702F' },
+  glow: '#FFB04A',
+  protein: { from: '#FFE2D2', to: '#FFB190', line: '#E8875F' },
+  grain: { from: '#FFEFC2', to: '#F6D27C', line: '#DDAE45' },
+  veg: { from: '#C9F1DF', to: '#86D9B5', line: '#3FBF8F' },
+  empty: { from: 'rgba(255,255,255,0.5)', to: 'rgba(255,255,255,0.5)', line: '#8E8292' },
+} as const;
+
 /** S03 蘋果角色（程式畫的亮面蘋果）專用色；白天夜間共用，蘋果是插圖不是介面 */
 export const appleArt = {
   skinLight: '#FF7A6B',

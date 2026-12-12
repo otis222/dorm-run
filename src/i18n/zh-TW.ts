@@ -7,6 +7,7 @@ import type { BmiCategory, GoalMode } from '@/domain/rules';
 import type { EventInputError } from '@/domain/events';
 import type { EventSport, PresenceStatus } from '@/domain/types';
 import type { EventErrorCode } from '@/data/repos/errors';
+import type { LayerLevel, Missing, PyramidTone, TopLayer } from '@/domain/pyramid';
 import type { WeatherKind } from '@/domain/walk';
 import type { Ago } from '@/lib/time';
 
@@ -32,6 +33,40 @@ function weatherTip(temp: number, kind: WeatherKind): string {
   if (temp >= 30) return '有點熱，記得帶水、走陰涼的地方';
   if (temp <= 12) return '有點冷，穿件外套再出門';
   return '天氣不錯，慢慢走就好';
+}
+
+const MISSING_FOOD: Record<Missing, string> = { grain: '主食', protein: '蛋白質', veg: '蔬果' };
+
+const richWord = (oily: boolean, sweet: boolean) =>
+  oily && sweet ? '偏油又偏甜' : sweet ? '偏甜' : '偏油';
+
+/** 金字塔下方小精靈的一句話：只給「加法」或替換，不叫人少吃、不提熱量抵銷 */
+function pyramidTip(
+  tone: PyramidTone,
+  top: Pick<TopLayer, 'oily' | 'sweet'>,
+  missing: readonly Missing[],
+): string {
+  switch (tone) {
+    case 'balanced':
+      return '主食、蛋白質、蔬果都有，這餐顏色很漂亮 🥦';
+    case 'energy':
+      return '有好好吃飯就很棒！每一層都吃到會更有力氣 💪';
+    case 'light':
+      return '點心和飲料不用湊滿三層，正餐再一起補就好～';
+    case 'partial':
+      return missing.length > 0
+        ? `再加一點${missing.map((m) => MISSING_FOOD[m]).join('、')}，金字塔就完整了～`
+        : '三種都有了！份量再多一點，吃飽才有力氣～';
+    case 'rich': {
+      const open = top.oily ? '油亮亮的一餐！' : '甜甜的一餐！';
+      const next = missing.includes('veg')
+        ? '下一餐加份青菜'
+        : top.oily
+          ? '有吃到蔬果很加分，下一餐試試滷的或烤的'
+          : '有吃到蔬果很加分，下一杯試試微糖或無糖';
+      return `${open}${next}就好～`;
+    }
+  }
 }
 
 export const zhTW = {
@@ -360,6 +395,7 @@ export const zhTW = {
     expired: '任務睡著了…沒關係，債明天會自動打折',
     notFound: '找不到這個任務，可能已經結束了',
     doneTitle: '嘶～～消風成功！',
+    doneCleared: '全部還清',
     donePartial: '先還一點也很棒！剩下的明天會自動打折～',
     doneExp: (exp: number) => `+${exp} EXP`,
     doneRepaid: (points: number) => `還了 ${points} 點`,
@@ -562,6 +598,51 @@ export const zhTW = {
     manualPendingBody: '連上網路後會自動同步；還可以加品項或刪掉選錯的。',
     removeItem: (name: string) => `刪除 ${name}`,
     moreTitle: '營養素與小建議',
+    /** 食物金字塔（S09，2026-12-12 回饋）：提醒用橘色與中性字，不用警告、過標 */
+    pyramid: {
+      title: '這餐的金字塔',
+      top: '油脂與糖',
+      topHint: '炸物、甜食',
+      protein: '蛋白質',
+      proteinHint: '豆魚蛋肉',
+      base: '主食蔬果',
+      baseHint: '澱粉｜纖維',
+      topLittle: '有一些',
+      topNone: '這餐幾乎沒有',
+      richLayer: richWord,
+      level: { ok: '有吃到', some: '有一點', none: '還沒吃到' } as Record<LayerLevel, string>,
+      baseStatus: (grain: LayerLevel, veg: boolean) =>
+        grain === 'some'
+          ? '主食有一點'
+          : grain === 'ok'
+            ? veg
+              ? '兩邊都有'
+              : '還缺蔬果'
+            : veg
+              ? '還缺主食'
+              : '還沒吃到',
+      badge: (tone: PyramidTone, oily: boolean, sweet: boolean) =>
+        tone === 'balanced'
+          ? '三層都有吃到'
+          : tone === 'rich'
+            ? `這餐${richWord(oily, sweet)}`
+            : tone === 'partial'
+              ? '可以再加一點'
+              : tone === 'light'
+                ? '點心時間'
+                : '補充能量',
+      tipTitle: {
+        balanced: '均衡的一餐！',
+        rich: '下一餐補回來就好',
+        partial: '再加一點更完整',
+        light: '輕鬆吃就好',
+        energy: '好好吃飯最重要',
+      } as Record<PyramidTone, string>,
+      tipBody: pyramidTip,
+      toRepay: '看看怎麼還（自己選）',
+      a11yLayer: (name: string, food: string, status: string) =>
+        food ? `${name}：${food}，${status}` : `${name}：${status}`,
+    },
   },
   foodCategories: {
     staple: '主食',
@@ -576,7 +657,7 @@ export const zhTW = {
   // S10 小精靈反應（不說教、不換算運動量）
   reaction: {
     lines: {
-      proud: '有菜有肉，這餐超讚！角色在發光 ✨',
+      proud: '有吃到蔬果，角色在發光 ✨',
       ok: '這餐剛剛好～繼續保持！',
       oily: '有點油油的～要不要一起散步消化一下？',
       sugary: '甜甜的很開心吧！下次試試微糖？',
@@ -589,6 +670,7 @@ export const zhTW = {
     overALittle: '超過一點點，動一動就還得完',
     debtSticker: (n: number) => `+${n} 還債點`,
     noDebt: '這餐不用還債 ✨',
+    balanced: '三層都有吃到',
     exp: (n: number) => `+${n} EXP`,
     tapToContinue: '點任意處繼續',
     energyNote: '能量模式：好好吃飯最重要',
