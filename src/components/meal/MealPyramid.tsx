@@ -1,6 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { ZoomIn, useReducedMotion } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withSpring,
+} from 'react-native-reanimated';
 import Svg, { Defs, Ellipse, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 
 import { Sprite, type SpriteMood } from '@/components/avatar';
@@ -136,6 +142,13 @@ function LayerRow({
   pieces: Piece[];
 }) {
   const reduceMotion = useReducedMotion();
+  // 由下往上輕輕彈大。從 0.8 開始、不從看不見開始：動畫沒跑到也看得到內容
+  const scale = useSharedValue(reduceMotion ? 1 : 0.8);
+  useEffect(() => {
+    if (reduceMotion) return;
+    scale.set(withDelay(120 + order * 140, withSpring(1, { damping: 11, stiffness: 170 })));
+  }, [reduceMotion, order, scale]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
     <View
       style={styles.row}
@@ -150,10 +163,7 @@ function LayerRow({
           {hint}
         </Text>
       </View>
-      <Animated.View
-        style={styles.shape}
-        entering={reduceMotion ? undefined : ZoomIn.delay(120 + order * 160).duration(260)}
-      >
+      <Animated.View style={[styles.shape, popStyle]}>
         <LayerShape order={order} pieces={pieces} />
       </Animated.View>
       <View style={styles.side}>
