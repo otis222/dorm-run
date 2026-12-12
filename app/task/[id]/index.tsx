@@ -1,7 +1,7 @@
 import { goBack } from '@/lib/nav';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   FadeInUp,
   useAnimatedStyle,
@@ -12,7 +12,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { Avatar, Sprite } from '@/components/avatar';
+import { Avatar, Sprite, hillWidth } from '@/components/avatar';
 import { Celebrate } from '@/components/Celebrate';
 import { WobblingHourglass } from '@/components/CountdownRing';
 import { ProgressRing } from '@/components/ProgressRing';
@@ -40,8 +40,9 @@ import {
   targetAmount,
   taskProgressRatio,
 } from '@/domain/rules';
+import { hillLayers } from '@/domain/hill';
 import type { Task, TaskResult } from '@/domain/types';
-import { useMyBody, useMyBodyBase } from '@/features/body/hooks';
+import { useDailyBudget, useMyBody, useMyBodyBase } from '@/features/body/hooks';
 import {
   useCompleteTask,
   useGameState,
@@ -58,7 +59,7 @@ import { addDemoSteps, getActivityProvider } from '@/lib/activity';
 import { env } from '@/lib/env';
 import { formatCountdown, formatNumber } from '@/lib/time';
 import { SchemeProvider, useAutoScheme, usePalette } from '@/theme/scheme';
-import { colors, motion, radius, shadow, space } from '@/theme/tokens';
+import { colors, motion, radius, shadow, space, spring } from '@/theme/tokens';
 
 const POLL_MS = 4000;
 const RING_SIZE = 240;
@@ -562,6 +563,14 @@ function DoneView({
   const base = useMyBodyBase();
   const reduceMotion = useReducedMotion();
   const [puff, setPuff] = useState(puffBefore);
+  // 食物小山：消風的同時變矮；全部還清就回到玻璃台座
+  const { height } = useWindowDimensions();
+  const budget = useDailyBudget();
+  const showHill = !!budget && budget.goalMode !== 'energy'; // 能量模式不出現債
+  const debtAfter = result.gameState.debtPoints;
+  const hillAfter = showHill ? hillLayers(debtAfter) : 0;
+  const hillBefore = showHill ? hillLayers(debtAfter + result.settlement.applied) : 0;
+  const [settled, setSettled] = useState(false);
   const squash = useSharedValue(1);
   const squashStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: squash.get() }] }));
 
@@ -577,8 +586,9 @@ function DoneView({
   useEffect(() => {
     const id = setTimeout(() => {
       setPuff(result.gameState.puffLevel);
+      setSettled(true);
       if (!reduceMotion) {
-        squash.set(withSequence(withTiming(0.9, { duration: 140 }), withSpring(1, { damping: 6 })));
+        squash.set(withSequence(withTiming(0.9, { duration: 140 }), withSpring(1, spring(6))));
       }
     }, 400);
     return () => clearTimeout(id);
@@ -606,8 +616,11 @@ function DoneView({
               bodyBase={base}
               puff={puff}
               complexion="glow"
-              width={190}
+              width={hillWidth(190, hillBefore, height)}
               showPlatform
+              viewer="self"
+              hill={budget ? (settled ? hillAfter : hillBefore) : undefined}
+              hillRoom={hillBefore}
             />
           </Animated.View>
         ) : null}

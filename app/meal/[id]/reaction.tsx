@@ -7,15 +7,15 @@ import Animated, {
   useSharedValue,
   withDelay,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar, Sprite } from '@/components/avatar';
+import { Avatar, Sprite, hillWidth } from '@/components/avatar';
 import { Celebrate } from '@/components/Celebrate';
 import { Card, Pill, ProgressBar, Text } from '@/components/ui';
 import { dayRange } from '@/domain/calendar';
+import { hillLayers } from '@/domain/hill';
 import { mealPyramid } from '@/domain/pyramid';
 import { complexion as complexionOf, puffLevel, taipeiDate } from '@/domain/rules';
 import { useDailyBudget, useMyBodyBase } from '@/features/body/hooks';
@@ -62,6 +62,11 @@ function MealReaction() {
   const [puff, setPuff] = useState(() =>
     added > 0 ? puffLevel(Math.max(0, debtNow - added)) : (game?.puffLevel ?? 0),
   );
+  // 食物小山：貼紙落地時才疊上這一餐的層數；能量模式（或身體資料還沒載入）不疊
+  const [landed, setLanded] = useState(added <= 0);
+  const hillNow = energy || !budget ? 0 : hillLayers(debtNow);
+  const hill = landed ? hillNow : Math.min(hillNow, hillLayers(debtNow - added));
+  const hillReady = !!budget && !!game;
 
   // 貼紙：彈出 → 飛向角色 → 消失；落地時角色膨脹（Avatar 自己用 spring 帶 overshoot）
   const sticker = useSharedValue(0);
@@ -71,11 +76,18 @@ function MealReaction() {
       reduceMotion
         ? withTiming(1, { duration: motion.transition })
         : withSequence(
-            withSpring(1, { damping: 10, stiffness: 160 }),
+            // 這裡不能用彈簧：超過 1 就算「開始飛走」，會一下消失一下出現
+            withTiming(1, { duration: 220 }),
             withDelay(350, withTiming(2, { duration: 450 })),
           ),
     );
-    const timer = setTimeout(() => setPuff(puffLevel(debtNow)), reduceMotion ? 0 : 1000);
+    const timer = setTimeout(
+      () => {
+        setPuff(puffLevel(debtNow));
+        setLanded(true);
+      },
+      reduceMotion ? 0 : 1000,
+    );
     return () => clearTimeout(timer);
   }, [added, debtNow, reduceMotion, sticker]);
 
@@ -132,8 +144,11 @@ function MealReaction() {
                 pimples={look.pimples}
                 expression={added > 0 ? 'surprised' : 'happy'}
                 // 也看螢幕高度：小 iPhone（SE）預設字級一頁放得下，大螢幕幾乎不變（F01）
-                width={Math.min(190, width * 0.45, height * 0.2)}
+                width={hillWidth(Math.min(190, width * 0.45, height * 0.2), hillNow, height)}
                 showPlatform
+                viewer="self"
+                hill={hillReady ? hill : undefined}
+                hillRoom={hillNow}
               />
             ) : null}
             {added > 0 ? (

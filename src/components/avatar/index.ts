@@ -2,6 +2,7 @@ export { AppleGauge } from './AppleGauge';
 export {
   AVATAR_STAGE_ASPECT,
   Avatar,
+  hillWidth,
   type AvatarExpression,
   type AvatarProps,
   type AvatarViewer,

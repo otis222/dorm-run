@@ -241,6 +241,8 @@ export const zhTW = {
     change: '換角色',
     save: '就決定是你了',
     a11y: (puff: number, complexion: string) => `你的角色，膨脹 ${puff} 級，氣色${complexion}`,
+    /** 接在 a11y 後面：腳下的食物小山 */
+    hillA11y: (layers: number) => `，站在 ${layers} 層食物小山上`,
     complexion: { glow: '很好', normal: '普通', tired: '有點累' },
   },
 

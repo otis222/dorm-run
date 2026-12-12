@@ -9,6 +9,7 @@ import { Sprite } from '@/components/avatar';
 import { Celebrate } from '@/components/Celebrate';
 import { CountdownRing } from '@/components/CountdownRing';
 import { Button, Card, IconButton, Pill, Screen, Text } from '@/components/ui';
+import { GymScene } from '@/components/workout/GymScene';
 import { MoveFigure } from '@/components/workout/MoveFigure';
 import { progressAmount } from '@/domain/rules';
 import {
@@ -151,13 +152,14 @@ function Workout() {
             <Pill label={t.workout.lowImpact} tone="mint" icon="feather" />
           </View>
         ) : null}
-        <MoveFigure
-          key={move}
-          move={move}
-          size={imageSize}
-          dimmed={ready}
-          accessibilityLabel={t.workout.moves[move]}
-        />
+        <GymScene height={imageSize}>
+          <MoveFigure
+            key={move}
+            move={move}
+            size={imageSize}
+            accessibilityLabel={t.workout.moves[move]}
+          />
+        </GymScene>
       </Card>
 
       {ready ? (

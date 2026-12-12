@@ -59,10 +59,10 @@ const STAND_BOX = {
   top: FEET_Y - 1478 * STAND_SCALE,
 };
 
-type MoveFigureProps = { move: Move; size: number; dimmed?: boolean; accessibilityLabel: string };
+type MoveFigureProps = { move: Move; size: number; accessibilityLabel: string };
 
 /** 跟練示範圖。減少動態時只顯示動作圖。換動作時外層給 key={move} 從第一格開始 */
-export function MoveFigure({ move, size, dimmed = false, accessibilityLabel }: MoveFigureProps) {
+export function MoveFigure({ move, size, accessibilityLabel }: MoveFigureProps) {
   const reduceMotion = useReducedMotion();
   const motion = MOTION[move] ?? STILL;
   const [step, setStep] = useState(0);
@@ -101,7 +101,7 @@ export function MoveFigure({ move, size, dimmed = false, accessibilityLabel }: M
   const origin: [number, number, number] = [size / 2, FEET_Y * k, 0];
   return (
     <View
-      style={[styles.box, { width: size, height: size }, dimmed && styles.dimmed]}
+      style={[styles.box, { width: size, height: size }]}
       accessible
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
@@ -161,7 +161,6 @@ export function MoveFigure({ move, size, dimmed = false, accessibilityLabel }: M
 
 const styles = StyleSheet.create({
   box: { alignSelf: 'center' },
-  dimmed: { opacity: 0.6 },
   hidden: { opacity: 0 },
   shadow: {
     position: 'absolute',

@@ -19,11 +19,13 @@ import { characterImage, displayBuild } from '@/domain/avatar';
 import type { BodyBase } from '@/domain/rules';
 import type { AvatarConfig } from '@/domain/types';
 import { t } from '@/i18n/zh-TW';
-import { colors, motion } from '@/theme/tokens';
+import { colors, motion, spring } from '@/theme/tokens';
 
 import { characterAssets, characterLayout, type CharacterAssetName } from './characterMap';
+import { FoodHill, HILL_LAYER_T } from './FoodHill';
 import { GlassPlatform } from './GlassPlatform';
 import { AvatarLayer as Layer, CANVAS_H, CANVAS_W } from './layers';
+import { useHill } from './useHill';
 
 export { CANVAS_H, CANVAS_W } from './layers';
 
@@ -33,10 +35,24 @@ const PLATFORM_TOP = 1290;
 const TOTAL_H = PLATFORM_TOP + PLATFORM_H; // 1610
 /** 含台座時的高寬比（排版時用來算角色能放多寬） */
 export const AVATAR_STAGE_ASPECT = TOTAL_H / CANVAS_W;
+/** 食物小山踩在台座盤面的高度（盤面中心 y≈1458，往前一點點） */
+const HILL_BASE = 1468;
 /** 縮放錨點：腳底（1480 / 1536） */
 const FEET_ORIGIN = '50% 96.35%';
 /** 找不到頭部框時的預設（舊比例） */
 const FALLBACK_HEAD = { x: 292, y: 68, size: 440 };
+
+/** 螢幕夠高（pt）才讓小山把舞台撐高一點；矮螢幕總高度不變、角色縮小，下面的按鈕不會被擠走 */
+const TALL_SCREEN = 740;
+
+/**
+ * 有食物小山時角色要畫多寬：五層時約縮成 0.87 倍（矮螢幕 0.77 倍）。
+ * layers 給「這個畫面會出現的最高層」，動畫途中大小才不會跳。
+ */
+export function hillWidth(width: number, layers: number, screenHeight: number): number {
+  const extra = (layers * HILL_LAYER_T) / TOTAL_H;
+  return width / (1 + extra * (screenHeight >= TALL_SCREEN ? 0.5 : 1));
+}
 
 export type AvatarViewer = 'self' | 'friend';
 
@@ -49,7 +65,7 @@ const EXPRESSION_ICON: Record<Exclude<AvatarExpression, 'neutral'>, IconName> = 
   sleepy: 'sleep',
 };
 
-export type AvatarProps = {
+type BaseProps = {
   config: AvatarConfig;
   /** 真實體型只有本人看得到；viewer='friend' 一律從 normal 起算（docs/04 §7.2） */
   bodyBase: BodyBase;
@@ -60,7 +76,6 @@ export type AvatarProps = {
   pimples?: boolean;
   /** 角色寬度（pt） */
   width: number;
-  viewer?: AvatarViewer;
   showPlatform?: boolean;
   expression?: AvatarExpression;
   /** 呼吸起伏（預設開；清單裡的小縮圖關掉省電） */
@@ -73,6 +88,22 @@ export type AvatarProps = {
   accessibilityLabel?: string;
   style?: ViewStyle;
 };
+
+/**
+ * 食物小山（domain/hill.ts 的 hillLayers）只給本人看：好友從層數就猜得出還債點，
+ * 所以傳 hill 一定要明寫 viewer="self"（型別會擋），好友畫面不會因為漏寫 viewer 就畫出來。
+ */
+type HillProps =
+  | { viewer?: AvatarViewer; hill?: undefined; hillRoom?: undefined }
+  | {
+      viewer: 'self';
+      /** 幾層（要有台座才畫）；undefined＝資料還沒載入，先不畫 */
+      hill: number | undefined;
+      /** 層數會在畫面上變化時才給：變化前後較高的層數，先留好高度，並播掉落／滑走的動畫 */
+      hillRoom?: number;
+    };
+
+export type AvatarProps = BaseProps & HillProps;
 
 function headBoxOf(name: string) {
   return characterLayout[name as CharacterAssetName]?.headBox ?? FALLBACK_HEAD;
@@ -191,6 +222,8 @@ export function Avatar({
   width,
   viewer = 'self',
   showPlatform = false,
+  hill,
+  hillRoom,
   expression = 'neutral',
   alive = true,
   transition,
@@ -198,7 +231,12 @@ export function Avatar({
   style,
 }: AvatarProps) {
   const scale = width / CANVAS_W;
-  const height = (showPlatform ? TOTAL_H : CANVAS_H) * scale;
+  const canHill = showPlatform && viewer === 'self';
+  const layers = (canHill ? hill : undefined) ?? 0;
+  const pile = useHill(canHill ? hill : undefined, scale, hillRoom !== undefined);
+  // 小山往上長：整個舞台往下挪，讓出頭上的空間
+  const top = canHill ? Math.max(layers, hillRoom ?? 0) * HILL_LAYER_T * scale : 0;
+  const height = (showPlatform ? TOTAL_H : CANVAS_H) * scale + top;
   const base: BodyBase = viewer === 'friend' ? 'normal' : bodyBase;
   const build = displayBuild(base, puff);
   const name = characterImage(config.character, build);
@@ -213,7 +251,7 @@ export function Avatar({
     if (lastBuild.current === build) return;
     lastBuild.current = build;
     if (reduceMotion) return;
-    bounce.set(withSequence(withTiming(1, { duration: 120 }), withSpring(0, { damping: 6 })));
+    bounce.set(withSequence(withTiming(1, { duration: 120 }), withSpring(0, spring(6))));
   }, [build, reduceMotion, bounce]);
 
   // 呼吸（整隻很輕地上下起伏）
@@ -252,7 +290,9 @@ export function Avatar({
   }));
 
   const a11y =
-    accessibilityLabel ?? t.avatar.a11y(Math.round(puff), t.avatar.complexion[complexion]);
+    accessibilityLabel ??
+    t.avatar.a11y(Math.round(puff), t.avatar.complexion[complexion]) +
+      (layers > 0 ? t.avatar.hillA11y(layers) : '');
   const roundHead = headBoxOf(characterImage(config.character, 'round'));
   const normalHead = headBoxOf(characterImage(config.character, 'normal'));
   const badgeSize = Math.max(14, head.size * scale * 0.24);
@@ -266,7 +306,10 @@ export function Avatar({
     >
       {showPlatform ? (
         <View
-          style={[styles.abs, { top: PLATFORM_TOP * scale, width, height: PLATFORM_H * scale }]}
+          style={[
+            styles.abs,
+            { top: top + PLATFORM_TOP * scale, width, height: PLATFORM_H * scale },
+          ]}
         >
           {config.platform === 'platform_basic' ? (
             <GlassPlatform />
@@ -276,39 +319,65 @@ export function Avatar({
         </View>
       ) : null}
 
+      {/* 小山跟角色一起晃，軸心在小山底部 */}
       <Animated.View
-        style={[styles.abs, styles.feet, { top: 0, width, height: CANVAS_H * scale }, bodyStyle]}
+        style={[
+          styles.abs,
+          { top, width, height: CANVAS_H * scale },
+          { transformOrigin: [width / 2, HILL_BASE * scale, 0] },
+          pile.swayStyle,
+        ]}
       >
-        {transition ? (
-          <>
-            <Animated.View style={[StyleSheet.absoluteFill, fromRound]}>
-              <Figure name={characterImage(config.character, 'round')} />
-            </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, toNormal]}>
-              <Figure name={characterImage(config.character, 'normal')} />
-            </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, tiredFade]} pointerEvents="none">
-              <Aura complexion="tired" head={roundHead} k={scale} />
-            </Animated.View>
-            <Animated.View style={[StyleSheet.absoluteFill, glowFade]} pointerEvents="none">
-              <Aura complexion="glow" head={normalHead} k={scale} />
-            </Animated.View>
-          </>
-        ) : (
-          <>
-            <Figure name={name} />
-            <Aura complexion={complexion} head={head} k={scale} />
-          </>
-        )}
-        {expression !== 'neutral' ? (
-          <Badge
-            icon={EXPRESSION_ICON[expression]}
-            color={expression === 'happy' ? colors.roseLip : colors.ink}
-            size={badgeSize}
-            left={(head.x + head.size * 0.92) * scale - badgeSize / 2}
-            top={(head.y + head.size * 0.02) * scale - badgeSize / 2}
+        {pile.count > 0 ? (
+          <FoodHill
+            count={pile.count}
+            level={pile.level}
+            direction={pile.direction}
+            k={scale}
+            baseY={HILL_BASE * scale}
           />
         ) : null}
+        <Animated.View style={[StyleSheet.absoluteFill, pile.liftStyle]}>
+          <Animated.View
+            style={[
+              styles.abs,
+              styles.feet,
+              { top: 0, width, height: CANVAS_H * scale },
+              bodyStyle,
+            ]}
+          >
+            {transition ? (
+              <>
+                <Animated.View style={[StyleSheet.absoluteFill, fromRound]}>
+                  <Figure name={characterImage(config.character, 'round')} />
+                </Animated.View>
+                <Animated.View style={[StyleSheet.absoluteFill, toNormal]}>
+                  <Figure name={characterImage(config.character, 'normal')} />
+                </Animated.View>
+                <Animated.View style={[StyleSheet.absoluteFill, tiredFade]} pointerEvents="none">
+                  <Aura complexion="tired" head={roundHead} k={scale} />
+                </Animated.View>
+                <Animated.View style={[StyleSheet.absoluteFill, glowFade]} pointerEvents="none">
+                  <Aura complexion="glow" head={normalHead} k={scale} />
+                </Animated.View>
+              </>
+            ) : (
+              <>
+                <Figure name={name} />
+                <Aura complexion={complexion} head={head} k={scale} />
+              </>
+            )}
+            {expression !== 'neutral' ? (
+              <Badge
+                icon={EXPRESSION_ICON[expression]}
+                color={expression === 'happy' ? colors.roseLip : colors.ink}
+                size={badgeSize}
+                left={(head.x + head.size * 0.92) * scale - badgeSize / 2}
+                top={(head.y + head.size * 0.02) * scale - badgeSize / 2}
+              />
+            ) : null}
+          </Animated.View>
+        </Animated.View>
       </Animated.View>
     </View>
   );

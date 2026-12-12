@@ -285,6 +285,49 @@ export const pyramidArt = {
   empty: { from: 'rgba(255,255,255,0.5)', to: 'rgba(255,255,255,0.5)', line: '#8E8292' },
 } as const;
 
+/**
+ * 食物小山舞台（FoodHill）：side／top 是上下兩個漸層停點。食物是插圖，白天夜間共用。
+ */
+export const hillArt = {
+  pancake: { side: ['#F6CE93', '#D6954F'], top: ['#E9A552', '#C87A32'], shine: '#FFF3D9' },
+  burger: {
+    side: ['#F3BE78', '#D18A45'],
+    top: ['#F8CD8E', '#EDB167'],
+    shine: '#FFF3D9',
+    patty: '#8A5238',
+    leaf: '#9CCB6C',
+  },
+  donut: {
+    side: ['#F4CB95', '#D89C5B'],
+    top: ['#FFD0D6', '#F49FB0'],
+    shine: '#FFFFFF',
+    sprinkles: ['#FFF6DC', '#FFD166', '#8FD3B6', '#9CCBEF'],
+  },
+  toast: { side: ['#F1BE7B', '#CB8B48'], top: ['#FFE08A', '#F7BE45'], shine: '#FFF8DF' },
+  cake: {
+    side: ['#FFE9C2', '#F2C98F'],
+    top: ['#FFFFFF', '#FBEDE3'],
+    shine: '#FFFFFF',
+    jam: '#F08A93',
+  },
+} as const;
+
+/** 跟練的健身房背景（GymScene）：暖牆、木地板、薄荷綠軟墊；兩個值的是上下（球是內外）漸層 */
+export const gymArt = {
+  wall: ['#FFF6E6', '#FBE8D3'],
+  floor: ['#E6C49B', '#F2DABB'],
+  frame: '#FFFFFF',
+  sky: ['#BFE2F5', '#EDF8FC'],
+  grass: '#B4DDAE',
+  rack: '#8C8396',
+  rackShelf: '#B7AFC0',
+  weights: ['#F4A9B6', '#8FC7EA', '#F6C85F'],
+  ball: ['#DCCBF5', '#A98FD8'],
+  mat: ['#B5E6CF', '#86CFAE'],
+  matEdge: '#6DB797',
+  shadow: 'rgba(110,70,100,0.16)',
+} as const;
+
 /** S03 蘋果角色（程式畫的亮面蘋果）專用色；白天夜間共用，蘋果是插圖不是介面 */
 export const appleArt = {
   skinLight: '#FF7A6B',

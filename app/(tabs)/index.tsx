@@ -19,7 +19,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar, Sprite, type SpriteMood } from '@/components/avatar';
+import { Avatar, Sprite, hillWidth, type SpriteMood } from '@/components/avatar';
 import { TASK_KIND_ICON } from '@/components/taskKind';
 import {
   Backdrop,
@@ -32,6 +32,7 @@ import {
   ProgressBar,
   Text,
 } from '@/components/ui';
+import { hillLayers } from '@/domain/hill';
 import {
   complexion as complexionOf,
   levelProgress,
@@ -47,7 +48,7 @@ import { useInboxUnread } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { formatCountdown, formatNumber } from '@/lib/time';
 import { SchemeProvider, useAutoScheme, usePalette } from '@/theme/scheme';
-import { colors, layout, minTouch, radius, space } from '@/theme/tokens';
+import { colors, layout, minTouch, radius, space, spring } from '@/theme/tokens';
 
 const LINE_MS = 6000;
 const KIND_ICON = TASK_KIND_ICON;
@@ -68,7 +69,7 @@ export default function HomeScreen() {
 function Home() {
   const palette = usePalette();
   const client = useQueryClient();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const profile = useMyProfile();
   const game = useGameState();
   const tasks = useActiveTasks();
@@ -94,6 +95,8 @@ function Home() {
   const firstTask = active[0];
   const level = levelProgress(me?.exp ?? 0);
   const look = complexionOf(g?.healthScore ?? 70, debt);
+  // 食物小山：身體資料、遊戲狀態還沒載入時先不疊（能量模式的人不會瞄到一眼）
+  const hill = budget && g ? hillLayers(debt) : undefined;
 
   async function onRefresh() {
     setRefreshing(true);
@@ -135,8 +138,10 @@ function Home() {
                 puff={puff}
                 complexion={look.complexion}
                 pimples={look.pimples}
-                width={Math.min(STAGE_AVATAR_MAX, width * 0.52)}
+                width={hillWidth(Math.min(STAGE_AVATAR_MAX, width * 0.52), hill ?? 0, height)}
                 showPlatform
+                viewer="self"
+                hill={hill}
               />
             ) : null
           }
@@ -287,7 +292,7 @@ function Stage({
     const pool = t.spriteLines.tap;
     setTapLine(pool[Math.floor(Math.random() * pool.length)] ?? null);
     if (!reduceMotion) {
-      bounce.set(withSequence(withTiming(1.06, { duration: 120 }), withSpring(1, { damping: 5 })));
+      bounce.set(withSequence(withTiming(1.06, { duration: 120 }), withSpring(1, spring(5))));
     }
   }
 
