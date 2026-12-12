@@ -252,6 +252,12 @@ export const motion = {
 } as const;
 
 /**
+ * 彈跳的彈簧設定，`withSpring(值, spring(damping))`。質量與硬度一定要寫：Reanimated 4 的預設變成
+ * 質量 4、硬度 900，只給小的 damping 會晃十秒以上停不下來。在 worklet（手勢）裡用要先在外面算好。
+ */
+export const spring = (damping: number, stiffness = 100) => ({ mass: 1, damping, stiffness });
+
+/**
  * 陰影一律用 boxShadow（iOS／Android 長一樣；不用 Android elevation 的灰影）。
  * glass：上緣 1px 亮邊＋淡紫棕柔影；float：浮在上層的東西（sheet、toast）。
  */

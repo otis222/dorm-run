@@ -21,7 +21,7 @@ import { useBoard, useShareLevelUp } from '@/features/social/hooks';
 import { t } from '@/i18n/zh-TW';
 import { formatNumber } from '@/lib/time';
 import { useShareSettings } from '@/stores/share';
-import { colors, motion, space, stroke } from '@/theme/tokens';
+import { colors, motion, space, spring, stroke } from '@/theme/tokens';
 
 /**
  * S14 升級（簡易版，從 M6 提前）：「Lv.N！」＋本週統計（還了幾點、走了幾步；不顯示熱量）＋分享到動態。
@@ -54,7 +54,7 @@ function LevelUp() {
   useEffect(() => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (reduceMotion) return;
-    pop.set(withSpring(1, { damping: 7, stiffness: 140 }));
+    pop.set(withSpring(1, spring(7, 140)));
     spin.set(
       withRepeat(
         withSequence(

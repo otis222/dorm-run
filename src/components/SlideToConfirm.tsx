@@ -14,8 +14,20 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
-import { colors, layout, lip, minTouch, motion, radius, space, stroke } from '@/theme/tokens';
+import {
+  colors,
+  layout,
+  lip,
+  minTouch,
+  motion,
+  radius,
+  space,
+  spring,
+  stroke,
+} from '@/theme/tokens';
 
+/** 沒滑到底時彈回起點 */
+const SNAP_BACK = spring(15);
 const KNOB = layout.buttonHeight - space.sm;
 const CONFIRM_AT = 0.85;
 
@@ -83,7 +95,7 @@ export function SlideToConfirm({
         x.set(withTiming(maxTravel(), { duration: motion.micro }));
         scheduleOnRN(confirm);
       } else {
-        x.set(withSpring(0, { damping: 15 }));
+        x.set(withSpring(0, SNAP_BACK));
       }
     },
   });

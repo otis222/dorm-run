@@ -14,7 +14,7 @@ import { Button, Card, Icon, Pill, Text, type IconName } from '@/components/ui';
 import type { Layer, Pyramid, PyramidTone } from '@/domain/pyramid';
 import { t } from '@/i18n/zh-TW';
 import { usePalette } from '@/theme/scheme';
-import { colors, pyramidArt, radius, space, type ColorName } from '@/theme/tokens';
+import { colors, pyramidArt, radius, space, type ColorName, spring } from '@/theme/tokens';
 
 /** 一層的高度與層間距（SVG 座標＝畫面 pt，三層疊起來剛好是一個三角形） */
 const LAYER_H = 58;
@@ -146,7 +146,7 @@ function LayerRow({
   const scale = useSharedValue(reduceMotion ? 1 : 0.8);
   useEffect(() => {
     if (reduceMotion) return;
-    scale.set(withDelay(120 + order * 140, withSpring(1, { damping: 11, stiffness: 170 })));
+    scale.set(withDelay(120 + order * 140, withSpring(1, spring(11, 170))));
   }, [reduceMotion, order, scale]);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (

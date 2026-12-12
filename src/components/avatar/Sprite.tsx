@@ -16,7 +16,7 @@ import { Glass, useReduceTransparency } from '@/components/ui/Glass';
 import { Text } from '@/components/ui/Text';
 import { t } from '@/i18n/zh-TW';
 import { usePalette } from '@/theme/scheme';
-import { bubbleTail, radius, space } from '@/theme/tokens';
+import { bubbleTail, radius, space, spring } from '@/theme/tokens';
 
 import { spriteAssets } from './assetMap';
 
@@ -64,7 +64,7 @@ export function Sprite({
 
   useEffect(() => {
     if (reduceMotion) return;
-    bounce.set(withSequence(withTiming(1.12, { duration: 120 }), withSpring(1, { damping: 6 })));
+    bounce.set(withSequence(withTiming(1.12, { duration: 120 }), withSpring(1, spring(6))));
   }, [mood, bounceKey, reduceMotion, bounce]);
 
   const animated = useAnimatedStyle(() => ({

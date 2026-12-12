@@ -21,7 +21,7 @@ import Svg, {
 } from 'react-native-svg';
 
 import { appleLook, type AppleEffect, type AppleFace } from '@/domain/appleLook';
-import { appleArt as C } from '@/theme/tokens';
+import { appleArt as C, spring } from '@/theme/tokens';
 
 /** 畫布（viewBox）：蘋果底部站在 BOTTOM，上方留給果梗與特效 */
 const VIEW_W = 220;
@@ -54,7 +54,7 @@ export function AppleGauge({ heightCm, weightKg, size, accessibilityLabel }: App
     if (lastFace.current === look.face) return;
     lastFace.current = look.face;
     if (reduceMotion) return;
-    pop.set(withSequence(withTiming(1.06, { duration: 90 }), withSpring(1, { damping: 8 })));
+    pop.set(withSequence(withTiming(1.06, { duration: 90 }), withSpring(1, spring(8))));
   }, [look.face, reduceMotion, pop]);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.get() }] }));
 
