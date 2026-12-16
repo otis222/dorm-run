@@ -402,6 +402,16 @@ export const zhTW = {
     doneExp: (exp: number) => `+${exp} EXP`,
     doneRepaid: (points: number) => `還了 ${points} 點`,
     levelUp: (lv: number) => `升級！Lv.${lv}`,
+    /** 完成任務的獎勵禮物盒 */
+    rewardTitle: '任務完成！有你的禮物',
+    rewardOpened: '獎勵到手！',
+    rewardTap: '點一下打開',
+    rewardOpenA11y: '打開獎勵禮物',
+    rewardDouble: '雙倍獎勵 ×1.5',
+    rewardWith: (name: string) => `跟${name}一起完成`,
+    rewardToNext: (lv: number, exp: number) => `離 Lv.${lv} 還差 ${exp} EXP`,
+    rewardLevelUp: (lv: number) => `升上 Lv.${lv}！`,
+    rewardCollect: '收下',
     backHome: '回主頁',
     confirm: '確定',
     errors: {

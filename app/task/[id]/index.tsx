@@ -15,6 +15,7 @@ import Animated, {
 import { Avatar, Sprite, hillWidth } from '@/components/avatar';
 import { Celebrate } from '@/components/Celebrate';
 import { WobblingHourglass } from '@/components/CountdownRing';
+import { RewardReveal } from '@/components/reward/RewardReveal';
 import { ProgressRing } from '@/components/ProgressRing';
 import { AudienceBar } from '@/components/social/AudienceBar';
 import { FriendSheet } from '@/components/social/FriendSheet';
@@ -41,6 +42,7 @@ import {
   taskProgressRatio,
 } from '@/domain/rules';
 import { hillLayers } from '@/domain/hill';
+import { hasReward, rewardSummary } from '@/domain/reward';
 import type { Task, TaskResult } from '@/domain/types';
 import { useDailyBudget, useMyBody, useMyBodyBase } from '@/features/body/hooks';
 import {
@@ -573,17 +575,20 @@ function DoneView({
   const [settled, setSettled] = useState(false);
   const squash = useSharedValue(1);
   const squashStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: squash.get() }] }));
+  // 完整完成 → 先開禮物盒；按「收下」才開始消風、跳升級
+  const [collected, setCollected] = useState(() => !hasReward(result));
 
   // 升級：消風動畫播完（約 1.5 秒）再跳升級小卡
   useEffect(() => {
-    if (!result.leveledUp) return;
+    if (!collected || !result.leveledUp) return;
     const id = setTimeout(() => {
       router.push(`/level-up?level=${result.level}` as Href);
     }, motion.celebrate);
     return () => clearTimeout(id);
-  }, [result.leveledUp, result.level]);
+  }, [collected, result.leveledUp, result.level]);
 
   useEffect(() => {
+    if (!collected) return;
     const id = setTimeout(() => {
       setPuff(result.gameState.puffLevel);
       setSettled(true);
@@ -592,10 +597,21 @@ function DoneView({
       }
     }, 400);
     return () => clearTimeout(id);
-  }, [result.gameState.puffLevel, reduceMotion, squash]);
+  }, [collected, result.gameState.puffLevel, reduceMotion, squash]);
 
   const avatar = profile.data?.avatar;
   const cleared = result.gameState.debtPoints === 0 && result.settlement.applied > 0;
+  if (!collected) {
+    return (
+      <Screen edges={['top', 'bottom']} contentStyle={styles.doneContent}>
+        <RewardReveal
+          summary={rewardSummary(result, { energy: !showHill })}
+          partnerName={partnerName}
+          onCollect={() => setCollected(true)}
+        />
+      </Screen>
+    );
+  }
   return (
     <Screen edges={['top', 'bottom']} contentStyle={styles.doneContent}>
       <Sprite
@@ -637,13 +653,15 @@ function DoneView({
         {cleared ? (
           <Pill label={t.task.doneCleared} tone="butter" icon="party-popper" size="md" strong />
         ) : null}
-        <Pill
-          label={t.task.doneRepaid(result.settlement.applied)}
-          tone="mint"
-          icon="check-bold"
-          size="md"
-          strong
-        />
+        {showHill && result.settlement.applied > 0 ? (
+          <Pill
+            label={t.task.doneRepaid(result.settlement.applied)}
+            tone="mint"
+            icon="check-bold"
+            size="md"
+            strong
+          />
+        ) : null}
         {duo ? (
           <Pill label={t.task.doneDuo} tone="sky" icon="account-multiple" size="md" strong />
         ) : null}

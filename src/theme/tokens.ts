@@ -314,6 +314,27 @@ export const hillArt = {
   },
 } as const;
 
+/**
+ * 完成任務的獎勵禮物盒（RewardReveal）：3D 卡通公仔風，淡紫盒身（成就色）＋奶油黃緞帶；
+ * 兩個值的是上下（光芒是內外）漸層。純裝飾，上面不放文字。
+ */
+export const giftArt = {
+  front: ['#DCD0FF', '#A08BEA'],
+  side: ['#B9A8F4', '#8064D6'],
+  /** 盒口裡面（蓋子打開才看得到） */
+  inside: ['#6A50C2', '#9B86E8'],
+  lidTop: ['#F1EBFF', '#CFC2FA'],
+  lidFront: ['#D3C5FD', '#A48FEC'],
+  lidSide: ['#B3A0F2', '#8A70DC'],
+  ribbon: ['#FFEDB8', '#FFC94D'],
+  ribbonShade: ['#FFD978', '#E7A92C'],
+  bowHole: '#D99A22',
+  shine: '#FFFFFF',
+  shadow: 'rgba(110,70,100,0.2)',
+  ray: '#FFE7A6',
+  glow: '#FFF3C9',
+} as const;
+
 /** 跟練的健身房背景（GymScene）：暖牆、木地板、薄荷綠軟墊；兩個值的是上下（球是內外）漸層 */
 export const gymArt = {
   wall: ['#FFF6E6', '#FBE8D3'],
