@@ -45,6 +45,7 @@ export const colors = {
   // 淡色底（大面積背景、選取狀態）
   skySoft: '#EAF4FC',
   skySoftLine: '#CFE5F6',
+  skyHalo: 'rgba(90,174,234,0.22)', // 地圖上目前位置的光圈
   mintSoft: '#E6F7EF',
   butterSoft: '#FFF5DA',
   roseSoft: '#FDEBF0',
@@ -87,6 +88,7 @@ export const nightColors: Palette = {
   track: '#47437A',
   skySoft: '#2D4170',
   skySoftLine: '#45619A',
+  skyHalo: 'rgba(120,190,245,0.28)',
   mintSoft: '#2A4A58',
   butterSoft: '#4A4058',
   roseSoft: '#4A3462',

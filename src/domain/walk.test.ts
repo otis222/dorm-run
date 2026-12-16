@@ -112,4 +112,27 @@ describe('routeToBox', () => {
   it('puts a single point in the middle', () => {
     expect(routeToBox([{ lat: 25, lng: 121 }], 200, 100)).toEqual([{ x: 100, y: 50 }]);
   });
+
+  it('keeps a minimum area so a short walk does not fill the whole box', () => {
+    // 往北走約 22 公尺；框至少 200 公尺 → 只佔高度的一小段，而且置中
+    const pts = routeToBox(
+      [
+        { lat: 25, lng: 121 },
+        { lat: 25.0002, lng: 121 },
+      ],
+      200,
+      200,
+      0,
+      200,
+    );
+    const dy = pts[0]!.y - pts[1]!.y;
+    expect(dy).toBeGreaterThan(18);
+    expect(dy).toBeLessThan(26);
+    expect(pts[0]!.x).toBeCloseTo(100);
+    expect((pts[0]!.y + pts[1]!.y) / 2).toBeCloseTo(100);
+  });
+
+  it('a lone point with a minimum area sits in the middle', () => {
+    expect(routeToBox([{ lat: 25, lng: 121 }], 200, 100, 0, 150)).toEqual([{ x: 100, y: 50 }]);
+  });
 });

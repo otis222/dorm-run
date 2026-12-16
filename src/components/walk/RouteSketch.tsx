@@ -5,26 +5,46 @@ import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 import { routeToBox } from '@/domain/walk';
 import { colors, radius, stroke } from '@/theme/tokens';
 
-import type { RouteMapProps } from './types';
+import type { LiveRouteMapProps, RouteMapProps } from './types';
 
 const GRID = 6;
+/** 走路中：縮圖至少涵蓋約 200 公尺，剛開始走時藍點看得出在前進 */
+const LIVE_MIN_METERS = 200;
 
-/** 沒有地圖時的路線圖：只畫走過的線（起點薄荷綠、終點橘），北在上 */
-export function RouteSketch({ points, height, accessibilityLabel }: RouteMapProps) {
-  const [width, setWidth] = useState(0);
-  const box = width > 0 ? routeToBox(points, width, height, 24) : [];
+type SketchProps =
+  | RouteMapProps
+  /** live：走路中，填滿外層、最後一點畫成「目前位置」（藍點），只有一個點時也畫 */
+  | (LiveRouteMapProps & { height?: undefined; live: true });
+
+/** 沒有地圖時的路線圖：只畫走過的線（起點薄荷綠、終點橘；走路中終點是藍色的目前位置），北在上 */
+export function RouteSketch(props: SketchProps) {
+  const { points, accessibilityLabel } = props;
+  const live = 'live' in props;
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const width = size.width;
+  const height = props.height ?? size.height;
+  const box =
+    width > 0 && height > 0
+      ? routeToBox(points, width, height, 32, live ? LIVE_MIN_METERS : 0)
+      : [];
   const start = box[0];
   const end = box[box.length - 1];
   return (
     <View
-      style={[styles.wrap, { height }]}
-      onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))}
+      style={[styles.wrap, props.height === undefined ? styles.fill : { height }]}
+      onLayout={(e) =>
+        setSize({
+          width: Math.floor(e.nativeEvent.layout.width),
+          height: Math.floor(e.nativeEvent.layout.height),
+        })
+      }
       accessible
       accessibilityRole="image"
       accessibilityLabel={accessibilityLabel}
     >
-      {width > 0 ? (
-        <Svg width={width} height={height}>
+      {width > 0 && height > 0 ? (
+        // 疊在外框上、不佔版面：填滿外層時量到的高度才不會反過來把外框撐高
+        <Svg width={width} height={height} style={styles.abs}>
           {Array.from({ length: GRID - 1 }, (_, i) => (
             <Line
               key={`v${i}`}
@@ -67,7 +87,19 @@ export function RouteSketch({ points, height, accessibilityLabel }: RouteMapProp
               strokeWidth={3}
             />
           ) : null}
-          {end && box.length > 1 ? (
+          {end && live ? (
+            <>
+              <Circle cx={end.x} cy={end.y} r={20} fill={colors.skyHalo} />
+              <Circle
+                cx={end.x}
+                cy={end.y}
+                r={9}
+                fill={colors.skyLip}
+                stroke={colors.surface}
+                strokeWidth={3}
+              />
+            </>
+          ) : end && box.length > 1 ? (
             <Circle
               cx={end.x}
               cy={end.y}
@@ -91,4 +123,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.skySoft,
     overflow: 'hidden',
   },
+  fill: { flex: 1 },
+  abs: { position: 'absolute', left: 0, top: 0 },
 });

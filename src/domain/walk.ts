@@ -83,21 +83,27 @@ export function coarseCoord(v: number): number {
 /**
  * 路線縮圖：把經緯度投影到 width×height 的框裡（保持比例、置中、留邊）。
  * 給沒有地圖時畫 SVG 路線用（自己打包的 Android 沒有 Google 地圖金鑰、網頁預覽）。
+ * minMeters：框至少涵蓋這麼多公尺（走路中用：路線還短時不會被放大到貼滿，看得出目前位置在前進）。
  */
 export function routeToBox(
   points: readonly { lat: number; lng: number }[],
   width: number,
   height: number,
   pad = 16,
+  minMeters = 0,
 ): { x: number; y: number }[] {
   if (points.length === 0) return [];
   const cos = Math.cos(rad(points[0]!.lat));
   const xs = points.map((p) => p.lng * cos);
   const ys = points.map((p) => p.lat);
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
-  const minY = Math.min(...ys);
-  const maxY = Math.max(...ys);
+  // 緯度 1 度約 111 公里；投影後的 x 也是同一個單位
+  const minSpan = minMeters / 111_320;
+  const grow = (lo: number, hi: number) => {
+    const extra = Math.max(0, minSpan - (hi - lo)) / 2;
+    return [lo - extra, hi + extra] as const;
+  };
+  const [minX, maxX] = grow(Math.min(...xs), Math.max(...xs));
+  const [minY, maxY] = grow(Math.min(...ys), Math.max(...ys));
   const spanX = maxX - minX;
   const spanY = maxY - minY;
   const innerW = Math.max(1, width - pad * 2);

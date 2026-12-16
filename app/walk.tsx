@@ -6,7 +6,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Sprite } from '@/components/avatar';
 import { CountdownRing } from '@/components/CountdownRing';
-import { Button, Card, IconButton, IconTile, Screen, Text } from '@/components/ui';
+import { Button, Card, Icon, IconButton, IconTile, Screen, Text } from '@/components/ui';
+import { LiveRouteMap } from '@/components/walk/LiveRouteMap';
 import { RouteMap } from '@/components/walk/RouteMap';
 import { progressAmount, targetAmount } from '@/domain/rules';
 import { crossedKm, formatDuration, formatKm } from '@/domain/walk';
@@ -19,13 +20,14 @@ import { getActivityProvider } from '@/lib/activity';
 import { goBack } from '@/lib/nav';
 import { hush, say } from '@/lib/speech';
 import { formatNumber } from '@/lib/time';
+import { usePalette } from '@/theme/scheme';
 import { space } from '@/theme/tokens';
 
 const COUNTDOWN_S = 3;
 
 type Phase = 'countdown' | 'walking' | 'summary';
 
-/** 走路任務的「開始走路」：3-2-1 → 計時＋公里＋步數（開始時播天氣）→ 結束看路線 */
+/** 走路任務的「開始走路」：3-2-1 → 計時＋公里＋步數（開始時播天氣）＋即時地圖 → 結束看路線 */
 export default function WalkScreen() {
   // iOS 原生 fullScreenModal 量不到根 Provider 的安全區（F01），在 modal 裡自己包一層
   return (
@@ -48,6 +50,7 @@ function Walk() {
   const [steps, setSteps] = useState(0);
   const [weather, setWeather] = useState<Weather | null>(null);
 
+  const palette = usePalette();
   const walking = phase === 'walking' && !paused;
   const { track, status, first } = useWalkTrack(walking);
 
@@ -213,7 +216,7 @@ function Walk() {
           : null;
 
   return (
-    <Screen edges={['top', 'bottom']}>
+    <Screen edges={['top', 'bottom']} contentStyle={styles.grow}>
       <View style={styles.header}>
         <IconButton icon="close" accessibilityLabel={t.walk.quit} onPress={() => goBack()} />
         <Text variant="title3" style={styles.flex} align="center" accessibilityRole="header">
@@ -249,12 +252,6 @@ function Walk() {
           </View>
         </Card>
       ) : null}
-      {gpsNote ? (
-        <Text variant="footnote" color="textMuted" align="center">
-          {gpsNote}
-        </Text>
-      ) : null}
-
       <View style={styles.row}>
         <View style={styles.flex}>
           <Button
@@ -277,6 +274,24 @@ function Walk() {
             }}
           />
         </View>
+      </View>
+
+      {/* 即時地圖：填滿按鈕下面的空間；還沒有定位點時說明原因 */}
+      <View style={styles.mapArea}>
+        {gpsNote === null ? (
+          <LiveRouteMap points={track.points} accessibilityLabel={t.walk.liveMapA11y(km)} />
+        ) : (
+          <Card tone="alt" style={styles.mapEmpty}>
+            <Icon
+              name={status === 'waiting' ? 'crosshairs-gps' : 'map-marker-off-outline'}
+              size={32}
+              color={palette.textMuted}
+            />
+            <Text color="textMuted" align="center">
+              {gpsNote}
+            </Text>
+          </Card>
+        )}
       </View>
     </Screen>
   );
@@ -337,4 +352,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   stat: { flex: 1, alignItems: 'center', gap: space.xs },
   timeBlock: { paddingVertical: space.lg, gap: space.xs },
+  grow: { flexGrow: 1 },
+  // 至少這麼高：字放大、畫面要捲動時地圖還看得清楚
+  mapArea: { flexGrow: 1, minHeight: 200 },
+  mapEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm },
 });

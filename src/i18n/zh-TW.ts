@@ -481,6 +481,7 @@ export const zhTW = {
     summaryTitle: '走完了！',
     summaryLine: '走得很棒！步數會算進任務',
     routeA11y: (km: string) => `這次走的路線圖，共 ${km} 公里`,
+    liveMapA11y: (km: string) => `地圖：目前位置和走過的路線，已走 ${km} 公里`,
     noRoute: '這次沒有記到路線（沒開定位，或一直在室內）',
     routePrivacy:
       '路線只顯示在這個畫面，不會存起來、也不會上傳。查天氣只用約 10 公里的大概位置，不帶帳號',
